@@ -280,7 +280,7 @@ def handle_jsonrpc_message(msg: dict[str, Any]) -> dict[str, Any] | None:
             "id": msg_id,
             "error": {"code": -32601, "message": f"Method not found: {method}"},
         }
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - JSON-RPC boundary must convert all errors cleanly
         if method == "tools/call":
             return {
                 "jsonrpc": "2.0",

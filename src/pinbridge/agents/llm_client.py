@@ -143,11 +143,25 @@ def call_llm_hardware_advisor(
             "message": "尚未配置该模型 API Key（当前已由确定性约束求解器完成 100% 离线校验；在右侧填入测试中转站或国内大模型 Key 即可启用 AI 深度工程建议）。",
         }
 
-    system_prompt = (
-        "你是 PinBridge 资深嵌入式与硬件系统评审专家。请严格基于传入的确定性网表 IR 和冲突检查结果，"
-        "用通俗清晰的中文给出：(1) 首板上电风险一句话总结；(2) 若有冲突，解释为什么会导致炸板/点不亮以及改脚原因；"
-        "(3) 给出 3 条实操调试建议。严禁编造未出现的器件位号或引脚。"
-    )
+    has_conflicts = not bool(check_summary.get("passed", True))
+    if has_conflicts:
+        system_prompt = (
+            "你是 PinBridge 资深嵌入式与硬件系统评审专家。请严格基于传入的确定性网表 IR 和冲突检查结果，"
+            "用清晰干练的中文 Markdown 分三节回答："
+            "### 1. 首板上电风险一句话预警；"
+            "### 2. 逐条硬件冲突原理与安全改脚说明（讲清为什么会烧板或无法启动）；"
+            "### 3. 修复后首板上电 3 步万用表/串口实测清单。"
+            "严禁编造输入中不存在的器件位号、引脚或网络名。"
+        )
+    else:
+        system_prompt = (
+            "你是 PinBridge 资深嵌入式与硬件系统评审专家。当前工程已通过确定性防炸板硬约束体检（0 致命冲突）。"
+            "请勿假设或编造不存在的冲突，直接用清晰干练的中文 Markdown 分三节回答："
+            "### 1. 首板上电安全结论（一句话）；"
+            "### 2. 已识别主控与外设总线核对摘要；"
+            "### 3. 结合板载测试点与外设的 3 条实板上电冒烟调试建议。"
+            "严禁编造输入中不存在的器件位号、引脚或网络名。"
+        )
     user_payload = json.dumps({"ir": ir_summary, "check": check_summary}, ensure_ascii=False)
 
     try:
@@ -160,11 +174,11 @@ def call_llm_hardware_advisor(
             }
             body = {
                 "model": model,
-                "max_tokens": 900,
+                "max_tokens": 1100,
                 "system": system_prompt,
                 "messages": [{"role": "user", "content": user_payload}],
             }
-            resp = httpx.post(url, headers=headers, json=body, timeout=45.0)
+            resp = httpx.post(url, headers=headers, json=body, timeout=90.0)
             resp.raise_for_status()
             data = resp.json()
             text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
@@ -181,19 +195,20 @@ def call_llm_hardware_advisor(
                     {"role": "user", "content": user_payload},
                 ],
             }
-            resp = httpx.post(url, headers=headers, json=body, timeout=45.0)
+            resp = httpx.post(url, headers=headers, json=body, timeout=90.0)
             resp.raise_for_status()
             data = resp.json()
-            text = data["choices"][0]["message"]["content"]
+            msg = data["choices"][0]["message"]
+            text = (msg.get("content") or msg.get("reasoning_content") or "").strip()
         return {
-            "ok": True,
+            "ok": bool(text),
             "mode": "live_llm",
             "provider_id": pid,
             "vendor": p.get("vendor", pid),
             "model": model,
             "advice": text,
         }
-    except Exception as exc:
+    except (httpx.HTTPError, KeyError, ValueError, OSError) as exc:
         return {
             "ok": False,
             "mode": "llm_error",

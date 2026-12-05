@@ -1,0 +1,47 @@
+{
+  "provider_id": "volcengine",
+  "vendor": "字节火山方舟（豆包）",
+  "model": "doubao-seed-2-1-lite-260915",
+  "compliance": "cn_registered",
+  "tested_at": "2026-12-06T04:39:05",
+  "elapsed_sec": 172.94,
+  "all_pass": true,
+  "cases": [
+    {
+      "case": "esp32s3_ai_badge",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 52.94,
+      "advice_preview": "### 1. 首板上电安全结论\n本ESP32-S3 AI Badge首板已通过全量确定性防炸板硬约束校验（0致命冲突、0告警提示），无引脚复用冲突、总线拓扑错配类上电风险，可按规范流程开展实板上电验证。\n\n### 2. 已识别主控与外设总线核对摘要\n本次基于ESP32-S3主控完成全外设映射一致性校验，无错配冲突：\n1.  I2C0总线：挂载U2（SSD1306 0.96寸OLED），SCL/SDA信号分别映射至GPIO9/GPIO8，关联网络为I2C0_SCL/I2C0_SDA，固定从机地址0x3C，映射关系完全匹配；\n2.  独立I2S链路：分接两个独立外设，其中U3（INMP441数字麦克风）的SCK/SD/WS信号分别映射至"
+    },
+    {
+      "case": "esp32s3_fault_strapping_i2c",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 60.88,
+      "advice_preview": "### 1. 首板上电风险一句话预警\n本板存在4项致命硬件冲突，未修复直接上电将出现ESP32-S3强制进入下载模式无法启动、仅输入引脚被强行驱动导致IO永久损伤、I2C总线完全无通信能力的问题，严禁裸板直接上电。\n\n---\n\n### 2. 逐条硬件冲突原理与安全改脚说明\n1.  **GPIO46误接WS2812输出驱动（PB-DIR-003）**\n    故障原理：ESP32-S3的GPIO46为仅输入（input-only）引脚，内部无推挽输出驱动结构，同时是上电阶段ROM日志打印的Strapping采样脚；WS2812的DIN引脚需要MCU持续输出特定时序的PWM信号，若将该信号接在GPIO46上，一方面引脚无输出能力根本无法"
+    },
+    {
+      "case": "esp32s3_ai_badge_rev2",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 33.73,
+      "advice_preview": "### 1. 首板上电安全结论\nesp32s3_ai_badge_rev2 首板经确定性防炸板硬约束体检无致命冲突，可在额定3.3V合规供电下安全开展上电冒烟测试。\n\n### 2. 已识别主控与外设总线核对摘要\n本次核对基于ESP32-S3主控完成全外设引脚映射校验，无交叉冲突，硬约束检查结果为0致命冲突、0警告，各总线匹配关系如下：\n- I2C0总线：挂载U2 SSD1306 0.96寸OLED，SCL接GPIO18（网络I2C0_SCL）、SDA接GPIO17（网络I2C0_SDA），固定I2C地址0x3C；\n- 独立I2S外设组：① U3 INMP441数字麦克风，SCK接GPIO4（网络I2S_MIC_SCK）、SD接GPI"
+    },
+    {
+      "case": "stm32f103_sensor_node",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 25.25,
+      "advice_preview": "### 1. 首板上电安全结论\n本STM32F103C8T6传感器节点已通过全量硬约束检查，无已识别的致命硬件冲突，可按标准低压限流流程开展首板上电验证。\n### 2. 已识别主控与外设总线核对摘要\n本次核对基于STM32F103C8T6主控资源，共识别2个板载外设，无引脚复用冲突、无总线地址冲突，所有资源分配匹配：\n1. 温湿度传感器U2（SHT30）：挂载I2C1总线，SCL引脚连接主控PB6（对应网络I2C1_SCL）、SDA引脚连接主控PB7（对应网络I2C1_SDA），预设7位I2C地址为0x44，无地址冲突。\n2. 状态指示灯LED1（0603绿色）：为PWM驱动输出，阳极引脚连接主控PA0（对应网络STATUS_LED"
+    }
+  ]
+}

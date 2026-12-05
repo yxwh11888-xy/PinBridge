@@ -114,13 +114,11 @@ def test_tombstone_replay_and_standalone_net_label_parsing() -> None:
     """Verify eprj3_parser accurately replays live JLCEDA Pro v4.1.126 tombstones and net labels."""
     from pinbridge.eda.eprj3_parser import parse_record_stream
 
-    sample = "\n".join(
-        [
-            '{"type":"DOCHEAD","ticket":1}||{"docType":"SCH_PAGE","uuid":"p1"}|',
-            '{"type":"WIRE","ticket":2,"id":"w1"}||{"zIndex":10}|',
-            '{"type":"WIRE","ticket":3,"id":"w1"}|||',
-            '{"type":"ATTR","ticket":4,"id":"a1"}||{"key":"NET","value":"I2C0_SDA","x":100,"y":200}|',
-        ]
+    sample = (
+        '{"type":"DOCHEAD","ticket":1}||{"docType":"SCH_PAGE","uuid":"p1"}|\n'
+        '{"type":"WIRE","ticket":2,"id":"w1"}||{"zIndex":10}|\n'
+        '{"type":"WIRE","ticket":3,"id":"w1"}|||\n'
+        '{"type":"ATTR","ticket":4,"id":"a1"}||{"key":"NET","value":"I2C0_SDA","x":100,"y":200}|'
     )
     docs = parse_record_stream(sample)
     assert len(docs) == 1

@@ -14,7 +14,7 @@
 | G2 | 冲突拦截与真机 `SCH_Source*` 写回 | 25% | `pinbridge check examples/esp32s3_fault_strapping_i2c --fix` | 真机 v4.1.126 自动改线 + 放置立创 `C23162` 上拉电阻，4 冲突 → 0 冲突 | [`acceptance_evidence/live_cli_eco_v4_1_126.json`](./acceptance_evidence/live_cli_eco_v4_1_126.json) | ✅ 真机已通过 |
 | G3 | BSP + 防炸板自检固件真编译 | 25% | `pinbridge build examples/esp32s3_ai_badge --compile` | ESP32-S3 / ESP32-C3 / STM32F103 三板卡 PlatformIO 退出码 `0` | [`acceptance_evidence/platformio_ci_compile_verified.json`](./acceptance_evidence/platformio_ci_compile_verified.json) / [CI Run #47535782567](https://github.com/yxwh11888-xy/PinBridge/actions/runs/47535782567) | ✅ 三板卡全绿通过 |
 | G4 | 挪脚增量 Sync 与跨主控迁移 | 15% | `pinbridge sync` / `pinbridge migrate` | 用户区零误改 & 跨主控迁移编译退出码 `0` | `tests/test_pinbridge_e2e.py` | ✅ 自动化已通过 |
-| G5 | ≥ 10 家全球+国内主流模型厂商评测 | 15% | `pinbridge eval --vendors zhipu,siliconflow` | ≥ 10 家独立厂商同代码同测试集评测 | [`eval_reports/summary.md`](./eval_reports/summary.md) | 🔄 首批 2 家已 4/4 PASS，扩充中 |
+| G5 | ≥ 10 家全球+国内主流模型厂商评测 | 15% | `pinbridge eval --vendors zhipu,siliconflow,volcengine,hunyuan` | ≥ 10 家独立厂商同代码同测试集评测 | [`eval_reports/summary.md`](./eval_reports/summary.md) | 🔄 已实测 4 家国内厂商 16/16 PASS，扩充中 |
 
 ## 项目分层目录结构
 

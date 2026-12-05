@@ -120,8 +120,8 @@ def _detect_peripheral_bus(comp: ComponentInfo, mcu_pins_by_net: dict[str, list[
         bus = "I2S"
     elif any(k in ("MOSI", "MISO", "SCLK", "CS", "NSS") for k in keys_up) or any("SPI" in n for n in nets_up):
         bus = "SPI"
-    elif any(k in ("SDA", "SCL") or k.endswith("_SDA") or k.endswith("_SCL") for k in keys_up) or any(
-        "I2C" in n or n.endswith("_SDA") or n.endswith("_SCL") for n in nets_up
+    elif any(k in ("SDA", "SCL") or k.endswith(("_SDA", "_SCL")) for k in keys_up) or any(
+        "I2C" in n or n.endswith(("_SDA", "_SCL")) for n in nets_up
     ):
         bus = "I2C"
     elif any(k in ("TX", "RX", "TXD", "RXD") for k in keys_up) or any("UART" in n for n in nets_up):
@@ -456,8 +456,8 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
                         pid_arr = json.loads(rid)
                         if isinstance(pid_arr, list) and len(pid_arr) >= 2:
                             pad_nets[pid_arr[1]].append(str(body.get("padNet") or ""))
-                    except Exception:
-                        pass
+                    except (json.JSONDecodeError, TypeError, ValueError):
+                        continue
 
             for pcid, pcbody in pcomps.items():
                 desig = str(pattrs.get(pcid, {}).get("Designator") or "")

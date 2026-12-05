@@ -1,0 +1,47 @@
+{
+  "provider_id": "hunyuan",
+  "vendor": "腾讯混元",
+  "model": "hy4-flash",
+  "compliance": "cn_registered",
+  "tested_at": "2026-12-06T04:41:16",
+  "elapsed_sec": 67.21,
+  "all_pass": true,
+  "cases": [
+    {
+      "case": "esp32s3_ai_badge",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 14.3,
+      "advice_preview": "### 1. 首板上电安全结论（一句话）\n\n本工程已通过确定性防炸板硬约束体检（0 致命冲突、0 提示），按已登记的 ESP32-S3 引脚/网络映射可进入受控首板上电冒烟验证。\n\n### 2. 已识别主控与外设总线核对摘要\n\n主控：ESP32-S3  \n检查状态：`passed=true`，`critical_count=0`，`warning_count=0`，`conflicts=[]`\n\n| 外设 | 位号 | 总线 | 信号 → ESP32-S3 引脚 | 对应网络 | 地址/备注 |\n|---|---|---|---|---|---|\n| OLED | U2 | I2C | SCL → GPIO9；SDA → GPIO8"
+    },
+    {
+      "case": "esp32s3_fault_strapping_i2c",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 19.67,
+      "advice_preview": "我需要根据开发者要求，严格基于传入的确定性网表 IR 和冲突检查结果，用中文 Markdown 分三节回答。用户给了完整 JSON，包括 ir 和 check。我要遵守三个固定标题：### 1. 首板上电风险一句话预警；### 2. 逐条硬件冲突原理与安全改脚说明（讲清为什么会烧板或无法启动）；### 3. 修复后首板上电 3 步万用表/串口实测清单。严禁编造输入中不存在的器件位号、引脚或网络名。\n\n我需要仔细提取事实，不能添加不存在的位号、引脚、网络名。输入中存在的器件位号：U2、LED1、R_BAD1、U1（在 ECO 的 target_designator 中出现，虽然 IR peripherals 没有 U1，但 check"
+    },
+    {
+      "case": "esp32s3_ai_badge_rev2",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 17.17,
+      "advice_preview": "### 1. 首板上电安全结论（一句话）\n\n本工程检查通过（0 致命冲突、0 提示），ESP32-S3 首板具备安全上电并进入固件编译闭环的条件。\n\n### 2. 已识别主控与外设总线核对摘要\n\n主控：ESP32-S3；检查结果：通过，0 致命冲突、0 提示，无冲突项、无 ECO 项。\n\n| 位号 | 器件 | 总线 | 信号 → ESP32-S3 引脚 | 网络名 | I2C 地址 |\n|---|---|---|---|---|---|\n| U2 | SSD1306_OLED_096 | I2C | SCL → GPIO18；SDA → GPIO17 | I2C0_SCL；I2C0_SDA | 0x3C |\n| U3 | INMP"
+    },
+    {
+      "case": "stm32f103_sensor_node",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 15.96,
+      "advice_preview": "### 1. 首板上电安全结论（一句话）\n\n本工程检查 `passed=true`、0 致命冲突且 0 提示，`U2` 与 `LED1` 的已识别连接关系可安全进入首板上电冒烟验证。\n\n### 2. 已识别主控与外设总线核对摘要\n\n- 主控：`STM32F103C8T6`\n- `U2 / SHT30_TEMP_HUM`\n  - 总线：`I2C`\n  - `SCL` → `PB6`，网络：`I2C1_SCL`\n  - `SDA` → `PB7`，网络：`I2C1_SDA`\n  - I2C 地址：`0x44`\n- `LED1 / LED_GREEN_0603`\n  - 总线：`PWM`\n  - `A` → `PA0`，网络：`STATU"
+    }
+  ]
+}

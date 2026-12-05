@@ -288,7 +288,7 @@ void pinbridge_user_loop() {
                 compile_rc = proc.returncode
                 combined = (proc.stdout or "") + "\n" + (proc.stderr or "")
                 compile_tail = "\n".join(combined.strip().splitlines()[-25:])
-            except Exception as exc:
+            except (OSError, subprocess.SubprocessError) as exc:
                 compile_rc = -1
                 compile_tail = f"PlatformIO 执行异常: {exc}"
         else:

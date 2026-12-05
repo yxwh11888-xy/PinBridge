@@ -93,20 +93,45 @@ def run_vendor_benchmark(
         (vdir / "result.json").write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
         rows.append(record)
 
-    # Write summary markdown
+    # Merge with previously verified vendor results on disk so incremental runs keep the full leaderboard
+    merged_by_pid: dict[str, dict[str, Any]] = {}
+    for res_file in sorted(reports_dir.glob("*/result.json")):
+        try:
+            prev = json.loads(res_file.read_text(encoding="utf-8"))
+            if prev.get("provider_id"):
+                merged_by_pid[prev["provider_id"]] = prev
+        except (OSError, json.JSONDecodeError):
+            continue
+    for r in rows:
+        merged_by_pid[r["provider_id"]] = r
+    all_rows = sorted(merged_by_pid.values(), key=lambda x: (not x.get("all_pass", False), x.get("provider_id", "")))
+
+    # Write rich summary markdown
+    passed_total = sum(1 for r in all_rows if r.get("all_pass"))
     md = [
         "# PinBridge 多模型厂商同版本同集评测报告",
         "",
-        f"> 生成时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | 评测版本：v0.1.0",
+        f"> 更新时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | 评测版本：v0.1.0 | 已验证通过厂商：**{passed_total} / {len(all_rows)}**",
         "",
-        "| 厂商 | 模型 | 合规分类 | 4 案例全通过 | 耗时(s) |",
-        "|---|---|---|---|---|",
+        "| 厂商 | 模型 | 合规分类 | 案例1 (徽章) | 案例2 (故障板) | 案例3 (改版) | 案例4 (STM32) | 4 案例总评 | 耗时(s) |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
-    for r in rows:
+    for r in all_rows:
+        cmap = {c["case"]: c.get("passed", False) for c in r.get("cases", [])}
+        c1 = "✅" if cmap.get("esp32s3_ai_badge") else "❌"
+        c2 = "✅" if cmap.get("esp32s3_fault_strapping_i2c") else "❌"
+        c3 = "✅" if cmap.get("esp32s3_ai_badge_rev2") else "❌"
+        c4 = "✅" if cmap.get("stm32f103_sensor_node") else "❌"
         md.append(
-            f"| {r['vendor']} | `{r['model']}` | `{r['compliance']}` | {'✅ PASS' if r['all_pass'] else '❌ FAIL'} | {r['elapsed_sec']} |"
+            f"| {r['vendor']} | `{r['model']}` | `{r['compliance']}` | {c1} | {c2} | {c3} | {c4} | {'✅ PASS' if r['all_pass'] else '❌ FAIL'} | {r['elapsed_sec']} |"
         )
-    if not rows:
-        md.append("| （暂未配置可用 API Key） | — | — | 请先在 `.env` 或 Studio 填入 Key | — |")
+    if not all_rows:
+        md.append("| （暂未配置可用 API Key） | — | — | — | — | — | — | 请先在 `.env` 或 Studio 填入 Key | — |")
     (reports_dir / "summary.md").write_text("\n".join(md) + "\n", encoding="utf-8")
-    return {"tested_vendors": len(rows), "passed_vendors": sum(1 for r in rows if r["all_pass"]), "rows": rows}
+    return {
+        "tested_vendors": len(rows),
+        "passed_vendors": sum(1 for r in rows if r["all_pass"]),
+        "leaderboard_total": len(all_rows),
+        "leaderboard_passed": passed_total,
+        "rows": rows,
+    }

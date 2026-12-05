@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import shutil
-import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -430,9 +429,8 @@ def apply_eco_to_project_copy(
                     rt = rec["head"].get("type")
                     if rt == "COMPONENT":
                         comps[rec["head"]["id"]] = rec["body"]
-                    elif rt == "ATTR" and rec["body"].get("parentId"):
-                        if rec["body"].get("value") is not None:
-                            attrs_by_p.setdefault(rec["body"]["parentId"], {})[rec["body"].get("key", "")] = rec["body"].get("value")
+                    elif rt == "ATTR" and rec["body"].get("parentId") and rec["body"].get("value") is not None:
+                        attrs_by_p.setdefault(rec["body"]["parentId"], {})[rec["body"].get("key", "")] = rec["body"].get("value")
                 for cid, cb in comps.items():
                     su = str(attrs_by_p.get(cid, {}).get("Symbol") or "")
                     des = str(attrs_by_p.get(cid, {}).get("Designator") or "")
