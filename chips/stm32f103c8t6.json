@@ -6,7 +6,7 @@
   "vdd_nominal": 3.3,
   "vdd_max": 3.6,
   "platformio": {
-    "platform": "ststm32",
+    "platform": "ststm32@17.5.0",
     "board": "bluepill_f103c8",
     "framework": "arduino"
   },

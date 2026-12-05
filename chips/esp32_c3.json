@@ -6,7 +6,7 @@
   "vdd_nominal": 3.3,
   "vdd_max": 3.6,
   "platformio": {
-    "platform": "espressif32",
+    "platform": "espressif32@6.10.0",
     "board": "esp32-c3-devkitm-1",
     "framework": "arduino"
   },

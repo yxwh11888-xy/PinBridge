@@ -36,6 +36,7 @@ STATIC_DIR = Path(__file__).resolve().parent
 class ProjectReq(BaseModel):
     project_path: str
     run_compile: bool = False
+    prefer_live_cli: bool = False
     provider_id: str | None = None
 
 
@@ -170,7 +171,22 @@ def api_fix(req: ProjectReq) -> dict[str, Any]:
         return {"already_clean": True, "check": check.model_dump(), "pinout": _build_mcu_pinout_view(ir, check)}
     env = detect_environment(check_doctor=True)
     out_copy = get_project_root() / ".pinbridge_tmp" / f"{proj.name}_eco_fixed"
-    eco_res = apply_eco_to_project_copy(proj, check.eco_plan, output_dir=out_copy, eda_env=env)
+    use_live = bool(req.prefer_live_cli and env.ok and env.editor_connected)
+    eco_res = apply_eco_to_project_copy(
+        proj,
+        check.eco_plan,
+        output_dir=out_copy,
+        eda_env=env,
+        prefer_live_cli=use_live,
+    )
+    if use_live and not eco_res.get("ok"):
+        eco_res = apply_eco_to_project_copy(
+            proj,
+            check.eco_plan,
+            output_dir=out_copy,
+            eda_env=env,
+            prefer_live_cli=False,
+        )
     fixed_ir = parse_eprj3_project(eco_res["output_project_dir"])
     recheck = check_hardware_conflicts(fixed_ir)
     cli_js = Path(eco_res["cli_script_path"]).read_text(encoding="utf-8")

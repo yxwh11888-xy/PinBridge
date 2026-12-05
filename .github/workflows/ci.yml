@@ -1,0 +1,77 @@
+name: PinBridge CI & Real PlatformIO Firmware Compile
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  pytest-e2e:
+    name: Python E2E & Studio API Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PinBridge & test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Run pytest suite
+        run: pytest -v
+
+  platformio-real-compile:
+    name: Real PlatformIO Cross-Compile (ESP32-S3 / ESP32-C3 / STM32F103)
+    runs-on: ubuntu-latest
+    needs: pytest-e2e
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: esp32s3_ai_badge
+            project: examples/esp32s3_ai_badge
+            migrate_to: ""
+          - name: migrated_esp32c3
+            project: examples/stm32f103_sensor_node
+            migrate_to: "ESP32-C3"
+          - name: stm32f103_sensor_node
+            project: examples/stm32f103_sensor_node
+            migrate_to: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache PlatformIO toolchains
+        uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: ${{ runner.os }}-pio-${{ matrix.name }}-v1
+      - name: Install PinBridge & PlatformIO Core
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . platformio
+          pio --version
+      - name: Generate firmware from .eprj3 and run real pio compile
+        run: |
+          python - << 'PY'
+          import json, sys
+          from pathlib import Path
+          from pinbridge.agents.firmware_gen import generate_firmware_project
+          from pinbridge.core.diff_engine import plan_cross_mcu_migration
+          from pinbridge.eda.eprj3_parser import parse_eprj3_project
+
+          ir = parse_eprj3_project(Path("${{ matrix.project }}"))
+          mig = "${{ matrix.migrate_to }}".strip()
+          if mig:
+              ir, _ = plan_cross_mcu_migration(ir, mig)
+          out = Path("build_ci") / "${{ matrix.name }}"
+          res = generate_firmware_project(ir, out, run_compile=True)
+          print(res.compile_stdout_tail)
+          assert res.compile_attempted is True, "PlatformIO compile was not attempted"
+          assert res.compile_exit_code == 0, f"PlatformIO compile failed with rc={res.compile_exit_code}"
+          print(f"[PASS] Real PlatformIO compile succeeded for ${{ matrix.name }} ({res.mcu_chip} / {res.board})")
+          PY

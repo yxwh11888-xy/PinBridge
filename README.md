@@ -1,25 +1,20 @@
 # PinBridge — 面向嘉立创EDA的软硬双向闭环嵌入式开发 AI 助手
 
+[![PinBridge CI & Real PlatformIO Compile](https://github.com/yxwh11888-xy/PinBridge/actions/workflows/ci.yml/badge.svg)](https://github.com/yxwh11888-xy/PinBridge/actions/workflows/ci.yml)
+
 > **统一参赛话题**：`#嘉立创EDA AI生态热身赛` `#嘉立创EDA CLI API AI硬件开发工具生态热身赛`
 
-**PinBridge** 是一款深度接入 **嘉立创EDA专业版 CLI API** 与 **`.eprj3` 工程文件** 的开源软硬协同 AI 助手，提供 **命令行 CLI + 本地中文可视化工作台（PinBridge Studio）+ MCP Server** 三种形态。
+**PinBridge** 是一款深度接入 **嘉立创EDA专业版 v4.1.126+ CLI API** 与 **`.eprj3` 工程文件** 的开源软硬协同 AI 助手，提供 **命令行 CLI + 本地中文可视化硬件 IDE（PinBridge Studio）**，打通“读懂原理图 → 拦截炸板冲突 → 真机 `SCH_Source*` 改线并自动放置立创库上拉电阻 → 一键生成并通过 PlatformIO 真编译的固件”全闭环。
 
-它致力于彻底消除“画完电路板写不出底层固件、连线懵圈、首板上电炸板、挪脚改版忘改代码”的软硬断层：
-1. **读懂原理图**：解析 `.eprj3` 权威网表与外设拓扑，结合芯片手册结构化约束库检测致命硬件冲突（如 Strapping 启动脚被拉低、I2C 缺上拉、只读引脚误接输出）；
-2. **受控改图写回**：经用户确认后，调用 `lceda-pro CLI`（`SCH_Source*` + `SCH_SourcePin.getGeometry` + 异步持久化/一致性屏障）在工程副本中自动完成安全换脚与冲突标注；
-3. **一键出固件并真编译**：自动生成可编译的 BSP、外设驱动与**上电冒烟自检固件**，接入本地 PlatformIO 交叉编译器实现 `0 Error` 闭环验证，并基于稳定 `PCB_Primitive*` 导出带焊盘坐标的上电排障导引图；
-4. **改版与跨主控同步**：原理图挪脚或更换主控（如 ESP32-C3 ↔ ESP32-S3 / STM32F103）后，自动计算语义网表 Diff，输出不破坏业务代码的最小化 Patch；
-5. **国内合规多模型兼容**：原生适配 **10+ 国内已备案合规主流大模型厂商**（DeepSeek、阿里云百炼通义、智谱 AI、Kimi、火山方舟豆包、腾讯混元、百度千帆、MiniMax、讯飞星火、阶跃星辰等）及本地离线 Ollama 模型。
-
-## 目标验收表（持续更新中）
+## 目标验收表（实时真机实测进度）
 
 | 目标 ID | 验收项 | 权重 | 复现命令 | 机器判定标准 | 证据路径 | 当前状态 |
 |---|---|---|---|---|---|---|
-| G1 | `.eprj3` 权威语义网表解析 | 20% | `pinbridge inspect examples/esp32s3_ai_badge` | Schema 校验通过 & 关键网络 100% 匹配 | `acceptance_evidence/G1/` | 🚧 开发中 |
-| G2 | 冲突拦截与 CLI 受控写回 | 25% | `pinbridge check examples/esp32s3_fault_strapping_i2c --fix` | 拦截 3/3 故障；写回重检 0 Error | `acceptance_evidence/G2/` | 🚧 开发中 |
-| G3 | BSP + 防炸板自检固件真编译 | 25% | `pinbridge build examples/esp32s3_ai_badge` | PlatformIO/GCC 退出码 `0` | `acceptance_evidence/G3/` | 🚧 开发中 |
-| G4 | 挪脚增量 Sync 与跨主控迁移 | 15% | `pinbridge sync` / `pinbridge migrate` | 用户区零误改 & 双平台编译退出码 `0` | `acceptance_evidence/G4/` | 🚧 开发中 |
-| G5 | ≥ 10 家国内合规模型厂商评测 | 15% | `pinbridge eval --suite v1 --all-vendors` | ≥ 10 家独立厂商全部 4 案例 PASS | `eval_reports/summary.md` | 🚧 开发中 |
+| G1 | `.eprj3` 权威语义网表解析 | 20% | `pinbridge inspect examples/esp32s3_ai_badge` | 4 套工程 8/8 文件原生 `lceda-pro format validate` 0 Error / 0 Warning | [`acceptance_evidence/format_validate_v4_1_126.json`](./acceptance_evidence/format_validate_v4_1_126.json) | ✅ 真机已通过 |
+| G2 | 冲突拦截与真机 `SCH_Source*` 写回 | 25% | `pinbridge check examples/esp32s3_fault_strapping_i2c --fix` | 真机 v4.1.126 自动改线 + 放置立创 `C23162` 上拉电阻，4 冲突 → 0 冲突 | [`acceptance_evidence/live_cli_eco_v4_1_126.json`](./acceptance_evidence/live_cli_eco_v4_1_126.json) | ✅ 真机已通过 |
+| G3 | BSP + 防炸板自检固件真编译 | 25% | `pinbridge build examples/esp32s3_ai_badge --compile` | ESP32-S3 / ESP32-C3 / STM32F103 三板卡 PlatformIO 退出码 `0` | [GitHub Actions CI](https://github.com/yxwh11888-xy/PinBridge/actions/workflows/ci.yml) | 🔄 CI 实测中 |
+| G4 | 挪脚增量 Sync 与跨主控迁移 | 15% | `pinbridge sync` / `pinbridge migrate` | 用户区零误改 & 跨主控迁移编译退出码 `0` | `tests/test_pinbridge_e2e.py` | ✅ 自动化已通过 |
+| G5 | ≥ 10 家全球+国内主流模型厂商评测 | 15% | `pinbridge eval --suite v1 --all-vendors` | ≥ 10 家独立厂商同代码同测试集评测 | `eval_reports/summary.md` | 🚧 下一阶段冲刺 |
 
 ## 项目分层目录结构
 

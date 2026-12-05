@@ -280,7 +280,10 @@ void pinbridge_user_loop() {
                     cwd=str(out),
                     capture_output=True,
                     text=True,
-                    timeout=300,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=600,
+                    check=False,
                 )
                 compile_rc = proc.returncode
                 combined = (proc.stdout or "") + "\n" + (proc.stderr or "")

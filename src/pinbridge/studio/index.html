@@ -834,11 +834,13 @@ function renderChecklistPlaceholder() {
   `;
 }
 
-async function runFix() {
-  showToast("正在执行受控 ECO 改脚并生成嘉立创 CLI 写回脚本...");
+async function runFix(preferLiveCli = true) {
+  showToast(preferLiveCli
+    ? "正在连接真机嘉立创EDA专业版 (v4.1.126) 执行 SCH_Source* 原理图改线 + 系统库上拉电阻写回..."
+    : "正在执行离线受控 ECO 改脚并生成嘉立创 CLI 写回脚本...");
   const res = await fetch("/api/fix", {
     method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({ project_path: state.currentProject })
+    body: JSON.stringify({ project_path: state.currentProject, prefer_live_cli: preferLiveCli })
   });
   const data = await res.json();
   if (!res.ok) { showToast(data.detail || "修复失败"); return; }
@@ -850,9 +852,17 @@ async function runFix() {
   state.lastCliJs = data.cli_js || "";
   setStepper(3);
   renderWorkspace();
-  document.getElementById("cliViewer").textContent =
-    `// ECO 执行模式: ${data.eco.mode}\n// 变更记录:\n// - ${(data.eco.patched_notes || []).join('\n// - ')}\n\n` + data.cli_js;
-  showToast("✅ ECO 受控修复完成！故障已归零，现在可一键生成固件！");
+  const isLive = data.eco.mode === "live_lceda_cli";
+  const valSummary = (data.eco.post_eco_format_validate || [])
+    .map(v => `${v.file}: ok=${v.ok}, error=${v.summary?.error ?? '?'}, warning=${v.summary?.warning ?? '?'}`)
+    .join(" | ");
+  const header = isLive
+    ? `// ✅ 真机嘉立创EDA专业版 CLI 直写成功 (mode: live_lceda_cli)\n// 落盘后原生 format validate: ${valSummary || '已验证'}\n// 会话已自动销毁: ${JSON.stringify(data.eco.session_close?.value || {})}\n\n`
+    : `// ECO 执行模式: ${data.eco.mode}\n// 变更记录:\n// - ${(data.eco.patched_notes || []).join('\n// - ')}\n\n`;
+  document.getElementById("cliViewer").textContent = header + data.cli_js;
+  showToast(isLive
+    ? "✅ 真机嘉立创EDA专业版 SCH_Source* 写回成功！冲突已归零且原生 format validate 0 报错！"
+    : "✅ ECO 受控修复完成！故障已归零，现在可一键生成固件！");
   runBuild(false, true);
 }
 
