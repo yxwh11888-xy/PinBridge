@@ -51,11 +51,13 @@ def run_vendor_benchmark(
             ir = parse_eprj3_project(cpath)
             chk = check_hardware_conflicts(ir)
             det_ok = chk.passed == expect_clean
+            c_t0 = time.perf_counter()
             llm_res = call_llm_hardware_advisor(
                 ir_summary={"project": ir.project_name, "mcu": ir.mcu_chip, "peripherals": [p.model_dump() for p in ir.peripherals]},
                 check_summary=chk.model_dump(),
                 provider_id=pid,
             )
+            c_dt = round(time.perf_counter() - c_t0, 2)
             fw_ok = True
             if expect_clean:
                 fw = generate_firmware_project(ir, root / ".pinbridge_tmp" / f"eval_{pid}_{cname}", run_compile=run_compile)
@@ -63,7 +65,17 @@ def run_vendor_benchmark(
             passed = bool(det_ok and llm_res.get("ok") and fw_ok)
             if not passed:
                 all_pass = False
-            case_results.append({"case": cname, "det_ok": det_ok, "llm_ok": llm_res.get("ok"), "fw_ok": fw_ok, "passed": passed})
+            case_results.append(
+                {
+                    "case": cname,
+                    "det_ok": det_ok,
+                    "llm_ok": bool(llm_res.get("ok")),
+                    "fw_ok": fw_ok,
+                    "passed": passed,
+                    "llm_latency_sec": c_dt,
+                    "advice_preview": (llm_res.get("advice") or llm_res.get("error") or "")[:320],
+                }
+            )
 
         elapsed = round(time.perf_counter() - t0, 2)
         vdir = reports_dir / pid

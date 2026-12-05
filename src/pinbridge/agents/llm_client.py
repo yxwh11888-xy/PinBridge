@@ -76,6 +76,15 @@ def save_vendor_key_env(
     return env_path
 
 
+def _resolve_provider_base_url(key: str, p: dict[str, Any]) -> str:
+    override = os.getenv(f"PINBRIDGE_BASE_URL_{key.upper()}", "").strip()
+    if override:
+        return override.rstrip("/")
+    if p.get("base_url_env"):
+        return os.getenv(p["base_url_env"], "").strip().rstrip("/")
+    return str(p.get("base_url", "")).strip().rstrip("/")
+
+
 def _resolve_provider_model(key: str, p: dict[str, Any]) -> str:
     override = os.getenv(f"PINBRIDGE_MODEL_{key.upper()}", "").strip()
     if override:
@@ -90,7 +99,7 @@ def list_provider_status() -> list[dict[str, Any]]:
     items = []
     for key, p in (cfg.get("providers") or {}).items():
         api_key_env = p.get("api_key_env", "")
-        base_url = os.getenv(p["base_url_env"], "") if p.get("base_url_env") else p.get("base_url", "")
+        base_url = _resolve_provider_base_url(key, p)
         model = _resolve_provider_model(key, p)
         has_key = True if not api_key_env else bool(os.getenv(api_key_env, "").strip())
         configured = bool(base_url) and has_key and bool(model)
@@ -121,7 +130,7 @@ def call_llm_hardware_advisor(
     if not p:
         return {"ok": False, "mode": "unconfigured", "error": f"未知模型配置: {pid}"}
 
-    base_url = (os.getenv(p["base_url_env"], "") if p.get("base_url_env") else p.get("base_url", "")).rstrip("/")
+    base_url = _resolve_provider_base_url(pid, p)
     api_key = os.getenv(p.get("api_key_env", ""), "").strip() if p.get("api_key_env") else ""
     model = _resolve_provider_model(pid, p)
 
