@@ -129,5 +129,13 @@ def studio(
     uvicorn.run("pinbridge.studio.app:app", host=host, port=port, reload=False)
 
 
+@app.command()
+def mcp() -> None:
+    """启动标准 MCP Server (JSON-RPC 2.0 over stdio)，供 Cursor / Claude Code / 嘉立创 Agent 接入。"""
+    from pinbridge.mcp_server import run_stdio_server
+
+    run_stdio_server()
+
+
 if __name__ == "__main__":
     app()

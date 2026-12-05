@@ -128,3 +128,93 @@ def test_tombstone_replay_and_standalone_net_label_parsing() -> None:
     assert recs[0]["deleted"] is False
     assert recs[1]["deleted"] is True
     assert recs[2]["body"]["value"] == "I2C0_SDA"
+
+
+def test_mcp_server_jsonrpc_protocol_and_tools(tmp_path: Path) -> None:
+    """Verify PinBridge MCP server handles JSON-RPC 2.0 handshake, tool discovery, and execution."""
+    import json
+
+    from pinbridge.mcp_server import handle_jsonrpc_message
+
+    r_init = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+    assert r_init is not None
+    assert r_init["result"]["serverInfo"]["name"] == "pinbridge-mcp"
+    assert r_init["result"]["protocolVersion"] == "2024-11-05"
+
+    # Notification returns None
+    assert handle_jsonrpc_message({"jsonrpc": "2.0", "method": "notifications/initialized"}) is None
+
+    r_list = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+    assert r_list is not None
+    tool_names = {t["name"] for t in r_list["result"]["tools"]}
+    assert len(tool_names) == 8
+    assert {"pinbridge_doctor", "pinbridge_list_projects", "pinbridge_inspect_eprj3", "pinbridge_apply_eco"}.issubset(tool_names)
+
+    r_chk = handle_jsonrpc_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {"name": "pinbridge_check_conflicts", "arguments": {"project_path": "esp32s3_fault_strapping_i2c"}},
+        }
+    )
+    assert r_chk is not None and r_chk["result"]["isError"] is False
+    payload = json.loads(r_chk["result"]["content"][0]["text"])
+    assert payload["check"]["passed"] is False
+    assert payload["check"]["critical_count"] >= 3
+
+    r_eco = handle_jsonrpc_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "tools/call",
+            "params": {
+                "name": "pinbridge_apply_eco",
+                "arguments": {
+                    "project_path": "esp32s3_fault_strapping_i2c",
+                    "output_dir": str(tmp_path / "mcp_eco_out"),
+                    "prefer_live_cli": False,
+                },
+            },
+        }
+    )
+    assert r_eco is not None and r_eco["result"]["isError"] is False
+    eco_payload = json.loads(r_eco["result"]["content"][0]["text"])
+    assert eco_payload["recheck"]["passed"] is True
+
+
+def test_studio_local_import_browse_zip_and_mcp_api(tmp_path: Path) -> None:
+    """Verify local directory browser, ZIP upload (.eprj3), and /api/mcp/info endpoints."""
+    import base64
+    import io
+    import zipfile
+
+    client = TestClient(app)
+
+    # 1. MCP info endpoint
+    r_mcp = client.get("/api/mcp/info")
+    assert r_mcp.status_code == 200
+    assert len(r_mcp.json()["tools"]) == 8
+    assert "pinbridge" in r_mcp.json()["config_snippet"]["mcpServers"]
+
+    # 2. Local directory browser on examples/
+    r_browse = client.get("/api/projects/browse", params={"path": str(EXAMPLES)})
+    assert r_browse.status_code == 200
+    bdata = r_browse.json()
+    eprj_dirs = [s for s in bdata["subdirs"] if s["is_eprj3"]]
+    assert len(eprj_dirs) == 4
+
+    # 3. ZIP upload of a real .eprj3 project folder
+    buf = io.BytesIO()
+    src_dir = EXAMPLES / "stm32f103_sensor_node"
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for f in src_dir.rglob("*"):
+            if f.is_file():
+                zf.write(f, arcname=f"stm32f103_sensor_node/{f.relative_to(src_dir).as_posix()}")
+    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+    r_up = client.post("/api/projects/upload-zip", json={"filename": "my_stm32_board.zip", "content_base64": b64})
+    assert r_up.status_code == 200
+    up = r_up.json()
+    assert up["ok"] is True
+    assert up["mcu_chip"] == "STM32F103C8T6"
+    assert Path(up["project_path"]).is_dir()

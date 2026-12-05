@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "pinbridge": {
+      "command": "pinbridge",
+      "args": ["mcp"],
+      "description": "PinBridge 嘉立创EDA软硬闭环嵌入式 AI 助手 MCP Server（支持 .eprj3 解析、防炸板体检、真机 SCH_Source* ECO 写回、固件生成与跨主控迁移）"
+    }
+  }
+}

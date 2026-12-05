@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -27,7 +29,13 @@ from pinbridge.eda.detector import (
     validate_eda_file,
 )
 from pinbridge.eda.eprj3_parser import parse_eprj3_project
+from pinbridge.eda.project_discovery import (
+    browse_local_directory,
+    discover_local_projects,
+    extract_uploaded_eprj3_zip,
+)
 from pinbridge.eval.benchmark import run_vendor_benchmark
+from pinbridge.mcp_server import TOOLS as MCP_TOOLS
 
 app = FastAPI(title="PinBridge Studio", version=__version__)
 STATIC_DIR = Path(__file__).resolve().parent
@@ -54,6 +62,11 @@ class RelayConfigReq(BaseModel):
     api_base: str
     api_key: str
     model: str
+
+
+class UploadZipReq(BaseModel):
+    filename: str
+    content_base64: str
 
 
 def _resolve_project(path_str: str) -> Path:
@@ -140,11 +153,13 @@ def api_overview() -> dict[str, Any]:
                 examples.append(
                     {"name": d.name, "tag": tag, "title": title, "desc": desc, "path": str(d).replace("\\", "/")}
                 )
+    env = detect_environment(check_doctor=True)
     return {
         "version": __version__,
-        "env": detect_environment(check_doctor=True).to_dict(),
+        "env": env.to_dict(),
         "chips": ChipRegistry().list_chips(),
         "examples": examples,
+        "discovered": discover_local_projects(root, eda_env=env),
         "providers": list_provider_status(),
     }
 
@@ -320,3 +335,57 @@ def api_config_relay(req: RelayConfigReq) -> dict[str, Any]:
 @app.post("/api/eval")
 def api_eval() -> dict[str, Any]:
     return run_vendor_benchmark(run_compile=False)
+
+
+@app.get("/api/projects/discover")
+def api_projects_discover() -> dict[str, Any]:
+    root = get_project_root()
+    return discover_local_projects(root)
+
+
+@app.get("/api/projects/browse")
+def api_projects_browse(path: str = "") -> dict[str, Any]:
+    try:
+        return browse_local_directory(path)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/projects/upload-zip")
+def api_projects_upload_zip(req: UploadZipReq) -> dict[str, Any]:
+    try:
+        raw = base64.b64decode(req.content_base64)
+        dest_root = get_project_root() / ".pinbridge_tmp" / "imported"
+        proj_dir = extract_uploaded_eprj3_zip(raw, req.filename, dest_root)
+        ir = parse_eprj3_project(proj_dir)
+        return {
+            "ok": True,
+            "project_path": str(proj_dir).replace("\\", "/"),
+            "project_name": ir.project_name,
+            "mcu_chip": ir.mcu_chip,
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"导入 ZIP 工程失败：{exc}") from exc
+
+
+@app.get("/api/mcp/info")
+def api_mcp_info() -> dict[str, Any]:
+    scripts_dir = Path(sys.executable).resolve().parent
+    pinbridge_exe = scripts_dir / ("pinbridge.exe" if sys.platform == "win32" else "pinbridge")
+    cmd = str(pinbridge_exe).replace("\\", "/") if pinbridge_exe.exists() else "pinbridge"
+    mcp_config = {
+        "mcpServers": {
+            "pinbridge": {
+                "command": cmd,
+                "args": ["mcp"],
+            }
+        }
+    }
+    return {
+        "server_name": "pinbridge-mcp",
+        "version": __version__,
+        "protocol_version": "2024-11-05",
+        "command": cmd,
+        "tools": MCP_TOOLS,
+        "config_snippet": mcp_config,
+    }

@@ -113,6 +113,54 @@
     cursor: pointer; transition: .15s; display: inline-flex; align-items: center; gap: 6px;
   }
   .icon-btn:hover { background: var(--surface-2); border-color: var(--border-strong); }
+  .icon-btn.primary-pill {
+    background: var(--primary); color: #fff; border-color: var(--primary); font-weight: 600;
+  }
+  .icon-btn.primary-pill:hover { background: var(--primary-hover); }
+
+  /* Modal & Local Project Browser */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 80;
+    background: rgba(15, 23, 42, 0.48); backdrop-filter: blur(4px);
+    display: none; align-items: center; justify-content: center; padding: 20px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-box {
+    width: min(760px, 96vw); max-height: 86vh; overflow-y: auto;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 20px 22px; box-shadow: var(--shadow-md);
+  }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .modal-head h2 { font-size: 16px; font-weight: 700; }
+  .modal-tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 14px; padding-bottom: 8px; }
+  .dir-list {
+    max-height: 270px; overflow-y: auto; border: 1px solid var(--border);
+    border-radius: 10px; background: var(--surface-2); padding: 6px;
+  }
+  .dir-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 7px 10px; border-radius: 8px; font-size: 12.5px; cursor: pointer;
+  }
+  .dir-row:hover { background: var(--surface-hover); }
+  .eprj-tag {
+    font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+    background: var(--ok-bg); color: var(--ok); border: 1px solid var(--ok-border);
+  }
+  .dropzone {
+    border: 2px dashed var(--border-strong); border-radius: 12px; padding: 28px 16px;
+    text-align: center; background: var(--surface-2); cursor: pointer; transition: .15s;
+  }
+  .dropzone:hover, .dropzone.dragover { border-color: var(--primary); background: var(--primary-soft); }
+  .pcb-filters { display: flex; gap: 5px; align-items: center; }
+  .pcb-fbtn {
+    padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 600;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text-2); cursor: pointer;
+  }
+  .pcb-fbtn.active { background: var(--primary-soft); color: var(--primary); border-color: var(--primary); }
+  .mcp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-top: 12px; }
+  .mcp-tool-card {
+    padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2);
+  }
 
   /* Case Switcher Bar + Guided Stepper */
   .subbar {
@@ -329,6 +377,7 @@
     <div id="pioChip" class="status-chip">
       <span class="dot warn"></span> 检测 PlatformIO...
     </div>
+    <button class="icon-btn primary-pill" onclick="openImportModal()">📂 导入本地 .eprj3 工程</button>
     <button class="icon-btn" onclick="openDrawer()">⚙️ 模型与 10 厂商评测</button>
     <button class="icon-btn" id="themeBtn" onclick="toggleTheme()">🌙 深色</button>
   </div>
@@ -388,17 +437,23 @@
     <div class="card">
       <div class="card-head">
         <h3>🟩 PCB 2D 排障视图（只读 PCB_Primitive*）</h3>
-        <span class="meta mono" id="pcbMeta">—</span>
+        <div class="pcb-filters">
+          <button class="pcb-fbtn active" id="pf_all" onclick="setPcbFilter('all')">全部</button>
+          <button class="pcb-fbtn" id="pf_comp" onclick="setPcbFilter('comp')">主控+外设</button>
+          <button class="pcb-fbtn" id="pf_tp" onclick="setPcbFilter('tp')">仅测试点</button>
+          <span class="meta mono" id="pcbMeta" style="margin-left:4px;">—</span>
+        </div>
       </div>
       <div class="card-body">
         <div class="svg-stage pcb-stage" id="pcbCanvas"></div>
         <div class="legend-row">
-          <span class="legend-item"><span class="legend-dot" style="background:#facc15"></span>黄金测试点 (TP)</span>
-          <span class="legend-item"><span class="legend-dot" style="background:#38bdf8"></span>主控芯片</span>
-          <span class="legend-item"><span class="legend-dot" style="background:#a7f3d0"></span>外设 / 阻容器件</span>
+          <span class="legend-item" title="PCB 上留给万用表/示波器探头点测电压波形的金焊盘"><span class="legend-dot" style="background:#facc15"></span>测试点 (TP)</span>
+          <span class="legend-item" title="主控芯片（如 ESP32-S3 / STM32）"><span class="legend-dot" style="background:#38bdf8"></span>主控芯片 (U1)</span>
+          <span class="legend-item" title="屏幕、麦克风、功放、LED 等外设"><span class="legend-dot" style="background:#34d399"></span>外设芯片 (U/LED)</span>
+          <span class="legend-item" title="上拉/下拉/限流电阻等无源器件"><span class="legend-dot" style="background:#94a3b8"></span>阻容器件 (R/C)</span>
         </div>
         <div class="probe-callout" id="pcbCallout">
-          📍 <strong>上电排障导引</strong>：点击板面上的金色测试点（如 TP1/TP3），直接查看实测坐标与万用表检测目标。
+          📍 <strong>上电排障导引</strong>：点击板面上的金色测试点（如 TP1/TP3）或任意器件，直接查看毫米坐标与万用表检测目标。
         </div>
       </div>
     </div>
@@ -426,6 +481,7 @@
       <div class="wb-tab" data-tab="code" onclick="switchWb('code', this)">💻 嵌入式固件代码预览</div>
       <div class="wb-tab" data-tab="diff" onclick="switchWb('diff', this)">🔄 改版挪脚 & 跨主控迁移</div>
       <div class="wb-tab" data-tab="cli" onclick="switchWb('cli', this)">⚡ 嘉立创 CLI 实测 & 底层脚本</div>
+      <div class="wb-tab" data-tab="mcp" onclick="switchWb('mcp', this); loadMcpInfo();">🔌 MCP Server 接入 (8 工具)</div>
       <div class="wb-tab" data-tab="ai" onclick="switchWb('ai', this)">🧠 AI 工程顾问解读</div>
     </div>
     <div class="card-body">
@@ -463,12 +519,66 @@
         <pre class="code-box mono" id="cliViewer">点击上方按钮，查看本机嘉立创EDA专业版 CLI 真实返回报文与生成的 SCH_Source* 写回脚本。</pre>
       </div>
 
+      <div id="pane_mcp" style="display:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+          <div style="font-size:13px;color:var(--text-2);">
+            标准 <strong>MCP (Model Context Protocol, JSON-RPC 2.0 over stdio)</strong> 服务已就绪，可直接接入 <strong>Cursor / Claude Code / Antigravity / 嘉立创官方 Agent</strong>：
+          </div>
+          <button class="btn btn-primary" onclick="copyMcpConfig()">📋 一键复制 MCP 配置 JSON</button>
+        </div>
+        <pre class="code-box mono" id="mcpConfigViewer" style="max-height:170px;">正在读取本机 pinbridge mcp 配置...</pre>
+        <div class="mcp-grid" id="mcpToolsGrid"></div>
+      </div>
+
       <div id="pane_ai" style="display:none;">
         <pre class="code-box" id="aiViewer" style="font-family:inherit;white-space:pre-wrap;">点击右上角【🧠 AI 顾问深度解读】，或在【⚙️ 模型与 10 厂商评测】填入你的测试中转站 API Key 体验大模型联动诊断。</pre>
       </div>
     </div>
   </section>
 </main>
+
+<!-- Local Project Import & JLCEDA Session Sync Modal -->
+<div class="modal-backdrop" id="importModal" onclick="if(event.target===this) closeImportModal()">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h2>📂 导入或同步你的本地 .eprj3 真实工程</h2>
+      <button class="icon-btn" onclick="closeImportModal()">✕</button>
+    </div>
+    <div class="modal-tabs">
+      <button class="sub-pill active" id="imTab_auto" onclick="switchImportTab('auto')">⚡ 嘉立创自动发现 / 实时会话</button>
+      <button class="sub-pill" id="imTab_browse" onclick="switchImportTab('browse')">🗂️ 浏览电脑文件夹</button>
+      <button class="sub-pill" id="imTab_zip" onclick="switchImportTab('zip')">📦 上传 .eprj3 工程 ZIP</button>
+    </div>
+
+    <div id="imPane_auto">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <span style="font-size:12.5px;color:var(--text-2);">自动扫描嘉立创EDA专业版正在打开的工程及 <span class="mono">Documents/LCEDA-Pro/projects</span> 目录：</span>
+        <button class="icon-btn" onclick="refreshDiscovery()">🔄 重新扫描</button>
+      </div>
+      <div id="discoveredList" class="dir-list">正在扫描本机嘉立创工程...</div>
+    </div>
+
+    <div id="imPane_browse" style="display:none;">
+      <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap;">
+        <div id="driveBtns" style="display:flex;gap:4px;"></div>
+        <input class="inp mono" id="browsePathInput" style="flex:1;min-width:220px;" placeholder="输入或选择目录路径..." />
+        <button class="btn btn-outline" onclick="browseDir(document.getElementById('browsePathInput').value)">跳转</button>
+        <button class="btn btn-primary" id="btnOpenCurrentDir" style="display:none;" onclick="openBrowsedProject()">✅ 加载当前工程</button>
+      </div>
+      <div id="dirBrowserList" class="dir-list">点击盘符或目录浏览...</div>
+    </div>
+
+    <div id="imPane_zip" style="display:none;">
+      <div class="dropzone" id="zipDropzone" onclick="document.getElementById('zipFileInput').click()">
+        <div style="font-size:28px;margin-bottom:6px;">📦</div>
+        <div style="font-size:14px;font-weight:700;">点击选择或拖拽 .eprj3 工程文件夹打包的 .zip 文件到此处</div>
+        <div style="font-size:12px;color:var(--text-3);margin-top:4px;">支持嘉立创EDA专业版导出的完整工程目录压缩包（自动防 Zip-Slip 安全校验并立即解析）</div>
+        <input type="file" id="zipFileInput" accept=".zip" style="display:none;" onchange="handleZipFile(this.files[0])" />
+      </div>
+      <div id="zipStatus" style="margin-top:10px;font-size:12.5px;color:var(--text-2);"></div>
+    </div>
+  </div>
+</div>
 
 <!-- Settings & 10-Vendor Matrix Slide-Over Drawer -->
 <div class="drawer-backdrop" id="drawerBackdrop" onclick="if(event.target===this) closeDrawer()">
@@ -515,9 +625,12 @@ let state = {
   check: null,
   pinout: [],
   highlightedPin: null,
+  pcbFilter: "all",
   codeFiles: {},
   activeCodeFile: "",
   lastCliJs: "",
+  mcpConfigText: "",
+  browseCurrentPath: "",
 };
 
 function showToast(msg) {
@@ -541,8 +654,9 @@ function switchWb(name, el) {
   document.querySelectorAll(".wb-tab").forEach(t => t.classList.remove("active"));
   if (el) el.classList.add("active");
   else document.querySelector(`.wb-tab[data-tab="${name}"]`)?.classList.add("active");
-  ["checklist", "code", "diff", "cli", "ai"].forEach(k => {
-    document.getElementById("pane_" + k).style.display = (k === name) ? "block" : "none";
+  ["checklist", "code", "diff", "cli", "mcp", "ai"].forEach(k => {
+    const pane = document.getElementById("pane_" + k);
+    if (pane) pane.style.display = (k === name) ? "block" : "none";
   });
 }
 
@@ -658,11 +772,13 @@ function renderMcuSvg() {
   const half = Math.ceil(pins.length / 2);
   const leftPins = pins.slice(0, half);
   const rightPins = pins.slice(half);
-  const rowH = 22;
-  const bodyH = Math.max(210, Math.max(leftPins.length, rightPins.length) * rowH + 30);
-  const svgW = 460;
+  const rowH = 24;
+  const bodyH = Math.max(240, Math.max(leftPins.length, rightPins.length) * rowH + 40);
+  const svgW = 560;
   const svgH = bodyH + 28;
-  const bx = 155, bw = 150, by = 14;
+  const bw = 220;
+  const bx = (svgW - bw) / 2;
+  const by = 14;
 
   const colorMap = {
     conflict: "#dc2626",
@@ -672,45 +788,51 @@ function renderMcuSvg() {
     power: "#2563eb",
     free: "#94a3b8",
   };
+  const trunc = (s, n = 14) => (s && s.length > n ? s.slice(0, n - 1) + "…" : s);
 
   let inner = `
     <rect x="${bx}" y="${by}" width="${bw}" height="${bodyH}" rx="12" fill="var(--chip-bg)" stroke="#475569" stroke-width="1.5"/>
-    <circle cx="${bx + 16}" cy="${by + 16}" r="4.5" fill="#94a3b8"/>
-    <text x="${bx + bw/2}" y="${by + bodyH/2 - 6}" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700" class="mono">${state.ir.mcu_chip || 'MCU'}</text>
-    <text x="${bx + bw/2}" y="${by + bodyH/2 + 13}" text-anchor="middle" fill="#94a3b8" font-size="11" class="mono">${state.ir.mcu_designator || 'U1'} · ${pins.length} pins</text>
+    <circle cx="${bx + 14}" cy="${by + 14}" r="4" fill="#94a3b8"/>
+    <rect x="${bx + 54}" y="${by + bodyH/2 - 26}" width="${bw - 108}" height="52" rx="8" fill="rgba(15,23,42,0.88)" stroke="#334155" stroke-width="1"/>
+    <text x="${bx + bw/2}" y="${by + bodyH/2 - 5}" text-anchor="middle" fill="#f8fafc" font-size="12.5" font-weight="700" class="mono">${escapeHtml(state.ir.mcu_chip || 'MCU')}</text>
+    <text x="${bx + bw/2}" y="${by + bodyH/2 + 13}" text-anchor="middle" fill="#94a3b8" font-size="10.5" class="mono">${escapeHtml(state.ir.mcu_designator || 'U1')} · ${pins.length}P</text>
   `;
 
   leftPins.forEach((p, i) => {
-    const y = by + 26 + i * rowH;
+    const y = by + 28 + i * rowH;
     const col = colorMap[p.status] || "#94a3b8";
     const isHi = state.highlightedPin === p.pin_name;
     const cls = p.status === "conflict" ? "svg-conflict-pulse" : "";
+    const tip = `${p.pin_name} (#${p.pin_num}) ${p.net ? '→ ' + p.net : '空闲'}`;
     inner += `
       <g style="cursor:pointer" onclick="inspectPin('${p.pin_name}')">
+        <title>${escapeHtml(tip)}</title>
         <rect x="${bx - 16}" y="${y - 4}" width="16" height="8" rx="1.5" fill="${col}" class="${cls}"/>
-        <text x="${bx + 8}" y="${y + 3.5}" fill="${isHi ? '#38bdf8' : '#cbd5e1'}" font-size="10.5" font-weight="${isHi?700:500}" class="mono">${p.pin_name}</text>
-        ${p.net ? `<rect x="8" y="${y - 9}" width="${bx - 30}" height="18" rx="5" fill="${isHi ? '#2563eb' : col}" fill-opacity="${p.status==='conflict'?0.18:0.12}" stroke="${isHi ? '#2563eb' : col}" stroke-width="${isHi?1.6:0.8}"/>
-        <text x="${bx - 28}" y="${y + 3.5}" text-anchor="end" fill="${col}" font-size="10.5" font-weight="600" class="mono">${p.net}</text>` : ''}
+        <text x="${bx + 8}" y="${y + 3.5}" fill="${isHi ? '#38bdf8' : '#cbd5e1'}" font-size="10" font-weight="${isHi?700:500}" class="mono">${escapeHtml(p.pin_name)}</text>
+        ${p.net ? `<rect x="8" y="${y - 9.5}" width="${bx - 28}" height="19" rx="5" fill="${isHi ? '#2563eb' : col}" fill-opacity="${p.status==='conflict'?0.18:0.12}" stroke="${isHi ? '#2563eb' : col}" stroke-width="${isHi?1.6:0.9}"/>
+        <text x="${bx - 26}" y="${y + 3.5}" text-anchor="end" fill="${col}" font-size="10.5" font-weight="600" class="mono">${escapeHtml(trunc(p.net, 15))}</text>` : ''}
       </g>
     `;
   });
 
   rightPins.forEach((p, i) => {
-    const y = by + 26 + i * rowH;
+    const y = by + 28 + i * rowH;
     const col = colorMap[p.status] || "#94a3b8";
     const isHi = state.highlightedPin === p.pin_name;
     const cls = p.status === "conflict" ? "svg-conflict-pulse" : "";
+    const tip = `${p.pin_name} (#${p.pin_num}) ${p.net ? '→ ' + p.net : '空闲'}`;
     inner += `
       <g style="cursor:pointer" onclick="inspectPin('${p.pin_name}')">
+        <title>${escapeHtml(tip)}</title>
         <rect x="${bx + bw}" y="${y - 4}" width="16" height="8" rx="1.5" fill="${col}" class="${cls}"/>
-        <text x="${bx + bw - 8}" y="${y + 3.5}" text-anchor="end" fill="${isHi ? '#38bdf8' : '#cbd5e1'}" font-size="10.5" font-weight="${isHi?700:500}" class="mono">${p.pin_name}</text>
-        ${p.net ? `<rect x="${bx + bw + 22}" y="${y - 9}" width="${svgW - (bx + bw + 30)}" height="18" rx="5" fill="${isHi ? '#2563eb' : col}" fill-opacity="${p.status==='conflict'?0.18:0.12}" stroke="${isHi ? '#2563eb' : col}" stroke-width="${isHi?1.6:0.8}"/>
-        <text x="${bx + bw + 28}" y="${y + 3.5}" text-anchor="start" fill="${col}" font-size="10.5" font-weight="600" class="mono">${p.net}</text>` : ''}
+        <text x="${bx + bw - 8}" y="${y + 3.5}" text-anchor="end" fill="${isHi ? '#38bdf8' : '#cbd5e1'}" font-size="10" font-weight="${isHi?700:500}" class="mono">${escapeHtml(p.pin_name)}</text>
+        ${p.net ? `<rect x="${bx + bw + 20}" y="${y - 9.5}" width="${svgW - (bx + bw + 28)}" height="19" rx="5" fill="${isHi ? '#2563eb' : col}" fill-opacity="${p.status==='conflict'?0.18:0.12}" stroke="${isHi ? '#2563eb' : col}" stroke-width="${isHi?1.6:0.9}"/>
+        <text x="${bx + bw + 26}" y="${y + 3.5}" text-anchor="start" fill="${col}" font-size="10.5" font-weight="600" class="mono">${escapeHtml(trunc(p.net, 15))}</text>` : ''}
       </g>
     `;
   });
 
-  document.getElementById("mcuCanvas").innerHTML = `<svg viewBox="0 0 ${svgW} ${svgH}" width="100%" style="max-height:360px;">${inner}</svg>`;
+  document.getElementById("mcuCanvas").innerHTML = `<svg viewBox="0 0 ${svgW} ${svgH}" width="100%" style="max-height:390px;">${inner}</svg>`;
 }
 
 function inspectPin(pinName) {
@@ -726,14 +848,23 @@ function inspectPin(pinName) {
   }
 }
 
+function setPcbFilter(mode) {
+  state.pcbFilter = mode;
+  ["all", "comp", "tp"].forEach(k => {
+    document.getElementById("pf_" + k)?.classList.toggle("active", k === mode);
+  });
+  if (state.ir) renderPcbSvg();
+}
+
 function renderPcbSvg() {
   const ir = state.ir;
   const bw = ir.pcb_board_size_mm ? ir.pcb_board_size_mm[0] : 55;
   const bh = ir.pcb_board_size_mm ? ir.pcb_board_size_mm[1] : 40;
-  const pad = 28;
-  const scale = 6.2;
+  const pad = 34;
+  const scale = 6.4;
   const vw = bw * scale + pad * 2;
   const vh = bh * scale + pad * 2;
+  const filter = state.pcbFilter || "all";
 
   let svg = `
     <defs>
@@ -741,44 +872,104 @@ function renderPcbSvg() {
         <path d="M ${5*scale} 0 L 0 0 0 ${5*scale}" fill="none" stroke="var(--pcb-grid)" stroke-width="0.7"/>
       </pattern>
     </defs>
-    <rect x="${pad}" y="${pad}" width="${bw*scale}" height="${bh*scale}" rx="8" fill="#0d5c41" stroke="#facc15" stroke-width="2"/>
-    <rect x="${pad}" y="${pad}" width="${bw*scale}" height="${bh*scale}" rx="8" fill="url(#pcbGrid)"/>
-    <text x="${pad + bw*scale/2}" y="${pad - 9}" text-anchor="middle" fill="#a7f3d0" font-size="11" class="mono">← ${bw} mm →</text>
-    <text x="${pad - 9}" y="${pad + bh*scale/2}" text-anchor="middle" fill="#a7f3d0" font-size="11" class="mono" transform="rotate(-90 ${pad-9} ${pad + bh*scale/2})">← ${bh} mm →</text>
+    <rect x="${pad}" y="${pad}" width="${bw*scale}" height="${bh*scale}" rx="9" fill="var(--pcb-bg)" stroke="#facc15" stroke-width="2"/>
+    <rect x="${pad}" y="${pad}" width="${bw*scale}" height="${bh*scale}" rx="9" fill="url(#pcbGrid)"/>
+    <text x="${pad + bw*scale/2}" y="${pad - 12}" text-anchor="middle" fill="var(--text-2)" font-size="11.5" font-weight="600" class="mono">← ${bw} mm →</text>
+    <text x="${pad - 12}" y="${pad + bh*scale/2}" text-anchor="middle" fill="var(--text-2)" font-size="11.5" font-weight="600" class="mono" transform="rotate(-90 ${pad-12} ${pad + bh*scale/2})">← ${bh} mm →</text>
   `;
 
-  // Render components
-  (ir.components || []).forEach(c => {
-    if (c.pcb_x_mm == null || c.pcb_y_mm == null) return;
+  // Track occupied boxes so labels NEVER overlap components or each other
+  const occupied = [];
+  const overlaps = (b) => occupied.some(o => !(b.x2 < o.x1 || b.x1 > o.x2 || b.y2 < o.y1 || b.y1 > o.y2));
+
+  // 1) Render physical components (STRICTLY exclude TP* test points so they never double-draw!)
+  const tpDesigs = new Set((ir.test_points || []).map(t => String(t.designator || "").toUpperCase()));
+  const comps = (ir.components || []).filter(c => {
+    if (c.pcb_x_mm == null || c.pcb_y_mm == null) return false;
+    const dup = String(c.designator || "").toUpperCase();
+    if (dup.startsWith("TP") || tpDesigs.has(dup)) return false;
+    if (filter === "tp") return false;
+    return true;
+  });
+
+  comps.forEach(c => {
     const cx = pad + Math.min(bw - 3, Math.max(3, c.pcb_x_mm)) * scale;
     const cy = pad + (bh - Math.min(bh - 3, Math.max(3, c.pcb_y_mm))) * scale;
     const isMcu = c.role === "mcu";
-    const w = isMcu ? 56 : (c.role === "resistor" ? 18 : 34);
-    const h = isMcu ? 44 : (c.role === "resistor" ? 10 : 22);
-    const fill = isMcu ? "#1e293b" : (c.role === "resistor" ? "#334155" : "#0f3d2e");
-    const stroke = isMcu ? "#38bdf8" : "#a7f3d0";
+    const isRes = c.role === "resistor" || c.role === "capacitor";
+    const w = isMcu ? 64 : (isRes ? Math.max(32, c.designator.length * 7 + 10) : Math.max(40, c.designator.length * 7 + 14));
+    const h = isMcu ? 48 : (isRes ? 16 : 24);
+    const fill = isMcu ? "#1e293b" : (isRes ? "#334155" : "#0f3d2e");
+    const stroke = isMcu ? "#38bdf8" : (isRes ? "#cbd5e1" : "#34d399");
+    occupied.push({ x1: cx - w/2 - 3, y1: cy - h/2 - 3, x2: cx + w/2 + 3, y2: cy + h/2 + 3 });
+    const safeDes = escapeHtml(c.designator);
+    const safeDev = escapeHtml(c.device_name);
     svg += `
-      <g style="cursor:pointer" onclick="inspectPcbItem('${c.designator}', '${c.device_name}', ${c.pcb_x_mm}, ${c.pcb_y_mm}, '${c.pcb_layer||'Top'}')">
-        <rect x="${cx - w/2}" y="${cy - h/2}" width="${w}" height="${h}" rx="3" fill="${fill}" stroke="${stroke}" stroke-width="${isMcu?1.8:1.1}"/>
-        <text x="${cx}" y="${cy + 3.5}" text-anchor="middle" fill="#f8fafc" font-size="${isMcu?10.5:9}" font-weight="700" class="mono">${c.designator}</text>
+      <g style="cursor:pointer" onclick="inspectPcbItem('${safeDes}', '${safeDev}', ${c.pcb_x_mm}, ${c.pcb_y_mm}, '${c.pcb_layer||'Top'}')">
+        <title>${safeDes} (${safeDev}) — (${c.pcb_x_mm}mm, ${c.pcb_y_mm}mm)</title>
+        <rect x="${cx - w/2}" y="${cy - h/2}" width="${w}" height="${h}" rx="4" fill="${fill}" stroke="${stroke}" stroke-width="${isMcu?2:1.2}"/>
+        <text x="${cx}" y="${cy + (isMcu ? -2 : 3.5)}" text-anchor="middle" fill="#f8fafc" font-size="${isMcu?11:9.5}" font-weight="700" class="mono">${safeDes}</text>
+        ${isMcu ? `<text x="${cx}" y="${cy + 12}" text-anchor="middle" fill="#94a3b8" font-size="8.5" class="mono">${escapeHtml((ir.mcu_chip||'MCU').slice(0,10))}</text>` : ''}
       </g>
     `;
   });
 
-  // Render golden test points
-  (ir.test_points || []).forEach(tp => {
-    const cx = pad + Math.min(bw - 2, Math.max(2, tp.x_mm)) * scale;
-    const cy = pad + (bh - Math.min(bh - 2, Math.max(2, tp.y_mm))) * scale;
-    svg += `
-      <g style="cursor:pointer" onclick="inspectPcbItem('${tp.designator} (测试点)', '网络 ${tp.net}', ${tp.x_mm}, ${tp.y_mm}, '${tp.layer}')">
-        <circle cx="${cx}" cy="${cy}" r="8" fill="rgba(250,204,21,0.22)" stroke="#facc15" stroke-width="1.2"/>
-        <circle cx="${cx}" cy="${cy}" r="4" fill="#facc15"/>
-        <text x="${cx + 10}" y="${cy + 3.5}" fill="#fef08a" font-size="10" font-weight="700" class="mono">${tp.designator}</text>
-      </g>
-    `;
-  });
+  // 2) Render golden test points with smart collision-avoiding badge labels & leader lines
+  if (filter !== "comp") {
+    (ir.test_points || []).forEach(tp => {
+      const cx = pad + Math.min(bw - 2, Math.max(2, tp.x_mm)) * scale;
+      const cy = pad + (bh - Math.min(bh - 2, Math.max(2, tp.y_mm))) * scale;
+      occupied.push({ x1: cx - 10, y1: cy - 10, x2: cx + 10, y2: cy + 10 });
+    });
 
-  document.getElementById("pcbCanvas").innerHTML = `<svg viewBox="0 0 ${vw} ${vh}" width="100%" style="max-height:360px;">${svg}</svg>`;
+    (ir.test_points || []).forEach(tp => {
+      const cx = pad + Math.min(bw - 2, Math.max(2, tp.x_mm)) * scale;
+      const cy = pad + (bh - Math.min(bh - 2, Math.max(2, tp.y_mm))) * scale;
+      const lbl = tp.net ? `${tp.designator}·${tp.net}` : tp.designator;
+      const lw = Math.min(106, Math.max(46, lbl.length * 6.2 + 12));
+      const lh = 17;
+
+      // Candidate offsets around the golden pad: right, left, top, bottom, diagonals
+      const candidates = [
+        [cx + 14, cy - lh / 2],
+        [cx - 14 - lw, cy - lh / 2],
+        [cx - lw / 2, cy - 14 - lh],
+        [cx - lw / 2, cy + 14],
+        [cx + 16, cy - 26],
+        [cx + 16, cy + 12],
+        [cx - 16 - lw, cy - 26],
+        [cx - 16 - lw, cy + 12],
+      ];
+      let chosen = candidates[0];
+      for (const [lx, ly] of candidates) {
+        const clampedX = Math.max(pad + 4, Math.min(pad + bw * scale - lw - 4, lx));
+        const clampedY = Math.max(pad + 4, Math.min(pad + bh * scale - lh - 4, ly));
+        const box = { x1: clampedX - 2, y1: clampedY - 2, x2: clampedX + lw + 2, y2: clampedY + lh + 2 };
+        if (!overlaps(box)) {
+          chosen = [clampedX, clampedY];
+          occupied.push(box);
+          break;
+        }
+      }
+      const [bx, by] = chosen;
+      const anchorX = bx + lw / 2;
+      const anchorY = by + lh / 2;
+      const safeDes = escapeHtml(tp.designator);
+      const safeNet = escapeHtml(tp.net || "");
+      svg += `
+        <g style="cursor:pointer" onclick="inspectPcbItem('${safeDes} (黄金测试点)', '万用表点测网络：${safeNet}', ${tp.x_mm}, ${tp.y_mm}, '${tp.layer}')">
+          <title>${safeDes} · 网络 ${safeNet} — (${tp.x_mm}mm, ${tp.y_mm}mm)</title>
+          <line x1="${cx}" y1="${cy}" x2="${anchorX}" y2="${anchorY}" stroke="#facc15" stroke-width="1" stroke-dasharray="2,2" opacity="0.75"/>
+          <circle cx="${cx}" cy="${cy}" r="7.5" fill="rgba(250,204,21,0.22)" stroke="#facc15" stroke-width="1.3"/>
+          <circle cx="${cx}" cy="${cy}" r="3.6" fill="#facc15"/>
+          <rect x="${bx}" y="${by}" width="${lw}" height="${lh}" rx="4" fill="rgba(15,23,42,0.92)" stroke="#facc15" stroke-width="1"/>
+          <text x="${bx + lw/2}" y="${by + 12}" text-anchor="middle" fill="#fef08a" font-size="9.5" font-weight="700" class="mono">${escapeHtml(lbl.slice(0, 15))}</text>
+        </g>
+      `;
+    });
+  }
+
+  document.getElementById("pcbCanvas").innerHTML = `<svg viewBox="0 0 ${vw} ${vh}" width="100%" style="max-height:390px;">${svg}</svg>`;
 }
 
 function inspectPcbItem(name, desc, x, y, layer) {
@@ -1045,6 +1236,146 @@ async function runEvalBench() {
 
 function escapeHtml(s) {
   return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+
+// === Local .eprj3 Project Import Modal & Directory Browser ===
+function openImportModal() {
+  document.getElementById("importModal").classList.add("open");
+  refreshDiscovery();
+}
+function closeImportModal() {
+  document.getElementById("importModal").classList.remove("open");
+}
+function switchImportTab(tab) {
+  ["auto", "browse", "zip"].forEach(k => {
+    document.getElementById("imTab_" + k)?.classList.toggle("active", k === tab);
+    document.getElementById("imPane_" + k).style.display = (k === tab) ? "block" : "none";
+  });
+  if (tab === "browse" && !state.browseCurrentPath) browseDir("");
+}
+
+async function refreshDiscovery() {
+  const box = document.getElementById("discoveredList");
+  box.innerHTML = `<div style="padding:12px;color:var(--text-3);font-size:12.5px;">正在扫描嘉立创EDA在线会话与本机工程目录...</div>`;
+  const res = await fetch("/api/projects/discover");
+  const d = await res.json();
+  let html = "";
+
+  const eprjSessions = (d.active_sessions || []).filter(s => s.is_eprj3);
+  if (eprjSessions.length > 0) {
+    html += `<div style="font-size:11.5px;font-weight:700;color:var(--primary);padding:6px 8px;">⚡ 嘉立创EDA专业版当前打开的实时工程</div>`;
+    html += eprjSessions.map(s => `
+      <div class="dir-row" onclick="loadImportedProject('${s.project_dir.replace(/'/g, "\\'")}')">
+        <div><strong>${escapeHtml(s.title)}</strong><div class="mono" style="font-size:11px;color:var(--text-3);">${escapeHtml(s.project_dir)}</div></div>
+        <span class="eprj-tag">实时同步打开</span>
+      </div>
+    `).join("");
+  }
+
+  const allLocal = [...(d.user_projects || []), ...(d.imported_projects || [])];
+  if (allLocal.length > 0) {
+    html += `<div style="font-size:11.5px;font-weight:700;color:var(--text-2);padding:6px 8px;margin-top:4px;">📁 本机发现的 .eprj3 工程（共 ${allLocal.length} 个）</div>`;
+    html += allLocal.map(p => `
+      <div class="dir-row" onclick="loadImportedProject('${p.path.replace(/'/g, "\\'")}')">
+        <div><strong>${escapeHtml(p.name)}</strong><div class="mono" style="font-size:11px;color:var(--text-3);">${escapeHtml(p.path)}</div></div>
+        <span class="eprj-tag">${p.source === 'imported' ? '已导入 ZIP' : '嘉立创本地'} · 打开</span>
+      </div>
+    `).join("");
+  } else {
+    html += `<div style="padding:14px;color:var(--text-3);font-size:12.5px;">
+      暂未在嘉立创默认目录（<span class="mono">${escapeHtml((d.lceda_roots || []).join(', ') || 'Documents/LCEDA-Pro/projects')}</span>）发现你自建的 <span class="mono">.eprj3</span> 工程。<br><br>
+      👉 你可以切换到上方 <strong>【🗂️ 浏览电脑文件夹】</strong> 选择电脑任意目录的 <span class="mono">.eprj3</span>，或使用 <strong>【📦 上传 .eprj3 工程 ZIP】</strong> 直接拖入！
+    </div>`;
+  }
+  box.innerHTML = html;
+}
+
+async function browseDir(pathStr) {
+  const res = await fetch("/api/projects/browse?path=" + encodeURIComponent(pathStr || ""));
+  const d = await res.json();
+  if (!res.ok) { showToast(d.detail || "目录读取失败"); return; }
+  state.browseCurrentPath = d.current_path;
+  document.getElementById("browsePathInput").value = d.current_path;
+  document.getElementById("btnOpenCurrentDir").style.display = d.is_eprj3 ? "inline-flex" : "none";
+  document.getElementById("driveBtns").innerHTML = (d.drives || []).map(dr =>
+    `<button class="pcb-fbtn" onclick="browseDir('${dr}')">${dr}</button>`
+  ).join("");
+
+  let html = "";
+  if (d.parent_path) {
+    html += `<div class="dir-row" onclick="browseDir('${d.parent_path.replace(/'/g, "\\'")}')"><span>⬆️ 返回上一级目录</span><span class="mono" style="font-size:11px;color:var(--text-3);">..</span></div>`;
+  }
+  html += (d.subdirs || []).map(sub => sub.is_eprj3
+    ? `<div class="dir-row" onclick="loadImportedProject('${sub.path.replace(/'/g, "\\'")}')"><span>📐 <strong>${escapeHtml(sub.name)}</strong></span><span class="eprj-tag">.eprj3 工程 · 一键加载</span></div>`
+    : `<div class="dir-row" onclick="browseDir('${sub.path.replace(/'/g, "\\'")}')"><span>📁 ${escapeHtml(sub.name)}</span><span style="font-size:11px;color:var(--text-3);">进入 →</span></div>`
+  ).join("");
+  if (!d.subdirs || d.subdirs.length === 0) {
+    html += `<div style="padding:12px;color:var(--text-3);font-size:12px;">当前目录下没有子文件夹${d.is_eprj3 ? '（当前目录本身就是 .eprj3 工程，请点上方绿色按钮加载！）' : ''}</div>`;
+  }
+  document.getElementById("dirBrowserList").innerHTML = html;
+}
+
+function openBrowsedProject() {
+  if (state.browseCurrentPath) loadImportedProject(state.browseCurrentPath);
+}
+
+function loadImportedProject(projPath) {
+  closeImportModal();
+  showToast("正在解析本地真实工程：" + projPath);
+  selectProject(projPath);
+}
+
+function handleZipFile(file) {
+  if (!file) return;
+  const st = document.getElementById("zipStatus");
+  st.textContent = `正在安全解压并解析 ${file.name}...`;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    const b64 = String(reader.result || "").split(",")[1] || "";
+    const res = await fetch("/api/projects/upload-zip", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ filename: file.name, content_base64: b64 }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      st.innerHTML = `<span style="color:var(--err);">❌ ${escapeHtml(data.detail || "导入失败")}</span>`;
+      return;
+    }
+    st.innerHTML = `<span style="color:var(--ok);">✅ 已成功导入 ${escapeHtml(data.project_name)}（主控：${escapeHtml(data.mcu_chip || '待识别')}）！</span>`;
+    setTimeout(() => loadImportedProject(data.project_path), 450);
+  };
+  reader.readAsDataURL(file);
+}
+
+// Drag & Drop support on ZIP dropzone
+const dz = document.getElementById("zipDropzone");
+if (dz) {
+  dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("dragover"); });
+  dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+  dz.addEventListener("drop", e => {
+    e.preventDefault(); dz.classList.remove("dragover");
+    if (e.dataTransfer?.files?.[0]) handleZipFile(e.dataTransfer.files[0]);
+  });
+}
+
+// === MCP Server Info Tab ===
+async function loadMcpInfo() {
+  const res = await fetch("/api/mcp/info");
+  const d = await res.json();
+  state.mcpConfigText = JSON.stringify(d.config_snippet, null, 2);
+  document.getElementById("mcpConfigViewer").textContent = state.mcpConfigText;
+  document.getElementById("mcpToolsGrid").innerHTML = (d.tools || []).map(t => `
+    <div class="mcp-tool-card">
+      <div class="mono" style="font-size:12px;font-weight:700;color:var(--primary);">${escapeHtml(t.name)}</div>
+      <div style="font-size:11.5px;color:var(--text-2);margin-top:4px;line-height:1.45;">${escapeHtml(t.description)}</div>
+    </div>
+  `).join("");
+}
+
+function copyMcpConfig() {
+  if (!state.mcpConfigText) return;
+  navigator.clipboard.writeText(state.mcpConfigText).then(() => showToast("✅ 已复制 MCP 配置，直接粘贴到 Cursor / Claude Code 即可使用！"));
 }
 
 init();
