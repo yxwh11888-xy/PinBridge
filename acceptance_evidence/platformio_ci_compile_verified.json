@@ -1,0 +1,36 @@
+{
+  "run_id": 47535782567,
+  "head_sha": "dcfd1d8860d983c6127b97cd379f323dc59e0586",
+  "url": "https://github.com/yxwh11888-xy/PinBridge/actions/runs/47535782567",
+  "conclusion": "success",
+  "jobs": [
+    {
+      "id": 145722735429,
+      "name": "Python E2E & Studio API Tests",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/yxwh11888-xy/PinBridge/actions/runs/47535782567/job/145722735429"
+    },
+    {
+      "id": 145722820322,
+      "name": "Real PlatformIO Cross-Compile (ESP32-S3 / ESP32-C3 / STM32F103) (esp32s3_ai_badge, examples/esp32...",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/yxwh11888-xy/PinBridge/actions/runs/47535782567/job/145722820322"
+    },
+    {
+      "id": 145722820373,
+      "name": "Real PlatformIO Cross-Compile (ESP32-S3 / ESP32-C3 / STM32F103) (migrated_esp32c3, examples/stm32...",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/yxwh11888-xy/PinBridge/actions/runs/47535782567/job/145722820373"
+    },
+    {
+      "id": 145722820470,
+      "name": "Real PlatformIO Cross-Compile (ESP32-S3 / ESP32-C3 / STM32F103) (stm32f103_sensor_node, examples/...",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/yxwh11888-xy/PinBridge/actions/runs/47535782567/job/145722820470"
+    }
+  ]
+}
