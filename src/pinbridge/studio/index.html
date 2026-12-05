@@ -596,13 +596,22 @@
 
     <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
 
-    <div style="font-size:13px;font-weight:700;margin-bottom:4px;">🔌 测试中转站接入（本地联调）</div>
-    <label class="field-label">中转站 Base URL</label>
-    <input class="inp" id="relayBase" placeholder="https://your-relay.com/v1" />
-    <label class="field-label">API Key</label>
-    <input class="inp" id="relayKey" type="password" placeholder="sk-..." />
+    <div style="font-size:13px;font-weight:700;margin-bottom:4px;">🔌 官方免费额度 / 测试中转站一键接入</div>
+    <div style="display:flex;gap:5px;flex-wrap:wrap;margin:6px 0 10px;">
+      <button class="pcb-fbtn" onclick="applyFreePreset('zhipu','https://open.bigmodel.cn/api/paas/v4','glm-4-flash')">🎁 智谱 GLM-4-Flash (永久免费)</button>
+      <button class="pcb-fbtn" onclick="applyFreePreset('custom_relay','https://api.siliconflow.cn/v1','Qwen/Qwen2.5-7B-Instruct')">🎁 硅基流动 (2000万免费)</button>
+      <button class="pcb-fbtn" onclick="applyFreePreset('dashscope','https://dashscope.aliyuncs.com/compatible-mode/v1','qwen-plus')">🎁 阿里云百炼 (100万/模型)</button>
+      <button class="pcb-fbtn" onclick="applyFreePreset('hunyuan','https://api.hunyuan.cloud.tencent.com/v1','hunyuan-lite')">🎁 腾讯混元 Lite (免费)</button>
+      <button class="pcb-fbtn" onclick="applyFreePreset('volcengine','https://ark.cn-beijing.volces.com/api/v3','doubao-pro-32k')">🎁 火山方舟 (50万免费)</button>
+      <button class="pcb-fbtn" onclick="applyFreePreset('google','https://generativelanguage.googleapis.com/v1beta/openai','gemini-2.5-flash')">🌐 Gemini AI Studio (免费层)</button>
+    </div>
+    <input type="hidden" id="relayProviderId" value="custom_relay" />
+    <label class="field-label">Base URL（点上方免费模板自动填入，或填你的中转站）</label>
+    <input class="inp" id="relayBase" placeholder="https://open.bigmodel.cn/api/paas/v4" />
+    <label class="field-label">API Key（仅存本机 .env，绝不上传 Git）</label>
+    <input class="inp" id="relayKey" type="password" placeholder="粘贴你在官方控制台领取的免费 Key..." />
     <label class="field-label">模型名称</label>
-    <input class="inp" id="relayModel" value="deepseek-chat" placeholder="如 deepseek-chat / qwen-max" />
+    <input class="inp" id="relayModel" value="glm-4-flash" placeholder="如 glm-4-flash / qwen-plus / deepseek-chat" />
     <div style="display:flex;gap:8px;margin-top:12px;">
       <button class="btn btn-primary" onclick="saveRelay()">💾 保存到本地 .env</button>
       <button class="btn btn-outline" onclick="runEvalBench()">📊 运行多厂商评测</button>
@@ -1199,18 +1208,36 @@ async function validateCurrentEsch() {
   document.getElementById("cliViewer").textContent = JSON.stringify(data, null, 2);
 }
 
+function applyFreePreset(pid, baseUrl, modelName) {
+  document.getElementById("relayProviderId").value = pid;
+  document.getElementById("relayBase").value = baseUrl;
+  document.getElementById("relayModel").value = modelName;
+  showToast(`已切换模板：${modelName}（请粘贴对应官方免费 Key 后保存）`);
+}
+
 async function saveRelay() {
+  const pid = document.getElementById("relayProviderId").value || "custom_relay";
   const api_base = document.getElementById("relayBase").value.trim();
   const api_key = document.getElementById("relayKey").value.trim();
   const model = document.getElementById("relayModel").value.trim();
-  if (!api_base || !api_key || !model) { showToast("请填齐中转站地址、Key 与模型名"); return; }
-  const res = await fetch("/api/config/relay", {
-    method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({ api_base, api_key, model })
-  });
+  if (!api_key || !model) { showToast("请填入 API Key 与模型名"); return; }
+  let res;
+  if (pid === "custom_relay") {
+    if (!api_base) { showToast("请填入中转站 Base URL"); return; }
+    res = await fetch("/api/config/relay", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ api_base, api_key, model })
+    });
+  } else {
+    res = await fetch("/api/config/vendor", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ provider_id: pid, api_key, model_override: model, set_as_default: true })
+    });
+  }
   const data = await res.json();
+  if (!res.ok) { showToast(data.detail || "保存失败"); return; }
   renderVendors(data.providers);
-  showToast("✅ 已保存到本地 .env，现在可体验 AI 顾问诊断！");
+  showToast(`✅ 已保存 ${pid} (${model}) 到本地 .env，立即点【🧠 AI 顾问深度解读】体验！`);
 }
 
 async function runAiAdvise() {

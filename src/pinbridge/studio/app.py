@@ -16,6 +16,7 @@ from pinbridge.agents.llm_client import (
     get_project_root,
     list_provider_status,
     save_relay_env,
+    save_vendor_key_env,
 )
 from pinbridge.core.chips import ChipRegistry
 from pinbridge.core.diff_engine import diff_projects, plan_cross_mcu_migration
@@ -62,6 +63,13 @@ class RelayConfigReq(BaseModel):
     api_base: str
     api_key: str
     model: str
+
+
+class VendorKeyReq(BaseModel):
+    provider_id: str
+    api_key: str
+    model_override: str | None = None
+    set_as_default: bool = True
 
 
 class UploadZipReq(BaseModel):
@@ -330,6 +338,15 @@ def api_ai_advise(req: ProjectReq) -> dict[str, Any]:
 def api_config_relay(req: RelayConfigReq) -> dict[str, Any]:
     save_relay_env(req.api_base, req.api_key, req.model)
     return {"ok": True, "providers": list_provider_status()}
+
+
+@app.post("/api/config/vendor")
+def api_config_vendor(req: VendorKeyReq) -> dict[str, Any]:
+    try:
+        save_vendor_key_env(req.provider_id, req.api_key, req.model_override, req.set_as_default)
+        return {"ok": True, "providers": list_provider_status()}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/api/eval")

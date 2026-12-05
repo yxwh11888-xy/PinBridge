@@ -43,13 +43,55 @@ def save_relay_env(api_base: str, api_key: str, model: str) -> Path:
     return env_path
 
 
+def save_vendor_key_env(
+    provider_id: str,
+    api_key: str,
+    model_override: str | None = None,
+    set_as_default: bool = True,
+) -> Path:
+    """Save an official vendor's API key (and optional free-tier model override) into local gitignored .env."""
+    cfg = load_providers_config()
+    p = (cfg.get("providers") or {}).get(provider_id)
+    if not p:
+        raise ValueError(f"未知厂商 ID: {provider_id}")
+    root = get_project_root()
+    env_path = root / ".env"
+    existing_lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.is_file() else []
+    kv: dict[str, str] = {}
+    for ln in existing_lines:
+        if "=" in ln and not ln.strip().startswith("#"):
+            k, v = ln.split("=", 1)
+            kv[k.strip()] = v.strip()
+
+    key_env = p.get("api_key_env", "")
+    if key_env:
+        kv[key_env] = api_key.strip()
+    if model_override and model_override.strip():
+        kv[f"PINBRIDGE_MODEL_{provider_id.upper()}"] = model_override.strip()
+    if set_as_default:
+        kv["PINBRIDGE_PROVIDER"] = provider_id
+    out_lines = [f"{k}={v}" for k, v in kv.items()]
+    env_path.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
+    load_dotenv(env_path, override=True)
+    return env_path
+
+
+def _resolve_provider_model(key: str, p: dict[str, Any]) -> str:
+    override = os.getenv(f"PINBRIDGE_MODEL_{key.upper()}", "").strip()
+    if override:
+        return override
+    if p.get("model_env"):
+        return os.getenv(p["model_env"], "").strip()
+    return str(p.get("default_model", "")).strip()
+
+
 def list_provider_status() -> list[dict[str, Any]]:
     cfg = load_providers_config()
     items = []
     for key, p in (cfg.get("providers") or {}).items():
         api_key_env = p.get("api_key_env", "")
         base_url = os.getenv(p["base_url_env"], "") if p.get("base_url_env") else p.get("base_url", "")
-        model = os.getenv(p["model_env"], "") if p.get("model_env") else p.get("default_model", "")
+        model = _resolve_provider_model(key, p)
         has_key = True if not api_key_env else bool(os.getenv(api_key_env, "").strip())
         configured = bool(base_url) and has_key and bool(model)
         items.append(
@@ -81,7 +123,7 @@ def call_llm_hardware_advisor(
 
     base_url = (os.getenv(p["base_url_env"], "") if p.get("base_url_env") else p.get("base_url", "")).rstrip("/")
     api_key = os.getenv(p.get("api_key_env", ""), "").strip() if p.get("api_key_env") else ""
-    model = os.getenv(p["model_env"], "") if p.get("model_env") else p.get("default_model", "")
+    model = _resolve_provider_model(pid, p)
 
     if not base_url or not model or (p.get("api_key_env") and not api_key):
         return {
