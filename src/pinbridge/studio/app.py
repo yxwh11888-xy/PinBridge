@@ -1,0 +1,306 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel
+
+from pinbridge import __version__
+from pinbridge.agents.firmware_gen import generate_firmware_project
+from pinbridge.agents.llm_client import (
+    call_llm_hardware_advisor,
+    get_project_root,
+    list_provider_status,
+    save_relay_env,
+)
+from pinbridge.core.chips import ChipRegistry
+from pinbridge.core.diff_engine import diff_projects, plan_cross_mcu_migration
+from pinbridge.core.solver import check_hardware_conflicts
+from pinbridge.eda.cli_eco import apply_eco_to_project_copy
+from pinbridge.eda.detector import (
+    close_eda_session,
+    detect_environment,
+    invoke_eda_script,
+    open_eda_session,
+    validate_eda_file,
+)
+from pinbridge.eda.eprj3_parser import parse_eprj3_project
+from pinbridge.eval.benchmark import run_vendor_benchmark
+
+app = FastAPI(title="PinBridge Studio", version=__version__)
+STATIC_DIR = Path(__file__).resolve().parent
+
+
+class ProjectReq(BaseModel):
+    project_path: str
+    run_compile: bool = False
+    provider_id: str | None = None
+
+
+class SyncReq(BaseModel):
+    base_project: str
+    new_project: str
+
+
+class MigrateReq(BaseModel):
+    project_path: str
+    target_chip: str = "ESP32-C3"
+
+
+class RelayConfigReq(BaseModel):
+    api_base: str
+    api_key: str
+    model: str
+
+
+def _resolve_project(path_str: str) -> Path:
+    p = Path(path_str)
+    if p.exists():
+        return p.resolve()
+    cand = get_project_root() / "examples" / path_str
+    if cand.exists():
+        return cand.resolve()
+    raise HTTPException(status_code=404, detail=f"找不到工程目录：{path_str}")
+
+
+def _build_mcu_pinout_view(ir: Any, check: Any) -> list[dict[str, Any]]:
+    """Build structured pinout data for the interactive SVG MCU chip visualizer."""
+    reg = ChipRegistry()
+    chip = reg.resolve(ir.mcu_chip)
+    mcu_comp = next((c for c in ir.components if c.designator == ir.mcu_designator), None)
+    if not chip or not mcu_comp:
+        return []
+
+    conflict_by_pin: dict[str, list[dict[str, Any]]] = {}
+    for c in check.conflicts:
+        if c.mcu_pin:
+            conflict_by_pin.setdefault(c.mcu_pin, []).append(c.model_dump())
+
+    pins_spec = chip.get("pins", {})
+    pinout: list[dict[str, Any]] = []
+    # Keep deterministic visual ordering matching chip spec
+    for pin_name, spec in pins_spec.items():
+        if pin_name not in mcu_comp.pins and pin_name not in conflict_by_pin:
+            continue
+        net = mcu_comp.pins.get(pin_name, "")
+        is_connected = bool(net) and (len(ir.nets.get(net, [])) > 1 or not net.startswith("NET_"))
+        conflicts = conflict_by_pin.get(pin_name, [])
+        if conflicts:
+            status = "conflict"
+        elif spec.get("direction") == "power":
+            status = "power"
+        elif spec.get("direction") == "reserved":
+            status = "reserved"
+        elif is_connected:
+            status = "bound"
+        elif spec.get("strapping"):
+            status = "strapping"
+        else:
+            status = "free"
+
+        pinout.append(
+            {
+                "pin_name": pin_name,
+                "pin_num": spec.get("pin_num", ""),
+                "direction": spec.get("direction", "io"),
+                "strapping": bool(spec.get("strapping")),
+                "strapping_rule": spec.get("strapping_rule", ""),
+                "functions": spec.get("functions", []),
+                "net": net if is_connected else "",
+                "status": status,
+                "conflicts": conflicts,
+            }
+        )
+    return pinout
+
+
+@app.get("/", response_class=HTMLResponse)
+def index() -> str:
+    return (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+
+
+@app.get("/api/overview")
+def api_overview() -> dict[str, Any]:
+    root = get_project_root()
+    examples_dir = root / "examples"
+    examples = []
+    labels = {
+        "esp32s3_ai_badge": ("案例 1 · 正常闭环", "ESP32-S3 AI 随身徽章", "OLED 屏 + 麦克风 + 功放 + WS2812"),
+        "esp32s3_fault_strapping_i2c": ("案例 2 · 防炸板拦截", "故障测试板（含 3 处致命错）", "Strapping 强下拉 + I2C 缺上拉 + 输入脚误接输出"),
+        "esp32s3_ai_badge_rev2": ("案例 3 · 改版挪脚", "AI 徽章 Rev2 增量改版", "I2C 挪脚 GPIO17/18 + 新增 W25Q64 Flash"),
+        "stm32f103_sensor_node": ("案例 4 · 跨主控迁移", "STM32F103 温湿度节点", "可一键跨架构迁移至 ESP32-C3 / S3"),
+    }
+    if examples_dir.is_dir():
+        for d in sorted(examples_dir.iterdir()):
+            if d.is_dir() and list(d.glob("*.eprj3")):
+                tag, title, desc = labels.get(d.name, ("自定义工程", d.name, d.name))
+                examples.append(
+                    {"name": d.name, "tag": tag, "title": title, "desc": desc, "path": str(d).replace("\\", "/")}
+                )
+    return {
+        "version": __version__,
+        "env": detect_environment(check_doctor=True).to_dict(),
+        "chips": ChipRegistry().list_chips(),
+        "examples": examples,
+        "providers": list_provider_status(),
+    }
+
+
+@app.post("/api/analyze")
+def api_analyze(req: ProjectReq) -> dict[str, Any]:
+    proj = _resolve_project(req.project_path)
+    ir = parse_eprj3_project(proj)
+    check = check_hardware_conflicts(ir)
+    pinout = _build_mcu_pinout_view(ir, check)
+    return {
+        "ir": ir.model_dump(),
+        "check": check.model_dump(),
+        "pinout": pinout,
+    }
+
+
+@app.post("/api/fix")
+def api_fix(req: ProjectReq) -> dict[str, Any]:
+    proj = _resolve_project(req.project_path)
+    ir = parse_eprj3_project(proj)
+    check = check_hardware_conflicts(ir)
+    if check.passed:
+        return {"already_clean": True, "check": check.model_dump(), "pinout": _build_mcu_pinout_view(ir, check)}
+    env = detect_environment(check_doctor=True)
+    out_copy = get_project_root() / ".pinbridge_tmp" / f"{proj.name}_eco_fixed"
+    eco_res = apply_eco_to_project_copy(proj, check.eco_plan, output_dir=out_copy, eda_env=env)
+    fixed_ir = parse_eprj3_project(eco_res["output_project_dir"])
+    recheck = check_hardware_conflicts(fixed_ir)
+    cli_js = Path(eco_res["cli_script_path"]).read_text(encoding="utf-8")
+    return {
+        "already_clean": False,
+        "eco": eco_res,
+        "cli_js": cli_js,
+        "fixed_ir": fixed_ir.model_dump(),
+        "recheck": recheck.model_dump(),
+        "pinout": _build_mcu_pinout_view(fixed_ir, recheck),
+    }
+
+
+@app.post("/api/build")
+def api_build(req: ProjectReq) -> dict[str, Any]:
+    proj = _resolve_project(req.project_path)
+    ir = parse_eprj3_project(proj)
+    check = check_hardware_conflicts(ir)
+    if not check.passed:
+        raise HTTPException(status_code=400, detail=f"存在 {check.critical_count} 个致命冲突，请先执行受控 ECO 修复后再生成固件！")
+    out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{ir.project_name}"
+    res = generate_firmware_project(ir, out_dir, run_compile=req.run_compile)
+    previews: dict[str, str] = {}
+    for rel in ["include/board_pins.h", "src/bsp_init.cpp", "src/smoke_test.cpp", "src/user_app.cpp", "platformio.ini"]:
+        fp = out_dir / rel
+        if fp.is_file():
+            previews[rel] = fp.read_text(encoding="utf-8")
+    return {"build": res.model_dump(), "previews": previews}
+
+
+@app.post("/api/sync")
+def api_sync(req: SyncReq) -> dict[str, Any]:
+    ir1 = parse_eprj3_project(_resolve_project(req.base_project))
+    ir2 = parse_eprj3_project(_resolve_project(req.new_project))
+    diff_rep = diff_projects(ir1, ir2)
+    out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{ir1.project_name}_synced"
+    generate_firmware_project(ir1, out_dir, run_compile=False)
+    user_fp = out_dir / "src" / "user_app.cpp"
+    orig_user = user_fp.read_text(encoding="utf-8").replace(
+        'Serial.println("[USER_APP] Ready for your product logic!");',
+        'Serial.println("[USER_APP] 自定义业务逻辑：已完整保留，未被硬件改版覆盖！");',
+    )
+    user_fp.write_text(orig_user, encoding="utf-8")
+    fw_after = generate_firmware_project(ir2, out_dir, run_compile=False)
+    return {
+        "diff": diff_rep.model_dump(),
+        "user_app_preserved": "自定义业务逻辑：已完整保留" in user_fp.read_text(encoding="utf-8"),
+        "board_pins_after": (out_dir / "include" / "board_pins.h").read_text(encoding="utf-8"),
+        "user_app_after": user_fp.read_text(encoding="utf-8"),
+        "build": fw_after.model_dump(),
+    }
+
+
+@app.post("/api/migrate")
+def api_migrate(req: MigrateReq) -> dict[str, Any]:
+    src_ir = parse_eprj3_project(_resolve_project(req.project_path))
+    mig_ir, diff_rep = plan_cross_mcu_migration(src_ir, req.target_chip)
+    out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{mig_ir.project_name}"
+    fw = generate_firmware_project(mig_ir, out_dir, run_compile=False)
+    check = check_hardware_conflicts(mig_ir)
+    return {
+        "migrated_ir": mig_ir.model_dump(),
+        "check": check.model_dump(),
+        "pinout": _build_mcu_pinout_view(mig_ir, check),
+        "diff": diff_rep.model_dump(),
+        "build": fw.model_dump(),
+        "board_pins": (out_dir / "include" / "board_pins.h").read_text(encoding="utf-8"),
+        "platformio_ini": (out_dir / "platformio.ini").read_text(encoding="utf-8"),
+    }
+
+
+@app.post("/api/eda/probe")
+def api_eda_probe() -> dict[str, Any]:
+    """Run a live headless lceda-pro CLI session round-trip to verify real bridge responsiveness."""
+    env = detect_environment(check_doctor=True)
+    if not env.ok or not env.cli_capable:
+        return {"ok": False, "env": env.to_dict(), "error": "未检测到支持 CLI 的嘉立创EDA专业版 (v4.1.70+)"}
+    op = open_eda_session(env.executable, headless=True)
+    if not op.get("ok"):
+        return {"ok": False, "env": env.to_dict(), "open": op}
+    sid = op["value"]["sessionId"]
+    try:
+        inv = invoke_eda_script(
+            env.executable,
+            sid,
+            """
+            return {
+              editorVersion: eda.sys_Environment.getEditorCurrentVersion(),
+              isClient: eda.sys_Environment.isClient(),
+              isHalfOffline: eda.sys_Environment.isHalfOfflineMode(),
+              projectsPaths: await eda.sys_FileSystem.getProjectsPaths(),
+            };
+            """,
+        )
+    finally:
+        cl = close_eda_session(env.executable, sid)
+    return {"ok": bool(inv.get("ok")), "env": env.to_dict(), "open": op, "invoke": inv, "close": cl}
+
+
+@app.post("/api/eda/validate")
+def api_eda_validate(req: ProjectReq) -> dict[str, Any]:
+    env = detect_environment(check_doctor=False)
+    if not env.ok or not env.cli_capable:
+        raise HTTPException(status_code=400, detail="未检测到嘉立创EDA专业版 CLI")
+    proj = _resolve_project(req.project_path)
+    esch_files = sorted(proj.glob("sch/**/*.esch2"))
+    if not esch_files:
+        raise HTTPException(status_code=404, detail="未找到 .esch2 原理图文件")
+    res = validate_eda_file(env.executable, str(esch_files[0]))
+    return {"file": str(esch_files[0]).replace("\\", "/"), "result": res}
+
+
+@app.post("/api/ai-advise")
+def api_ai_advise(req: ProjectReq) -> dict[str, Any]:
+    proj = _resolve_project(req.project_path)
+    ir = parse_eprj3_project(proj)
+    check = check_hardware_conflicts(ir)
+    return call_llm_hardware_advisor(
+        ir_summary={"project": ir.project_name, "mcu": ir.mcu_chip, "peripherals": [p.model_dump() for p in ir.peripherals]},
+        check_summary=check.model_dump(),
+        provider_id=req.provider_id,
+    )
+
+
+@app.post("/api/config/relay")
+def api_config_relay(req: RelayConfigReq) -> dict[str, Any]:
+    save_relay_env(req.api_base, req.api_key, req.model)
+    return {"ok": True, "providers": list_provider_status()}
+
+
+@app.post("/api/eval")
+def api_eval() -> dict[str, Any]:
+    return run_vendor_benchmark(run_compile=False)

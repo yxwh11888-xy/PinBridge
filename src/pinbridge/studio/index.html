@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PinBridge Studio — 嘉立创EDA 软硬协同工程工作台</title>
+<style>
+  :root[data-theme="light"] {
+    --bg: #f6f8fb;
+    --surface: #ffffff;
+    --surface-2: #f1f5f9;
+    --surface-hover: #e8eef7;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --text: #0f172a;
+    --text-2: #475569;
+    --text-3: #64748b;
+    --primary: #2563eb;
+    --primary-soft: rgba(37, 99, 235, 0.09);
+    --primary-hover: #1d4ed8;
+    --ok: #059669;
+    --ok-bg: #ecfdf5;
+    --ok-border: #a7f3d0;
+    --warn: #d97706;
+    --warn-bg: #fffbeb;
+    --warn-border: #fde68a;
+    --err: #dc2626;
+    --err-bg: #fef2f2;
+    --err-border: #fecaca;
+    --code-bg: #0f172a;
+    --code-text: #e2e8f0;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.07);
+    --pcb-bg: #0c4a35;
+    --pcb-grid: rgba(167, 243, 208, 0.14);
+    --chip-bg: #1e293b;
+  }
+  :root[data-theme="dark"] {
+    --bg: #090d16;
+    --surface: #111827;
+    --surface-2: #182235;
+    --surface-hover: #1f2d45;
+    --border: #1f2d42;
+    --border-strong: #334155;
+    --text: #f1f5f9;
+    --text-2: #94a3b8;
+    --text-3: #64748b;
+    --primary: #3b82f6;
+    --primary-soft: rgba(59, 130, 246, 0.15);
+    --primary-hover: #60a5fa;
+    --ok: #34d399;
+    --ok-bg: rgba(16, 185, 129, 0.12);
+    --ok-border: rgba(52, 211, 153, 0.35);
+    --warn: #fbbf24;
+    --warn-bg: rgba(245, 158, 11, 0.12);
+    --warn-border: rgba(251, 191, 36, 0.35);
+    --err: #f87171;
+    --err-bg: rgba(239, 68, 68, 0.12);
+    --err-border: rgba(248, 113, 113, 0.4);
+    --code-bg: #050810;
+    --code-text: #dbeafe;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+    --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.45);
+    --pcb-bg: #073828;
+    --pcb-grid: rgba(110, 231, 183, 0.12);
+    --chip-bg: #0f172a;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+
+  /* Top Navigation Bar (Linear / Flux.ai precision style) */
+  .topbar {
+    position: sticky; top: 0; z-index: 40;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 12px 24px;
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 11px; }
+  .brand-mark {
+    width: 34px; height: 34px; border-radius: 9px;
+    background: linear-gradient(135deg, #2563eb, #0ea5e9);
+    display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 14px;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+  }
+  .brand-title { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; display: flex; align-items: center; gap: 8px; }
+  .ver-tag { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); }
+  .brand-sub { font-size: 11.5px; color: var(--text-3); }
+
+  .top-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .status-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 500;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text-2);
+    cursor: pointer; transition: .15s;
+  }
+  .status-chip:hover { border-color: var(--border-strong); background: var(--surface-2); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
+  .dot.warn { background: var(--warn); }
+  .icon-btn {
+    padding: 6px 11px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--text); font-size: 12.5px; font-weight: 500;
+    cursor: pointer; transition: .15s; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .icon-btn:hover { background: var(--surface-2); border-color: var(--border-strong); }
+
+  /* Case Switcher Bar + Guided Stepper */
+  .subbar {
+    max-width: 1480px; margin: 16px auto 0; padding: 0 24px;
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  }
+  .case-pills { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .case-pill {
+    padding: 7px 13px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--text-2); font-size: 12.5px; font-weight: 500;
+    cursor: pointer; transition: .15s; box-shadow: var(--shadow-sm);
+    display: inline-flex; align-items: center; gap: 7px;
+  }
+  .case-pill:hover { border-color: var(--primary); color: var(--text); }
+  .case-pill.active { background: var(--primary); color: #fff; border-color: var(--primary); box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25); }
+  .case-pill .pill-num { font-size: 10.5px; padding: 1px 6px; border-radius: 999px; background: rgba(148,163,184,.2); }
+  .case-pill.active .pill-num { background: rgba(255,255,255,.22); color: #fff; }
+
+  .stepper { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-3); }
+  .step-item {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border);
+  }
+  .step-item.done { border-color: var(--ok-border); background: var(--ok-bg); color: var(--ok); font-weight: 600; }
+  .step-item.active { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+
+  /* Main Bento Grid */
+  .container { max-width: 1480px; margin: 16px auto 48px; padding: 0 24px; display: flex; flex-direction: column; gap: 18px; }
+
+  /* Hero Status Strip */
+  .hero-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    padding: 16px 20px; border-radius: 14px; border: 1px solid var(--border);
+    background: var(--surface); box-shadow: var(--shadow-sm);
+  }
+  .hero-bar.state-ok { border-color: var(--ok-border); background: linear-gradient(90deg, var(--ok-bg), var(--surface) 42%); }
+  .hero-bar.state-err { border-color: var(--err-border); background: linear-gradient(90deg, var(--err-bg), var(--surface) 45%); }
+  .hero-left { display: flex; align-items: center; gap: 14px; }
+  .hero-badge {
+    width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 20px; flex-shrink: 0;
+  }
+  .state-ok .hero-badge { background: var(--ok-bg); border: 1px solid var(--ok-border); }
+  .state-err .hero-badge { background: var(--err-bg); border: 1px solid var(--err-border); }
+  .hero-title { font-size: 15.5px; font-weight: 700; }
+  .hero-sub { font-size: 12.5px; color: var(--text-2); margin-top: 2px; }
+  .hero-actions { display: flex; gap: 9px; flex-wrap: wrap; }
+
+  .btn {
+    padding: 8px 15px; border-radius: 9px; font-size: 13px; font-weight: 600;
+    cursor: pointer; border: 1px solid transparent; transition: .15s;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn-primary { background: var(--primary); color: #fff; box-shadow: 0 2px 8px rgba(37,99,235,.25); }
+  .btn-primary:hover { background: var(--primary-hover); }
+  .btn-danger { background: var(--err); color: #fff; box-shadow: 0 2px 8px rgba(220,38,38,.25); }
+  .btn-danger:hover { filter: brightness(1.06); }
+  .btn-outline { background: var(--surface); color: var(--text); border-color: var(--border-strong); }
+  .btn-outline:hover { background: var(--surface-2); }
+  .btn-soft { background: var(--primary-soft); color: var(--primary); }
+  .btn-soft:hover { filter: brightness(.95); }
+
+  /* Dual Hardware Canvas + Inspector */
+  .canvas-grid { display: grid; grid-template-columns: 1.15fr 1fr 0.95fr; gap: 16px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+    box-shadow: var(--shadow-sm); display: flex; flex-direction: column; overflow: hidden;
+  }
+  .card-head {
+    padding: 13px 16px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .card-head h3 { font-size: 13.5px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
+  .card-head .meta { font-size: 11.5px; color: var(--text-3); }
+  .card-body { padding: 14px 16px; flex: 1; }
+
+  /* Interactive SVG Viewports */
+  .svg-stage {
+    width: 100%; border-radius: 10px; background: var(--surface-2);
+    border: 1px solid var(--border); padding: 10px; position: relative; min-height: 310px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .svg-stage.pcb-stage { background: var(--pcb-bg); border-color: #065f46; }
+  .legend-row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 10px; font-size: 11.5px; color: var(--text-2); }
+  .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+  .legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+  .probe-callout {
+    margin-top: 10px; padding: 9px 12px; border-radius: 9px;
+    background: var(--surface-2); border: 1px solid var(--border); font-size: 12px; color: var(--text-2);
+  }
+  .probe-callout strong { color: var(--text); }
+
+  /* Conflict & Peripheral Cards */
+  .issue-card {
+    border: 1px solid var(--err-border); background: var(--err-bg);
+    border-radius: 11px; padding: 12px 13px; margin-bottom: 10px; cursor: pointer; transition: .15s;
+  }
+  .issue-card:hover { transform: translateY(-1px); box-shadow: var(--shadow-sm); }
+  .issue-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px; }
+  .issue-code { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: var(--err); color: #fff; }
+  .issue-title { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+  .issue-desc { font-size: 12px; color: var(--text-2); margin-bottom: 6px; }
+  .issue-eco { font-size: 11.5px; color: var(--primary); font-weight: 600; background: var(--surface); padding: 6px 9px; border-radius: 7px; border: 1px solid var(--border); }
+
+  .ok-empty {
+    text-align: center; padding: 28px 16px; border-radius: 11px;
+    background: var(--ok-bg); border: 1px dashed var(--ok-border);
+  }
+  .ok-empty .big { font-size: 28px; margin-bottom: 6px; }
+  .ok-empty h4 { font-size: 14px; color: var(--ok); margin-bottom: 4px; }
+  .ok-empty p { font-size: 12px; color: var(--text-2); }
+
+  .periph-mini {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+    margin-bottom: 7px; font-size: 12px; background: var(--surface); cursor: pointer; transition: .12s;
+  }
+  .periph-mini:hover { border-color: var(--primary); background: var(--primary-soft); }
+  .bus-badge { font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: var(--surface-2); color: var(--primary); }
+
+  /* Bottom Workbench */
+  .wb-tabs { display: flex; gap: 4px; padding: 0 16px; border-bottom: 1px solid var(--border); background: var(--surface-2); flex-wrap: wrap; }
+  .wb-tab {
+    padding: 10px 15px; font-size: 12.5px; font-weight: 600; color: var(--text-2);
+    cursor: pointer; border-bottom: 2px solid transparent; transition: .15s;
+  }
+  .wb-tab:hover { color: var(--text); }
+  .wb-tab.active { color: var(--primary); border-bottom-color: var(--primary); background: var(--surface); }
+
+  .code-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+  .sub-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+  .sub-pill {
+    padding: 5px 10px; border-radius: 7px; font-size: 12px; border: 1px solid var(--border);
+    background: var(--surface-2); color: var(--text-2); cursor: pointer;
+  }
+  .sub-pill.active { background: var(--text); color: var(--surface); border-color: var(--text); }
+
+  pre.code-box {
+    background: var(--code-bg); color: var(--code-text);
+    border-radius: 10px; padding: 14px 16px; overflow: auto; max-height: 360px;
+    font-size: 12.5px; line-height: 1.6; border: 1px solid var(--border);
+  }
+
+  /* Interactive Checklist Table */
+  table.nice-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.nice-table th, table.nice-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+  table.nice-table th { font-size: 11.5px; color: var(--text-3); text-transform: uppercase; letter-spacing: .02em; background: var(--surface-2); }
+
+  /* Diff Cards */
+  .diff-item {
+    display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px;
+    border-radius: 9px; border: 1px solid var(--border); margin-bottom: 8px; background: var(--surface-2); font-size: 12.5px;
+  }
+  .diff-tag { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; white-space: nowrap; }
+  .diff-tag.remap { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn-border); }
+  .diff-tag.add { background: var(--ok-bg); color: var(--ok); border: 1px solid var(--ok-border); }
+  .diff-tag.mcu { background: var(--primary-soft); color: var(--primary); }
+
+  /* Slide-Over Settings Drawer */
+  .drawer-backdrop {
+    position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(4px);
+    z-index: 60; display: none; justify-content: flex-end;
+  }
+  .drawer-backdrop.open { display: flex; }
+  .drawer {
+    width: 440px; max-width: 94vw; height: 100%; background: var(--surface);
+    border-left: 1px solid var(--border); padding: 22px; overflow-y: auto; box-shadow: var(--shadow-md);
+  }
+  .drawer h2 { font-size: 16px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
+  .field-label { font-size: 12px; font-weight: 600; color: var(--text-2); margin: 10px 0 4px; display: block; }
+  input.inp, select.inp {
+    width: 100%; padding: 8px 11px; border-radius: 8px; border: 1px solid var(--border-strong);
+    background: var(--bg); color: var(--text); font-size: 13px;
+  }
+  .vendor-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .vendor-card {
+    padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--surface-2); font-size: 11.5px;
+  }
+  .vendor-card.ready { border-color: var(--ok-border); background: var(--ok-bg); }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 24px; right: 24px; z-index: 80;
+    padding: 11px 16px; border-radius: 10px; background: var(--text); color: var(--surface);
+    font-size: 13px; font-weight: 500; box-shadow: var(--shadow-md);
+    opacity: 0; transform: translateY(10px); transition: .2s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  @keyframes pulseRed {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
+  }
+  .svg-conflict-pulse { animation: pulseRed 1.4s infinite; }
+
+  @media (max-width: 1180px) { .canvas-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">PB</div>
+    <div>
+      <div class="brand-title">PinBridge Studio <span class="ver-tag">v0.1 · 软硬协同 IDE</span></div>
+      <div class="brand-sub">嘉立创EDA专业版 · 原理图网表 ↔ 防炸板约束求解 ↔ 嵌入式固件闭环</div>
+    </div>
+  </div>
+  <div class="top-controls">
+    <div id="edaChip" class="status-chip" onclick="probeLiveEda()" title="点击执行实时无头 CLI 探活">
+      <span class="dot warn"></span> 检测嘉立创EDA...
+    </div>
+    <div id="pioChip" class="status-chip">
+      <span class="dot warn"></span> 检测 PlatformIO...
+    </div>
+    <button class="icon-btn" onclick="openDrawer()">⚙️ 模型与 10 厂商评测</button>
+    <button class="icon-btn" id="themeBtn" onclick="toggleTheme()">🌙 深色</button>
+  </div>
+</header>
+
+<div class="subbar">
+  <div class="case-pills" id="casePills"></div>
+  <div class="stepper" id="stepper">
+    <span class="step-item active" id="st1">① 网表解析</span>
+    <span class="step-item" id="st2">② 防炸板体检</span>
+    <span class="step-item" id="st3">③ 受控修图 ECO</span>
+    <span class="step-item" id="st4">④ 固件与排障</span>
+  </div>
+</div>
+
+<main class="container">
+  <!-- Hero Status & Primary Action Strip -->
+  <section class="hero-bar state-ok" id="heroBar">
+    <div class="hero-left">
+      <div class="hero-badge" id="heroIcon">🩺</div>
+      <div>
+        <div class="hero-title" id="heroTitle">正在加载工程...</div>
+        <div class="hero-sub" id="heroSub">解析真实 .eprj3 / .esch2 / .epcb2 记录流</div>
+      </div>
+    </div>
+    <div class="hero-actions">
+      <button class="btn btn-danger" id="btnFix" style="display:none;" onclick="runFix()">🛠️ 一键受控修复（安全副本 + CLI脚本）</button>
+      <button class="btn btn-primary" id="btnBuild" onclick="runBuild(false)">💻 一键生成 BSP & 防炸板自检固件</button>
+      <button class="btn btn-outline" id="btnCompile" onclick="runBuild(true)">⚙️ PlatformIO 真编译</button>
+      <button class="btn btn-soft" onclick="runAiAdvise()">🧠 AI 顾问深度解读</button>
+    </div>
+  </section>
+
+  <!-- Dual Synchronized Interactive Hardware Canvas + Inspector -->
+  <section class="canvas-grid">
+    <!-- Left: Interactive SVG MCU Chip Pinout -->
+    <div class="card">
+      <div class="card-head">
+        <h3>🔲 主控芯片交互式引脚图</h3>
+        <span class="meta mono" id="mcuMeta">—</span>
+      </div>
+      <div class="card-body">
+        <div class="svg-stage" id="mcuCanvas"></div>
+        <div class="legend-row">
+          <span class="legend-item"><span class="legend-dot" style="background:#dc2626"></span>致命冲突</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#059669"></span>已安全绑定</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#d97706"></span>Strapping/注意</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#64748b"></span>空闲可用 IO</span>
+        </div>
+        <div class="probe-callout" id="pinCallout">
+          💡 <strong>交互提示</strong>：点击芯片上的任意引脚，查看手册电气规则、连接网络及风险说明。
+        </div>
+      </div>
+    </div>
+
+    <!-- Middle: Interactive SVG 2D PCB Top-View -->
+    <div class="card">
+      <div class="card-head">
+        <h3>🟩 PCB 2D 排障视图（只读 PCB_Primitive*）</h3>
+        <span class="meta mono" id="pcbMeta">—</span>
+      </div>
+      <div class="card-body">
+        <div class="svg-stage pcb-stage" id="pcbCanvas"></div>
+        <div class="legend-row">
+          <span class="legend-item"><span class="legend-dot" style="background:#facc15"></span>黄金测试点 (TP)</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#38bdf8"></span>主控芯片</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#a7f3d0"></span>外设 / 阻容器件</span>
+        </div>
+        <div class="probe-callout" id="pcbCallout">
+          📍 <strong>上电排障导引</strong>：点击板面上的金色测试点（如 TP1/TP3），直接查看实测坐标与万用表检测目标。
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Plain-Chinese Diagnosis & Peripheral Inspector -->
+    <div class="card">
+      <div class="card-head">
+        <h3>🛡️ 防炸板体检 & 外设拓扑</h3>
+        <span class="meta" id="issueCountMeta">—</span>
+      </div>
+      <div class="card-body" style="max-height:460px;overflow-y:auto;">
+        <div id="conflictList"></div>
+        <div style="margin-top:14px;">
+          <div style="font-size:12px;font-weight:700;color:var(--text-3);margin-bottom:8px;">已识别外设与总线连接</div>
+          <div id="periphList"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Bottom Multi-Tab Workbench -->
+  <section class="card">
+    <div class="wb-tabs">
+      <div class="wb-tab active" data-tab="checklist" onclick="switchWb('checklist', this)">📋 上电前防炸板检查表</div>
+      <div class="wb-tab" data-tab="code" onclick="switchWb('code', this)">💻 嵌入式固件代码预览</div>
+      <div class="wb-tab" data-tab="diff" onclick="switchWb('diff', this)">🔄 改版挪脚 & 跨主控迁移</div>
+      <div class="wb-tab" data-tab="cli" onclick="switchWb('cli', this)">⚡ 嘉立创 CLI 实测 & 底层脚本</div>
+      <div class="wb-tab" data-tab="ai" onclick="switchWb('ai', this)">🧠 AI 工程顾问解读</div>
+    </div>
+    <div class="card-body">
+      <div id="pane_checklist">
+        <div style="color:var(--text-2);font-size:13px;">点击上方 <strong>【一键生成 BSP & 防炸板自检固件】</strong>，或直接查看下方自动生成的实板测试步骤。</div>
+      </div>
+
+      <div id="pane_code" style="display:none;">
+        <div class="code-bar">
+          <div class="sub-pills" id="codeFilePills"></div>
+          <button class="icon-btn" onclick="copyCurrentCode()">📋 复制当前代码</button>
+        </div>
+        <pre class="code-box mono" id="codeViewer">尚未生成固件，请点击上方【一键生成 BSP & 防炸板自检固件】。</pre>
+      </div>
+
+      <div id="pane_diff" style="display:none;">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
+          <button class="btn btn-primary" onclick="runSyncDemo()">🔄 运行案例 3：挪脚改版增量同步（验证业务代码零破坏）</button>
+          <select id="migTarget" class="inp" style="width:200px;">
+            <option value="ESP32-C3">目标主控：ESP32-C3</option>
+            <option value="ESP32-S3">目标主控：ESP32-S3</option>
+          </select>
+          <button class="btn btn-outline" onclick="runMigrateDemo()">🚀 运行案例 4：STM32F103 → 跨主控迁移</button>
+        </div>
+        <div id="diffVisualArea">
+          <div style="color:var(--text-3);font-size:13px;">点击上方按钮，直观对比硬件改版或更换主控后的引脚重映射与代码保留效果。</div>
+        </div>
+      </div>
+
+      <div id="pane_cli" style="display:none;">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+          <button class="btn btn-primary" onclick="probeLiveEda()">⚡ 立即执行嘉立创EDA v4.1.126 实时无头 CLI 探活</button>
+          <button class="btn btn-outline" onclick="validateCurrentEsch()">🔍 调用原生 lceda-pro format validate 校验当前工程</button>
+        </div>
+        <pre class="code-box mono" id="cliViewer">点击上方按钮，查看本机嘉立创EDA专业版 CLI 真实返回报文与生成的 SCH_Source* 写回脚本。</pre>
+      </div>
+
+      <div id="pane_ai" style="display:none;">
+        <pre class="code-box" id="aiViewer" style="font-family:inherit;white-space:pre-wrap;">点击右上角【🧠 AI 顾问深度解读】，或在【⚙️ 模型与 10 厂商评测】填入你的测试中转站 API Key 体验大模型联动诊断。</pre>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- Settings & 10-Vendor Matrix Slide-Over Drawer -->
+<div class="drawer-backdrop" id="drawerBackdrop" onclick="if(event.target===this) closeDrawer()">
+  <div class="drawer">
+    <h2>⚙️ 大模型配置 & 10 厂商评测 <button class="icon-btn" onclick="closeDrawer()">✕</button></h2>
+    <p style="font-size:12px;color:var(--text-2);margin-bottom:12px;">
+      开发期可直接接入你的测试中转站（OpenAI 兼容协议），所有 Key 仅保存在你本机 <span class="mono">.env</span> 文件中，已配置 Git 忽略，绝不上传开源仓库。
+    </p>
+
+    <label class="field-label">自定义本地 .eprj3 工程目录（可选）</label>
+    <div style="display:flex;gap:6px;">
+      <input class="inp" id="customProjInput" placeholder="例如：C:/Users/.../MyBoard" />
+      <button class="btn btn-outline" style="white-space:nowrap;" onclick="loadCustomProj()">加载</button>
+    </div>
+
+    <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
+
+    <div style="font-size:13px;font-weight:700;margin-bottom:4px;">🔌 测试中转站接入（本地联调）</div>
+    <label class="field-label">中转站 Base URL</label>
+    <input class="inp" id="relayBase" placeholder="https://your-relay.com/v1" />
+    <label class="field-label">API Key</label>
+    <input class="inp" id="relayKey" type="password" placeholder="sk-..." />
+    <label class="field-label">模型名称</label>
+    <input class="inp" id="relayModel" value="deepseek-chat" placeholder="如 deepseek-chat / qwen-max" />
+    <div style="display:flex;gap:8px;margin-top:12px;">
+      <button class="btn btn-primary" onclick="saveRelay()">💾 保存到本地 .env</button>
+      <button class="btn btn-outline" onclick="runEvalBench()">📊 运行多厂商评测</button>
+    </div>
+
+    <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
+
+    <div style="font-size:13px;font-weight:700;">🏆 立项申报的 10 家全球及国内顶级模型厂商</div>
+    <div style="font-size:11.5px;color:var(--text-3);margin-top:2px;">国内正式商业发布默认启用前 7 家国内备案合规厂商 + 本地 Ollama</div>
+    <div class="vendor-grid" id="vendorGrid"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let state = {
+  currentProject: "",
+  ir: null,
+  check: null,
+  pinout: [],
+  highlightedPin: null,
+  codeFiles: {},
+  activeCodeFile: "",
+  lastCliJs: "",
+};
+
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  setTimeout(() => el.classList.remove("show"), 2600);
+}
+
+function toggleTheme() {
+  const html = document.documentElement;
+  const next = html.getAttribute("data-theme") === "light" ? "dark" : "light";
+  html.setAttribute("data-theme", next);
+  document.getElementById("themeBtn").textContent = next === "light" ? "🌙 深色" : "☀️ 浅色";
+}
+
+function openDrawer() { document.getElementById("drawerBackdrop").classList.add("open"); }
+function closeDrawer() { document.getElementById("drawerBackdrop").classList.remove("open"); }
+
+function switchWb(name, el) {
+  document.querySelectorAll(".wb-tab").forEach(t => t.classList.remove("active"));
+  if (el) el.classList.add("active");
+  else document.querySelector(`.wb-tab[data-tab="${name}"]`)?.classList.add("active");
+  ["checklist", "code", "diff", "cli", "ai"].forEach(k => {
+    document.getElementById("pane_" + k).style.display = (k === name) ? "block" : "none";
+  });
+}
+
+function setStepper(stage) {
+  for (let i = 1; i <= 4; i++) {
+    const el = document.getElementById("st" + i);
+    el.className = "step-item" + (i < stage ? " done" : (i === stage ? " active" : ""));
+  }
+}
+
+async function init() {
+  const res = await fetch("/api/overview");
+  const data = await res.json();
+  const env = data.env;
+
+  const edaChip = document.getElementById("edaChip");
+  if (env.ok) {
+    edaChip.innerHTML = `<span class="dot ok"></span> 嘉立创EDA ${env.version.split('.').slice(0,3).join('.')} · ${env.editor_connected ? 'CLI在线' : '已安装'}`;
+  } else {
+    edaChip.innerHTML = `<span class="dot warn"></span> 嘉立创EDA未检测到（离线可用）`;
+  }
+  const pioChip = document.getElementById("pioChip");
+  pioChip.innerHTML = env.pio_ok
+    ? `<span class="dot ok"></span> PlatformIO 6.2 就绪`
+    : `<span class="dot warn"></span> PlatformIO 未就绪`;
+
+  const pills = document.getElementById("casePills");
+  pills.innerHTML = data.examples.map((ex, i) => `
+    <button class="case-pill" id="pill_${ex.name}" onclick="selectProject('${ex.name}')">
+      <span class="pill-num">${i + 1}</span>
+      <span>${ex.title}</span>
+    </button>
+  `).join("");
+
+  renderVendors(data.providers);
+
+  // Default to Case 2 (Faulty board) to immediately showcase PinBridge's anti-burn protection!
+  const def = data.examples.find(e => e.name === "esp32s3_fault_strapping_i2c") || data.examples[0];
+  if (def) selectProject(def.name);
+}
+
+function renderVendors(providers) {
+  const grid = document.getElementById("vendorGrid");
+  grid.innerHTML = providers.filter(p => p.id !== "custom_relay").map(p => `
+    <div class="vendor-card ${p.configured ? 'ready' : ''}">
+      <div style="font-weight:700;">${p.configured ? '✅ ' : '⚪ '}${p.vendor}</div>
+      <div class="mono" style="color:var(--text-3);font-size:10.5px;margin-top:2px;">${p.model}</div>
+    </div>
+  `).join("");
+}
+
+function loadCustomProj() {
+  const p = document.getElementById("customProjInput").value.trim();
+  if (!p) return;
+  closeDrawer();
+  selectProject(p);
+}
+
+async function selectProject(proj) {
+  state.currentProject = proj;
+  document.querySelectorAll(".case-pill").forEach(b => b.classList.remove("active"));
+  document.getElementById("pill_" + proj)?.classList.add("active");
+
+  const res = await fetch("/api/analyze", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ project_path: proj })
+  });
+  const data = await res.json();
+  if (!res.ok) { showToast(data.detail || "解析失败"); return; }
+
+  state.ir = data.ir;
+  state.check = data.check;
+  state.pinout = data.pinout || [];
+  state.highlightedPin = null;
+
+  renderWorkspace();
+  if (state.check.passed) {
+    setStepper(4);
+    runBuild(false, true);
+  } else {
+    setStepper(2);
+    renderChecklistPlaceholder();
+  }
+}
+
+function renderWorkspace() {
+  const { ir, check } = state;
+  const bar = document.getElementById("heroBar");
+  bar.className = "hero-bar " + (check.passed ? "state-ok" : "state-err");
+  document.getElementById("heroIcon").textContent = check.passed ? "✅" : "🛑";
+  document.getElementById("heroTitle").textContent = check.passed
+    ? `${ir.project_name} 软硬体检全部通过（0 致命冲突）`
+    : `${ir.project_name} 拦截到 ${check.critical_count} 处致命防炸板隐患，已阻断固件生成`;
+  document.getElementById("heroSub").textContent = check.summary;
+
+  document.getElementById("btnFix").style.display = check.passed ? "none" : "inline-flex";
+  document.getElementById("btnBuild").style.opacity = check.passed ? "1" : "0.55";
+  document.getElementById("mcuMeta").textContent = `${ir.mcu_chip || '未知'} (${ir.mcu_designator || '-'})`;
+  document.getElementById("pcbMeta").textContent = ir.pcb_board_size_mm
+    ? `${ir.pcb_board_size_mm[0]} × ${ir.pcb_board_size_mm[1]} mm`
+    : "未定义板框";
+  document.getElementById("issueCountMeta").textContent = check.passed
+    ? "状态：安全可编译"
+    : `${check.critical_count} 个致命冲突待修复`;
+
+  renderMcuSvg();
+  renderPcbSvg();
+  renderInspector();
+}
+
+function renderMcuSvg() {
+  const pins = state.pinout;
+  const half = Math.ceil(pins.length / 2);
+  const leftPins = pins.slice(0, half);
+  const rightPins = pins.slice(half);
+  const rowH = 22;
+  const bodyH = Math.max(210, Math.max(leftPins.length, rightPins.length) * rowH + 30);
+  const svgW = 460;
+  const svgH = bodyH + 28;
+  const bx = 155, bw = 150, by = 14;
+
+  const colorMap = {
+    conflict: "#dc2626",
+    bound: "#059669",
+    strapping: "#d97706",
+    reserved: "#b45309",
+    power: "#2563eb",
+    free: "#94a3b8",
+  };
+
+  let inner = `
+    <rect x="${bx}" y="${by}" width="${bw}" height="${bodyH}" rx="12" fill="var(--chip-bg)" stroke="#475569" stroke-width="1.5"/>
+    <circle cx="${bx + 16}" cy="${by + 16}" r="4.5" fill="#94a3b8"/>
+    <text x="${bx + bw/2}" y="${by + bodyH/2 - 6}" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700" class="mono">${state.ir.mcu_chip || 'MCU'}</text>
+    <text x="${bx + bw/2}" y="${by + bodyH/2 + 13}" text-anchor="middle" fill="#94a3b8" font-size="11" class="mono">${state.ir.mcu_designator || 'U1'} · ${pins.length} pins</text>
+  `;
+
+  leftPins.forEach((p, i) => {
+    const y = by + 26 + i * rowH;
+    const col = colorMap[p.status] || "#94a3b8";
+    const isHi = state.highlightedPin === p.pin_name;
+    const cls = p.status === "conflict" ? "svg-conflict-pulse" : "";
+    inner += `
+      <g style="cursor:pointer" onclick="inspectPin('${p.pin_name}')">
+        <rect x="${bx - 16}" y="${y - 4}" width="16" height="8" rx="1.5" fill="${col}" class="${cls}"/>
+        <text x="${bx + 8}" y="${y + 3.5}" fill="${isHi ? '#38bdf8' : '#cbd5e1'}" font-size="10.5" font-weight="${isHi?700:500}" class="mono">${p.pin_name}</text>
+        ${p.net ? `<rect x="8" y="${y - 9}" width="${bx - 30}" height="18" rx="5" fill="${isHi ? '#2563eb' : col}" fill-opacity="${p.status==='conflict'?0.18:0.12}" stroke="${isHi ? '#2563eb' : col}" stroke-width="${isHi?1.6:0.8}"/>
+        <text x="${bx - 28}" y="${y + 3.5}" text-anchor="end" fill="${col}" font-size="10.5" font-weight="600" class="mono">${p.net}</text>` : ''}
+      </g>
+    `;
+  });
+
+  rightPins.forEach((p, i) => {
+    const y = by + 26 + i * rowH;
+    const col = colorMap[p.status] || "#94a3b8";
+    const isHi = state.highlightedPin === p.pin_name;
+    const cls = p.status === "conflict" ? "svg-conflict-pulse" : "";
+    inner += `
+      <g style="cursor:pointer" onclick="inspectPin('${p.pin_name}')">
+        <rect x="${bx + bw}" y="${y - 4}" width="16" height="8" rx="1.5" fill="${col}" class="${cls}"/>
+        <text x="${bx + bw - 8}" y="${y + 3.5}" text-anchor="end" fill="${isHi ? '#38bdf8' : '#cbd5e1'}" font-size="10.5" font-weight="${isHi?700:500}" class="mono">${p.pin_name}</text>
+        ${p.net ? `<rect x="${bx + bw + 22}" y="${y - 9}" width="${svgW - (bx + bw + 30)}" height="18" rx="5" fill="${isHi ? '#2563eb' : col}" fill-opacity="${p.status==='conflict'?0.18:0.12}" stroke="${isHi ? '#2563eb' : col}" stroke-width="${isHi?1.6:0.8}"/>
+        <text x="${bx + bw + 28}" y="${y + 3.5}" text-anchor="start" fill="${col}" font-size="10.5" font-weight="600" class="mono">${p.net}</text>` : ''}
+      </g>
+    `;
+  });
+
+  document.getElementById("mcuCanvas").innerHTML = `<svg viewBox="0 0 ${svgW} ${svgH}" width="100%" style="max-height:360px;">${inner}</svg>`;
+}
+
+function inspectPin(pinName) {
+  state.highlightedPin = pinName;
+  renderMcuSvg();
+  const p = state.pinout.find(x => x.pin_name === pinName);
+  if (!p) return;
+  const box = document.getElementById("pinCallout");
+  if (p.conflicts.length > 0) {
+    box.innerHTML = `🛑 <strong style="color:var(--err)">${p.pin_name}（脚 #${p.pin_num}）存在冲突</strong>：${p.conflicts[0].title} — ${p.conflicts[0].detail}`;
+  } else {
+    box.innerHTML = `🔹 <strong>${p.pin_name}（脚 #${p.pin_num}）</strong> ｜ 方向：<span class="mono">${p.direction}</span> ｜ 复用：<span class="mono">${p.functions.join(', ')}</span> ｜ 当前网络：<strong>${p.net || '空闲未连'}</strong>${p.strapping_rule ? '<br>⚠️ 手册提醒：' + p.strapping_rule : ''}`;
+  }
+}
+
+function renderPcbSvg() {
+  const ir = state.ir;
+  const bw = ir.pcb_board_size_mm ? ir.pcb_board_size_mm[0] : 55;
+  const bh = ir.pcb_board_size_mm ? ir.pcb_board_size_mm[1] : 40;
+  const pad = 28;
+  const scale = 6.2;
+  const vw = bw * scale + pad * 2;
+  const vh = bh * scale + pad * 2;
+
+  let svg = `
+    <defs>
+      <pattern id="pcbGrid" width="${5*scale}" height="${5*scale}" patternUnits="userSpaceOnUse">
+        <path d="M ${5*scale} 0 L 0 0 0 ${5*scale}" fill="none" stroke="var(--pcb-grid)" stroke-width="0.7"/>
+      </pattern>
+    </defs>
+    <rect x="${pad}" y="${pad}" width="${bw*scale}" height="${bh*scale}" rx="8" fill="#0d5c41" stroke="#facc15" stroke-width="2"/>
+    <rect x="${pad}" y="${pad}" width="${bw*scale}" height="${bh*scale}" rx="8" fill="url(#pcbGrid)"/>
+    <text x="${pad + bw*scale/2}" y="${pad - 9}" text-anchor="middle" fill="#a7f3d0" font-size="11" class="mono">← ${bw} mm →</text>
+    <text x="${pad - 9}" y="${pad + bh*scale/2}" text-anchor="middle" fill="#a7f3d0" font-size="11" class="mono" transform="rotate(-90 ${pad-9} ${pad + bh*scale/2})">← ${bh} mm →</text>
+  `;
+
+  // Render components
+  (ir.components || []).forEach(c => {
+    if (c.pcb_x_mm == null || c.pcb_y_mm == null) return;
+    const cx = pad + Math.min(bw - 3, Math.max(3, c.pcb_x_mm)) * scale;
+    const cy = pad + (bh - Math.min(bh - 3, Math.max(3, c.pcb_y_mm))) * scale;
+    const isMcu = c.role === "mcu";
+    const w = isMcu ? 56 : (c.role === "resistor" ? 18 : 34);
+    const h = isMcu ? 44 : (c.role === "resistor" ? 10 : 22);
+    const fill = isMcu ? "#1e293b" : (c.role === "resistor" ? "#334155" : "#0f3d2e");
+    const stroke = isMcu ? "#38bdf8" : "#a7f3d0";
+    svg += `
+      <g style="cursor:pointer" onclick="inspectPcbItem('${c.designator}', '${c.device_name}', ${c.pcb_x_mm}, ${c.pcb_y_mm}, '${c.pcb_layer||'Top'}')">
+        <rect x="${cx - w/2}" y="${cy - h/2}" width="${w}" height="${h}" rx="3" fill="${fill}" stroke="${stroke}" stroke-width="${isMcu?1.8:1.1}"/>
+        <text x="${cx}" y="${cy + 3.5}" text-anchor="middle" fill="#f8fafc" font-size="${isMcu?10.5:9}" font-weight="700" class="mono">${c.designator}</text>
+      </g>
+    `;
+  });
+
+  // Render golden test points
+  (ir.test_points || []).forEach(tp => {
+    const cx = pad + Math.min(bw - 2, Math.max(2, tp.x_mm)) * scale;
+    const cy = pad + (bh - Math.min(bh - 2, Math.max(2, tp.y_mm))) * scale;
+    svg += `
+      <g style="cursor:pointer" onclick="inspectPcbItem('${tp.designator} (测试点)', '网络 ${tp.net}', ${tp.x_mm}, ${tp.y_mm}, '${tp.layer}')">
+        <circle cx="${cx}" cy="${cy}" r="8" fill="rgba(250,204,21,0.22)" stroke="#facc15" stroke-width="1.2"/>
+        <circle cx="${cx}" cy="${cy}" r="4" fill="#facc15"/>
+        <text x="${cx + 10}" y="${cy + 3.5}" fill="#fef08a" font-size="10" font-weight="700" class="mono">${tp.designator}</text>
+      </g>
+    `;
+  });
+
+  document.getElementById("pcbCanvas").innerHTML = `<svg viewBox="0 0 ${vw} ${vh}" width="100%" style="max-height:360px;">${svg}</svg>`;
+}
+
+function inspectPcbItem(name, desc, x, y, layer) {
+  document.getElementById("pcbCallout").innerHTML =
+    `📍 <strong>${name}</strong>（${desc}）｜ 物理坐标：<span class="mono">(${x} mm, ${y} mm)</span> ｜ 所在层：<strong>${layer} 层</strong>`;
+}
+
+function renderInspector() {
+  const { ir, check } = state;
+  const cl = document.getElementById("conflictList");
+  if (check.passed) {
+    cl.innerHTML = `
+      <div class="ok-empty">
+        <div class="big">🛡️</div>
+        <h4>防炸板体检全部绿灯</h4>
+        <p>所有 Strapping 启动脚、I2C 上拉与引脚复用均符合芯片官方数据手册要求，可直接生成可编译固件。</p>
+      </div>
+    `;
+  } else {
+    cl.innerHTML = check.conflicts.map(c => `
+      <div class="issue-card" onclick="${c.mcu_pin ? `inspectPin('${c.mcu_pin}')` : ''}">
+        <div class="issue-head">
+          <span class="issue-code">${c.code}</span>
+          <span class="mono" style="font-size:11px;color:var(--text-3);">${c.designator} · ${c.mcu_pin || c.net_name || ''}</span>
+        </div>
+        <div class="issue-title">${c.title}</div>
+        <div class="issue-desc">${c.detail}</div>
+        ${c.suggested_eco ? `<div class="issue-eco">✨ 自动修复方案：${c.suggested_eco.rationale}</div>` : ''}
+      </div>
+    `).join("");
+  }
+
+  document.getElementById("periphList").innerHTML = (ir.peripherals || []).map(p => {
+    const firstPin = Object.values(p.signal_to_mcu_pin)[0] || "";
+    const pinsStr = Object.entries(p.signal_to_mcu_pin).map(([s, m]) => `${s}→${m}`).join(" · ");
+    return `
+      <div class="periph-mini" onclick="${firstPin ? `inspectPin('${firstPin}')` : ''}">
+        <div>
+          <strong>${p.designator}</strong> <span style="color:var(--text-2);">${p.device_name}</span>
+          <div class="mono" style="font-size:11px;color:var(--text-3);margin-top:2px;">${pinsStr}</div>
+        </div>
+        <span class="bus-badge">${p.bus_type}</span>
+      </div>
+    `;
+  }).join("");
+}
+
+function renderChecklistPlaceholder() {
+  document.getElementById("pane_checklist").innerHTML = `
+    <div style="padding:18px;border-radius:10px;background:var(--warn-bg);border:1px solid var(--warn-border);font-size:13px;color:var(--text);">
+      ⚠️ 当前工程检测到 <strong>${state.check.critical_count} 处致命硬件隐患</strong>，为防止首板烧毁已阻断固件生成。请点击上方红色按钮 <strong>【🛠️ 一键受控修复】</strong>，修复归零后立即解锁固件生成与上电检查表！
+    </div>
+  `;
+}
+
+async function runFix() {
+  showToast("正在执行受控 ECO 改脚并生成嘉立创 CLI 写回脚本...");
+  const res = await fetch("/api/fix", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ project_path: state.currentProject })
+  });
+  const data = await res.json();
+  if (!res.ok) { showToast(data.detail || "修复失败"); return; }
+
+  state.currentProject = data.eco.output_project_dir;
+  state.ir = data.fixed_ir;
+  state.check = data.recheck;
+  state.pinout = data.pinout || [];
+  state.lastCliJs = data.cli_js || "";
+  setStepper(3);
+  renderWorkspace();
+  document.getElementById("cliViewer").textContent =
+    `// ECO 执行模式: ${data.eco.mode}\n// 变更记录:\n// - ${(data.eco.patched_notes || []).join('\n// - ')}\n\n` + data.cli_js;
+  showToast("✅ ECO 受控修复完成！故障已归零，现在可一键生成固件！");
+  runBuild(false, true);
+}
+
+async function runBuild(doCompile, silent = false) {
+  if (!state.check?.passed) {
+    showToast("请先点击【一键受控修复】消除致命冲突！");
+    return;
+  }
+  if (doCompile) {
+    showToast("正在调用本机 PlatformIO 交叉编译器，首次编译需拉取板卡包，请稍候...");
+  }
+  const res = await fetch("/api/build", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ project_path: state.currentProject, run_compile: doCompile })
+  });
+  const data = await res.json();
+  if (!res.ok) { showToast(data.detail || "生成失败"); return; }
+
+  setStepper(4);
+  const rows = (data.build.smoke_checklist || []).map(item => `
+    <tr>
+      <td style="width:42px;"><input type="checkbox" /></td>
+      <td><strong>#${item.step}</strong></td>
+      <td><span class="bus-badge">${item.stage}</span></td>
+      <td>${item.check}</td>
+      <td class="mono" style="color:var(--primary);">${item.location}</td>
+    </tr>
+  `).join("");
+  document.getElementById("pane_checklist").innerHTML = `
+    <div style="margin-bottom:10px;font-size:13px;color:var(--text-2);">
+      ✅ 已生成 <strong>${data.build.mcu_chip}</strong>（PlatformIO 板卡：<span class="mono">${data.build.board}</span>）完整可编译工程，共 <strong>${data.build.generated_files.length}</strong> 个文件：
+    </div>
+    <table class="nice-table">
+      <thead><tr><th>核对</th><th>序号</th><th>排障阶段</th><th>操作项</th><th>PCB 物理定位</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  `;
+
+  state.codeFiles = { ...data.previews };
+  if (doCompile) {
+    state.codeFiles["PlatformIO 真编译日志"] = `退出码: ${data.build.compile_exit_code}\n\n${data.build.compile_stdout_tail}`;
+  }
+  renderCodePills();
+  if (!silent) {
+    switchWb("code");
+    showToast(doCompile ? `PlatformIO 编译结束（退出码 ${data.build.compile_exit_code}）` : "✅ BSP 与冒烟自检固件已生成！");
+  }
+}
+
+function renderCodePills() {
+  const keys = Object.keys(state.codeFiles);
+  const pills = document.getElementById("codeFilePills");
+  pills.innerHTML = keys.map((k, i) =>
+    `<button class="sub-pill ${i===0?'active':''}" onclick="selectCodeFile('${k}', this)">${k}</button>`
+  ).join("");
+  if (keys.length > 0) selectCodeFile(keys[0]);
+}
+
+function selectCodeFile(k, el) {
+  state.activeCodeFile = k;
+  if (el) {
+    document.querySelectorAll("#codeFilePills .sub-pill").forEach(b => b.classList.remove("active"));
+    el.classList.add("active");
+  }
+  document.getElementById("codeViewer").textContent = state.codeFiles[k] || "";
+}
+
+function copyCurrentCode() {
+  const txt = state.codeFiles[state.activeCodeFile] || "";
+  if (!txt) return;
+  navigator.clipboard.writeText(txt).then(() => showToast("已复制到剪贴板"));
+}
+
+async function runSyncDemo() {
+  switchWb("diff");
+  const res = await fetch("/api/sync", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ base_project: "esp32s3_ai_badge", new_project: "esp32s3_ai_badge_rev2" })
+  });
+  const data = await res.json();
+  const cards = (data.diff.changes || []).map(c => {
+    const cls = c.change_type === "pin_remapped" ? "remap" : (c.change_type === "peripheral_added" ? "add" : "mcu");
+    return `<div class="diff-item"><span class="diff-tag ${cls}">${c.change_type}</span><div><strong>${c.target}</strong>：${c.detail}<div class="mono" style="font-size:11px;color:var(--text-3);margin-top:2px;">影响文件：${c.impact_files.join(', ')}</div></div></div>`;
+  }).join("");
+  document.getElementById("diffVisualArea").innerHTML = `
+    <div style="margin-bottom:10px;padding:10px 14px;border-radius:9px;background:var(--ok-bg);border:1px solid var(--ok-border);font-size:13px;">
+      ✅ <strong>用户自定义业务代码保护校验：${data.user_app_preserved ? '100% 完整保留（零覆盖）' : '未保留'}</strong>
+    </div>
+    ${cards}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px;">
+      <div><div style="font-size:12px;font-weight:700;margin-bottom:6px;">更新后的 include/board_pins.h</div><pre class="code-box mono">${escapeHtml(data.board_pins_after)}</pre></div>
+      <div><div style="font-size:12px;font-weight:700;margin-bottom:6px;">完整保留的 src/user_app.cpp</div><pre class="code-box mono">${escapeHtml(data.user_app_after)}</pre></div>
+    </div>
+  `;
+  showToast("✅ 案例 3 改版增量同步验证完成！");
+}
+
+async function runMigrateDemo() {
+  switchWb("diff");
+  const tgt = document.getElementById("migTarget").value;
+  const res = await fetch("/api/migrate", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ project_path: "stm32f103_sensor_node", target_chip: tgt })
+  });
+  const data = await res.json();
+  state.ir = data.migrated_ir;
+  state.check = data.check;
+  state.pinout = data.pinout || [];
+  renderWorkspace();
+  const cards = (data.diff.changes || []).map(c =>
+    `<div class="diff-item"><span class="diff-tag mcu">${c.change_type}</span><div><strong>${c.target}</strong>：${c.detail}</div></div>`
+  ).join("");
+  document.getElementById("diffVisualArea").innerHTML = `
+    <div style="margin-bottom:10px;padding:10px 14px;border-radius:9px;background:var(--primary-soft);font-size:13px;">
+      🚀 已将 <strong>STM32F103C8T6</strong> 自动重映射到 <strong>${tgt}</strong>，上方芯片引脚图已同步刷新为目标主控！
+    </div>
+    ${cards}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px;">
+      <div><div style="font-size:12px;font-weight:700;margin-bottom:6px;">目标平台 board_pins.h</div><pre class="code-box mono">${escapeHtml(data.board_pins)}</pre></div>
+      <div><div style="font-size:12px;font-weight:700;margin-bottom:6px;">目标平台 platformio.ini</div><pre class="code-box mono">${escapeHtml(data.platformio_ini)}</pre></div>
+    </div>
+  `;
+  showToast(`✅ 已自动迁移至 ${tgt}！`);
+}
+
+async function probeLiveEda() {
+  switchWb("cli");
+  document.getElementById("cliViewer").textContent = "正在通过 lceda-pro open --headless true 启动真实会话并查询编辑器版本与工程目录...";
+  const res = await fetch("/api/eda/probe", { method: "POST" });
+  const data = await res.json();
+  document.getElementById("cliViewer").textContent = JSON.stringify(data, null, 2);
+  showToast(data.ok ? "✅ 嘉立创EDA专业版 CLI 实时闭环探活成功！" : "⚠️ CLI 探活返回异常，请看日志");
+}
+
+async function validateCurrentEsch() {
+  switchWb("cli");
+  document.getElementById("cliViewer").textContent = "正在调用本机 lceda-pro format validate 校验当前原理图...";
+  const res = await fetch("/api/eda/validate", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ project_path: state.currentProject })
+  });
+  const data = await res.json();
+  document.getElementById("cliViewer").textContent = JSON.stringify(data, null, 2);
+}
+
+async function saveRelay() {
+  const api_base = document.getElementById("relayBase").value.trim();
+  const api_key = document.getElementById("relayKey").value.trim();
+  const model = document.getElementById("relayModel").value.trim();
+  if (!api_base || !api_key || !model) { showToast("请填齐中转站地址、Key 与模型名"); return; }
+  const res = await fetch("/api/config/relay", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ api_base, api_key, model })
+  });
+  const data = await res.json();
+  renderVendors(data.providers);
+  showToast("✅ 已保存到本地 .env，现在可体验 AI 顾问诊断！");
+}
+
+async function runAiAdvise() {
+  switchWb("ai");
+  document.getElementById("aiViewer").textContent = "正在调用大模型分析当前网表与冲突报告...";
+  const res = await fetch("/api/ai-advise", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ project_path: state.currentProject })
+  });
+  const data = await res.json();
+  document.getElementById("aiViewer").textContent = data.advice || data.message || JSON.stringify(data, null, 2);
+}
+
+async function runEvalBench() {
+  closeDrawer();
+  switchWb("cli");
+  document.getElementById("cliViewer").textContent = "正在运行多模型厂商兼容评测...";
+  const res = await fetch("/api/eval", { method: "POST" });
+  const data = await res.json();
+  document.getElementById("cliViewer").textContent = JSON.stringify(data, null, 2);
+  showToast(`评测完成：测试 ${data.tested_vendors} 家，通过 ${data.passed_vendors} 家`);
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+
+init();
+</script>
+</body>
+</html>

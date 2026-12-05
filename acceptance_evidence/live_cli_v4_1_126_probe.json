@@ -1,0 +1,45 @@
+{
+  "verified_at": "2026-12-05T18:39:17+08:00",
+  "host_os": "Windows x64",
+  "detected_client": {
+    "product": "嘉立创EDA专业版 (JLCEDA Pro)",
+    "distribution": "lceda-pro",
+    "version": "4.1.126.e878aa07",
+    "run_mode": "HALF_OFFLINE",
+    "supports_source_api": true,
+    "supports_pin_geometry": true,
+    "supports_persist_barrier": true,
+    "supports_consistent_barrier": true
+  },
+  "headless_session_roundtrip": {
+    "open": {
+      "ok": true,
+      "value": {
+        "sessionId": "394d45ee-a6b9-489c-ad09-543bb5967bdd",
+        "renderId": 1,
+        "headless": true
+      },
+      "durationMs": 2717
+    },
+    "invoke": {
+      "ok": true,
+      "value": {
+        "editorVersion": "4.1.126",
+        "isClient": true,
+        "isHalfOffline": true
+      },
+      "durationMs": 6
+    },
+    "close": {
+      "ok": true,
+      "value": {
+        "status": "closed",
+        "headless": true
+      },
+      "durationMs": 3
+    }
+  },
+  "toolchain": {
+    "platformio": "PlatformIO Core, version 6.2.0"
+  }
+}
