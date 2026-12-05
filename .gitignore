@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node / Frontend
+node_modules/
+.vite/
+
+# Secrets & Local Config (NEVER COMMIT!)
+.env
+.env.*
+!.env.example
+config/providers.local.yaml
+*.key
+*.pem
+
+# PinBridge local runtime & EDA snapshots
+.pinbridge_snapshots/
+.pinbridge_tmp/
+.pio/
+*.log
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

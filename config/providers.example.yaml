@@ -1,0 +1,108 @@
+# PinBridge 多模型厂商配置清单（与官网立项申报的 10 家全球及国内顶级厂商 100% 对齐）
+# 策略说明：
+# - 开发联调期：可优先使用 custom_relay（兼容 OpenAI 协议的测试中转站）
+# - 赛事多模型兼容评测：使用同一版本 + 同一测试集横评 10 家独立厂商（7 家国内头部 + 3 家全球头部），吃满专家评审加分
+# - 国内正式商业发布：默认仅启用 7 家国内已备案合规厂商 + 本地离线 Ollama，完全符合国内监管要求
+
+default_provider: custom_relay
+
+providers:
+  # 0. 开发测试中转站（仅限本地开发联调，不计入正式多厂商榜单）
+  custom_relay:
+    vendor: "开发测试中转站 (OpenAI Compatible)"
+    compliance: "dev_only"
+    protocol: "openai_compatible"
+    base_url_env: "PINBRIDGE_API_BASE"
+    api_key_env: "PINBRIDGE_API_KEY"
+    model_env: "PINBRIDGE_MODEL"
+
+  # 1-7. 国内已备案合规头部厂商（国内正式发布主力）
+  deepseek:
+    vendor: "DeepSeek（深度求索）"
+    compliance: "cn_registered"
+    protocol: "openai_compatible"
+    base_url: "https://api.deepseek.com/v1"
+    api_key_env: "DEEPSEEK_API_KEY"
+    default_model: "deepseek-chat"
+
+  dashscope:
+    vendor: "阿里云百炼（通义千问）"
+    compliance: "cn_registered"
+    protocol: "openai_compatible"
+    base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    api_key_env: "DASHSCOPE_API_KEY"
+    default_model: "qwen-max"
+
+  zhipu:
+    vendor: "智谱 AI（GLM）"
+    compliance: "cn_registered"
+    protocol: "openai_compatible"
+    base_url: "https://open.bigmodel.cn/api/paas/v4"
+    api_key_env: "ZHIPU_API_KEY"
+    default_model: "glm-4-plus"
+
+  moonshot:
+    vendor: "月之暗面（Kimi）"
+    compliance: "cn_registered"
+    protocol: "openai_compatible"
+    base_url: "https://api.moonshot.cn/v1"
+    api_key_env: "MOONSHOT_API_KEY"
+    default_model: "moonshot-v1-32k"
+
+  volcengine:
+    vendor: "字节火山方舟（豆包）"
+    compliance: "cn_registered"
+    protocol: "openai_compatible"
+    base_url: "https://ark.cn-beijing.volces.com/api/v3"
+    api_key_env: "VOLCENGINE_API_KEY"
+    default_model: "doubao-pro-32k"
+
+  hunyuan:
+    vendor: "腾讯混元"
+    compliance: "cn_registered"
+    protocol: "openai_compatible"
+    base_url: "https://api.hunyuan.cloud.tencent.com/v1"
+    api_key_env: "HUNYUAN_API_KEY"
+    default_model: "hunyuan-turbos-latest"
+
+  minimax:
+    vendor: "MiniMax（稀宇科技）"
+    compliance: "cn_registered"
+    protocol: "openai_compatible"
+    base_url: "https://api.minimax.chat/v1"
+    api_key_env: "MINIMAX_API_KEY"
+    default_model: "MiniMax-Text-01"
+
+  # 8-10. 全球头部厂商（开源多模型兼容性评测与海外版支持）
+  openai:
+    vendor: "OpenAI（GPT）"
+    compliance: "global"
+    protocol: "openai_compatible"
+    base_url: "https://api.openai.com/v1"
+    api_key_env: "OPENAI_API_KEY"
+    default_model: "gpt-4o"
+
+  anthropic:
+    vendor: "Anthropic（Claude）"
+    compliance: "global"
+    protocol: "anthropic"
+    base_url: "https://api.anthropic.com"
+    api_key_env: "ANTHROPIC_API_KEY"
+    default_model: "claude-sonnet-4-20250514"
+
+  google:
+    vendor: "Google（Gemini）"
+    compliance: "global"
+    protocol: "openai_compatible"
+    base_url: "https://generativelanguage.googleapis.com/v1beta/openai/"
+    api_key_env: "GEMINI_API_KEY"
+    default_model: "gemini-2.5-pro"
+
+  # 11. 本地离线端侧部署（企业内网/绝对隐私场景）
+  ollama_local:
+    vendor: "本地离线部署（Ollama / 开源模型）"
+    compliance: "local_offline"
+    protocol: "openai_compatible"
+    base_url_env: "OLLAMA_API_BASE"
+    api_key_env: ""
+    default_model: "qwen2.5-coder:14b"
