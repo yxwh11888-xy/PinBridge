@@ -1,0 +1,57 @@
+{
+  "chip_id": "ESP32-C3",
+  "aliases": ["ESP32-C3", "ESP32-C3-MINI-1", "ESP32-C3-WROOM-02", "ESP32C3"],
+  "family": "esp32",
+  "datasheet_ref": "ESP32-C3 Series Datasheet v1.9 (Section 2.4 Strapping Pins)",
+  "vdd_nominal": 3.3,
+  "vdd_max": 3.6,
+  "platformio": {
+    "platform": "espressif32",
+    "board": "esp32-c3-devkitm-1",
+    "framework": "arduino"
+  },
+  "pins": {
+    "GPIO0": { "pin_num": "4", "functions": ["GPIO", "ADC1", "PWM", "I2C", "SPI"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO1": { "pin_num": "5", "functions": ["GPIO", "ADC1", "PWM", "I2C", "SPI"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO2": {
+      "pin_num": "6",
+      "functions": ["GPIO", "ADC1", "PWM", "I2C"],
+      "direction": "io",
+      "strapping": true,
+      "strapping_rule": "启动 Strapping 脚，正常 SPI 启动须保持高电平，禁止外部强下拉。",
+      "strapping_forbidden_pull": "pull_down",
+      "five_volt_tolerant": false
+    },
+    "GPIO3": { "pin_num": "7", "functions": ["GPIO", "ADC1", "PWM", "I2C", "SPI"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO4": { "pin_num": "8", "functions": ["GPIO", "ADC1", "PWM", "I2C", "SPI"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO5": { "pin_num": "9", "functions": ["GPIO", "ADC2", "PWM", "I2C", "SPI"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO6": { "pin_num": "10", "functions": ["GPIO", "PWM", "I2C", "SPI"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO7": { "pin_num": "11", "functions": ["GPIO", "PWM", "I2C", "SPI"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO8": {
+      "pin_num": "12",
+      "functions": ["GPIO", "PWM", "I2C", "SPI"],
+      "direction": "io",
+      "strapping": true,
+      "strapping_rule": "下载模式必需为高电平，禁止外部强下拉。",
+      "strapping_forbidden_pull": "pull_down",
+      "five_volt_tolerant": false
+    },
+    "GPIO9": {
+      "pin_num": "13",
+      "functions": ["GPIO", "BOOT", "PWM", "I2C"],
+      "direction": "io",
+      "strapping": true,
+      "strapping_rule": "BOOT 模式脚：高电平正常启动，低电平进入下载模式，禁止外接强下拉负载。",
+      "strapping_forbidden_pull": "pull_down",
+      "five_volt_tolerant": false
+    },
+    "GPIO10": { "pin_num": "14", "functions": ["GPIO", "PWM", "I2C", "SPI"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO18": { "pin_num": "25", "functions": ["USB_DN", "GPIO"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO19": { "pin_num": "26", "functions": ["USB_DP", "GPIO"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO20": { "pin_num": "27", "functions": ["UART0_RX", "GPIO", "I2C"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO21": { "pin_num": "28", "functions": ["UART0_TX", "GPIO", "I2C"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "EN": { "pin_num": "3", "functions": ["RESET"], "direction": "reset", "five_volt_tolerant": false },
+    "3V3": { "pin_num": "2", "functions": ["POWER"], "direction": "power", "five_volt_tolerant": false },
+    "GND": { "pin_num": "1", "functions": ["GND"], "direction": "power", "five_volt_tolerant": false }
+  }
+}

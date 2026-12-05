@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PinBridge Chip Constraint Schema",
+  "type": "object",
+  "required": ["chip_id", "aliases", "family", "vdd_nominal", "vdd_max", "platformio", "pins"],
+  "properties": {
+    "chip_id": { "type": "string" },
+    "aliases": { "type": "array", "items": { "type": "string" } },
+    "family": { "type": "string", "enum": ["esp32", "stm32", "rp2040", "ch32", "other"] },
+    "datasheet_ref": { "type": "string" },
+    "vdd_nominal": { "type": "number" },
+    "vdd_max": { "type": "number" },
+    "platformio": {
+      "type": "object",
+      "required": ["platform", "board", "framework"],
+      "properties": {
+        "platform": { "type": "string" },
+        "board": { "type": "string" },
+        "framework": { "type": "string" }
+      }
+    },
+    "pins": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["functions", "direction"],
+        "properties": {
+          "pin_num": { "type": "string" },
+          "functions": { "type": "array", "items": { "type": "string" } },
+          "direction": { "type": "string", "enum": ["io", "input_only", "power", "reserved", "reset"] },
+          "strapping": { "type": "boolean" },
+          "strapping_rule": { "type": "string" },
+          "strapping_forbidden_pull": { "type": "string", "enum": ["none", "pull_down", "pull_up", "any"] },
+          "five_volt_tolerant": { "type": "boolean" },
+          "reserved_reason": { "type": "string" },
+          "notes": { "type": "string" }
+        }
+      }
+    }
+  }
+}
