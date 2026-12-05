@@ -1,1 +1,2 @@
-{"type":"DOCHEAD","ticket":1}||{"docType":"SCH","client":"45be5804cf6fd19a","uuid":"c74cd2ecc8aeccea"}|
+{"type":"DOCHEAD","ticket":1}||{"docType":"SCH","client":"c49aec7f557680d6","uuid":"7a75b5025370b4fd","updateTime":1796469090556,"version":"1796469090556","editVersion":"2.3.0","user":{}}|
+{"type":"META","ticket":1,"id":"META"}||{"title":"Schematic1","source":"","board":"52676ac11236df2b","zIndex":null}|

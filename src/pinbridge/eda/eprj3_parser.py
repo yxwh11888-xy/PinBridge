@@ -40,15 +40,15 @@ def parse_record_stream(text: str) -> list[dict[str, Any]]:
             head = json.loads(head_str)
         except json.JSONDecodeError:
             continue
-        body: Any = {}
+        body: Any = None
         if rest.strip():
             try:
                 body = json.loads(rest)
             except json.JSONDecodeError:
                 body = {}
-        rec = {"head": head, "body": body}
+        rec = {"head": head, "body": body if body is not None else {}, "deleted": body is None}
         if head.get("type") == "DOCHEAD":
-            current_doc = {"dochead": body, "records": []}
+            current_doc = {"dochead": rec["body"], "records": []}
             docs.append(current_doc)
         elif current_doc is not None:
             current_doc["records"].append(rec)
@@ -75,6 +75,8 @@ def _transform_pin(
 def _classify_role(designator: str, device_name: str, registry: ChipRegistry) -> str:
     d_up = designator.upper()
     dev_up = device_name.upper()
+    if d_up.startswith("TP") or "TEST_POINT" in dev_up or "TEST-POINT" in dev_up:
+        return "other"
     if registry.resolve(device_name):
         return "mcu"
     if d_up.startswith("R") and not d_up.startswith("RN"):
@@ -200,15 +202,20 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
 
     for esch in esch_files:
         docs = parse_record_stream(esch.read_text(encoding="utf-8"))
-        # Index embedded SYMBOL docs by uuid -> list of pins
+        # Index embedded SYMBOL & DEVICE docs by uuid
         symbol_pins: dict[str, list[dict[str, Any]]] = {}
         symbol_is_special: dict[str, bool] = {}
+        device_meta: dict[str, dict[str, Any]] = {}
 
         for doc in docs:
             dh = doc["dochead"]
             dtype = dh.get("docType")
             uuid = dh.get("uuid", "")
-            if dtype == "SYMBOL":
+            if dtype == "DEVICE":
+                for rec in doc["records"]:
+                    if rec["head"].get("type") == "META" and not rec.get("deleted"):
+                        device_meta[uuid] = rec["body"]
+            elif dtype == "SYMBOL":
                 pins: dict[str, dict[str, Any]] = {}
                 attrs_by_parent: dict[str, dict[str, Any]] = defaultdict(dict)
                 is_spec = False
@@ -216,14 +223,17 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
                     rtype = rec["head"].get("type")
                     rid = rec["head"].get("id", "")
                     body = rec["body"]
+                    if rec.get("deleted"):
+                        pins.pop(rid, None)
+                        continue
                     if rtype == "META":
                         tags = body.get("tags") or []
                         if "特殊器件" in tags or body.get("docType") in (8, 18, 19):
                             is_spec = True
                     elif rtype == "PIN":
                         pins[rid] = {
-                            "dotX": float(body.get("dotX", 0)),
-                            "dotY": float(body.get("dotY", 0)),
+                            "dotX": float(body.get("x", body.get("dotX", 0))),
+                            "dotY": float(body.get("y", body.get("dotY", 0))),
                             "name": "",
                             "num": "",
                         }
@@ -238,27 +248,56 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
                 symbol_pins[uuid] = list(pins.values())
                 symbol_is_special[uuid] = is_spec
 
-        # Parse main SCH_PAGE doc (last SCH_PAGE)
+        # Parse main SCH_PAGE doc (with tombstone replay!)
         page_docs = [d for d in docs if d["dochead"].get("docType") == "SCH_PAGE"]
         for page in page_docs:
-            page_attrs: dict[str, dict[str, Any]] = defaultdict(dict)
+            raw_attrs: dict[str, dict[str, Any]] = {}
             raw_comps: dict[str, dict[str, Any]] = {}
-            wire_lines: dict[str, list[tuple[tuple[float, float], tuple[float, float]]]] = defaultdict(list)
+            raw_lines: dict[str, dict[str, Any]] = {}
+            raw_wires: set[str] = set()
 
             for rec in page["records"]:
                 rtype = rec["head"].get("type")
                 rid = rec["head"].get("id", "")
                 body = rec["body"]
+                if rec.get("deleted"):
+                    if rtype == "ATTR":
+                        raw_attrs.pop(rid, None)
+                    elif rtype == "COMPONENT":
+                        raw_comps.pop(rid, None)
+                    elif rtype == "LINE":
+                        raw_lines.pop(rid, None)
+                    elif rtype == "WIRE":
+                        raw_wires.discard(rid)
+                    continue
                 if rtype == "ATTR":
-                    pid = body.get("parentId")
-                    if pid and body.get("key"):
-                        page_attrs[pid][body["key"]] = body.get("value")
+                    raw_attrs[rid] = body
                 elif rtype == "COMPONENT":
                     raw_comps[rid] = body
+                elif rtype == "WIRE":
+                    raw_wires.add(rid)
                 elif rtype == "LINE" and body.get("lineGroup"):
-                    p1 = (round(float(body["startX"]), 2), round(float(body["startY"]), 2))
-                    p2 = (round(float(body["endX"]), 2), round(float(body["endY"]), 2))
-                    wire_lines[body["lineGroup"]].append((p1, p2))
+                    raw_lines[rid] = body
+
+            page_attrs: dict[str, dict[str, Any]] = defaultdict(dict)
+            standalone_net_labels: list[tuple[tuple[float, float], str]] = []
+            for abody in raw_attrs.values():
+                pid = abody.get("parentId")
+                k = abody.get("key")
+                v = abody.get("value")
+                if pid and k:
+                    if v is not None:
+                        page_attrs[pid][k] = v
+                elif k == "NET" and v and abody.get("x") is not None and abody.get("y") is not None:
+                    standalone_net_labels.append(((round(float(abody["x"]), 2), round(float(abody["y"]), 2)), str(v)))
+
+            wire_lines: dict[str, list[tuple[tuple[float, float], tuple[float, float]]]] = defaultdict(list)
+            for lbody in raw_lines.values():
+                wg = lbody.get("lineGroup")
+                if wg and (not raw_wires or wg in raw_wires):
+                    p1 = (round(float(lbody["startX"]), 2), round(float(lbody["startY"]), 2))
+                    p2 = (round(float(lbody["endX"]), 2), round(float(lbody["endY"]), 2))
+                    wire_lines[wg].append((p1, p2))
 
             # Connect wire segments and apply wire NET labels
             for wg_id, segs in wire_lines.items():
@@ -269,10 +308,23 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
                         point_to_net_names[p1].add(str(net_label))
                         point_to_net_names[p2].add(str(net_label))
 
+            # Apply standalone net labels (e.g., created via SCH_SourcePrimitiveAttribute.addNetLabel)
+            for pt, nval in standalone_net_labels:
+                point_to_net_names[pt].add(nval)
+                # Also attach if label sits directly on an existing wire segment
+                for segs in wire_lines.values():
+                    for p1, p2 in segs:
+                        if (
+                            (p1[0] == p2[0] == pt[0] and min(p1[1], p2[1]) <= pt[1] <= max(p1[1], p2[1]))
+                            or (p1[1] == p2[1] == pt[1] and min(p1[0], p2[0]) <= pt[0] <= max(p1[0], p2[0]))
+                        ):
+                            uf.union(pt, p1)
+
             # Process components (regular + power/port symbols)
             for cid, cbody in raw_comps.items():
                 cattrs = page_attrs.get(cid, {})
                 sym_uuid = str(cattrs.get("Symbol") or "")
+                dev_uuid = str(cattrs.get("Device") or "")
                 cx = float(cbody.get("x", 0))
                 cy = float(cbody.get("y", 0))
                 rot = float(cbody.get("rotation", 0))
@@ -287,9 +339,11 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
                         dev_name = dev_name_raw
                 elif isinstance(dev_name_raw, str):
                     dev_name = dev_name_raw
+                if not dev_name and dev_uuid in device_meta:
+                    dev_name = str(device_meta[dev_uuid].get("title") or "")
 
                 # Skip drawing frame
-                if "Drawing-Symbol" in dev_name:
+                if "Drawing-Symbol" in dev_name or str(cattrs.get("Designator") or "").startswith("Frame"):
                     continue
 
                 # Power symbol / Port block
@@ -299,7 +353,6 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
                     if gname:
                         pt = (round(cx, 2), round(cy, 2))
                         point_to_net_names[pt].add(gname)
-                        # Also attach any pins defined on port symbol
                         for pdef in symbol_pins.get(sym_uuid, []):
                             ppt = _transform_pin(cx, cy, rot, mir, pdef["dotX"], pdef["dotY"])
                             uf.union(pt, ppt)
@@ -307,7 +360,8 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
                     continue
 
                 desig = str(cattrs.get("Designator") or cid[:6])
-                val = str(cattrs.get("Value") or cattrs.get("Name") or "")
+                dev_attrs = (device_meta.get(dev_uuid) or {}).get("attributes") or {}
+                val = str(cattrs.get("Value") or cattrs.get("Name") or dev_attrs.get("Value") or dev_attrs.get("Name") or "")
                 if not dev_name:
                     dev_name = val or desig
                 role = _classify_role(desig, dev_name, reg)

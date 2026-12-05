@@ -1,0 +1,176 @@
+{
+  "editor_version": "4.1.126.e878aa07",
+  "run_mode": "HALF_OFFLINE",
+  "project": "esp32s3_fault_strapping_i2c",
+  "before_conflict_count": 4,
+  "before_conflicts": [
+    [
+      "PB-DIR-003",
+      "CRITICAL",
+      "RGB_LED_DIN"
+    ],
+    [
+      "PB-STRAP-001",
+      "CRITICAL",
+      "MOTOR_EN"
+    ],
+    [
+      "PB-I2C-002",
+      "CRITICAL",
+      "I2C0_SCL"
+    ],
+    [
+      "PB-I2C-002",
+      "CRITICAL",
+      "I2C0_SDA"
+    ]
+  ],
+  "after_conflict_count": 0,
+  "after_conflicts": [],
+  "post_eco_check_passed": true,
+  "u1_pins_after_live_eco": {
+    "3V3": "3V3",
+    "GPIO1": "RGB_LED_DIN",
+    "GPIO8": "I2C0_SDA",
+    "GND": "GND",
+    "GPIO2": "MOTOR_EN",
+    "GPIO9": "I2C0_SCL"
+  },
+  "added_components": [
+    "R_ECO1",
+    "R_ECO2"
+  ],
+  "cli_result": {
+    "ok": true,
+    "value": {
+      "ok": true,
+      "editorVersion": "4.1.126",
+      "projectId": "d070f90b1df5dd81ead4c13369e53e95ae8fdbf41c77952b00be879c2d975c74",
+      "schematicName": "Schematic1",
+      "pageName": "P1",
+      "appliedCount": 4,
+      "applied": [
+        {
+          "action_id": "ECO-001",
+          "action_type": "remap_mcu_pin",
+          "from_pin": "GPIO46",
+          "to_pin": "GPIO1",
+          "net_name": "RGB_LED_DIN",
+          "removed_wires": {
+            "pinId": "d0865b8a159fd032-e14",
+            "removedWires": 1
+          },
+          "new_wire_id": {
+            "primitiveId": "434274868d5630dd",
+            "net": "RGB_LED_DIN"
+          },
+          "new_label_id": {
+            "primitiveId": "0cc0e05aec5a9bee",
+            "net": "RGB_LED_DIN"
+          },
+          "mode": "live_cli_sch_source",
+          "status": "applied"
+        },
+        {
+          "action_id": "ECO-002",
+          "action_type": "remap_mcu_pin",
+          "from_pin": "GPIO0",
+          "to_pin": "GPIO2",
+          "net_name": "MOTOR_EN",
+          "removed_wires": {
+            "pinId": "d0865b8a159fd032-e16",
+            "removedWires": 1
+          },
+          "new_wire_id": {
+            "primitiveId": "ac3b5645fd618f0f",
+            "net": "MOTOR_EN"
+          },
+          "new_label_id": {
+            "primitiveId": "181f7990bd76597d",
+            "net": "MOTOR_EN"
+          },
+          "mode": "live_cli_sch_source",
+          "status": "applied"
+        },
+        {
+          "action_id": "ECO-003",
+          "action_type": "add_pullup_resistor",
+          "net_name": "I2C0_SCL",
+          "resistor_value": "4.7k",
+          "placed": {
+            "designator": "R_ECO1",
+            "device": "0603WAF4701T5E",
+            "lcsc": "C23162",
+            "primitiveId": "9835bb86f357287c"
+          },
+          "mode": "live_cli_sch_source",
+          "status": "applied"
+        },
+        {
+          "action_id": "ECO-004",
+          "action_type": "add_pullup_resistor",
+          "net_name": "I2C0_SDA",
+          "resistor_value": "4.7k",
+          "placed": {
+            "designator": "R_ECO2",
+            "device": "0603WAF4701T5E",
+            "lcsc": "C23162",
+            "primitiveId": "ea6dec77f9665ccd"
+          },
+          "mode": "live_cli_sch_source",
+          "status": "applied"
+        }
+      ],
+      "persisted": {
+        "ok": true,
+        "value": {
+          "waitedMs": 1216,
+          "pendingDocs": []
+        }
+      }
+    },
+    "logs": [],
+    "durationMs": 8684
+  },
+  "post_eco_format_validate": [
+    {
+      "file": "P1.esch2",
+      "ok": true,
+      "summary": {
+        "error": 0,
+        "warning": 0,
+        "info": 1,
+        "byCode": {
+          "REF_UNVERIFIABLE": 1
+        }
+      },
+      "problems": [
+        {
+          "severity": "info",
+          "code": "REF_UNVERIFIABLE",
+          "message": "META.schematic=\"fb2ae79bdd75beed\" 指向工程内另一份文档；本文件不含该文档，无法校验",
+          "field": "schematic",
+          "value": "fb2ae79bdd75beed",
+          "docIndex": 21,
+          "docUuid": "7ad9ffe832f81105",
+          "docType": "SCH_PAGE",
+          "recordIndex": 644,
+          "fileLine": 645,
+          "offset": 186804,
+          "type": "META",
+          "id": "META"
+        }
+      ]
+    }
+  ],
+  "session_close": {
+    "ok": true,
+    "value": {
+      "sessionId": "77a58b40-71c3-4f91-94a3-0d2e501cf209",
+      "status": "closed",
+      "headless": true
+    },
+    "logs": [],
+    "durationMs": 18
+  }
+}

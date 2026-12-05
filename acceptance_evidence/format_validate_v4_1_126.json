@@ -1,0 +1,106 @@
+[
+  {
+    "project": "esp32s3_ai_badge",
+    "file": "P1.esch2",
+    "ok": true,
+    "summary": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    }
+  },
+  {
+    "project": "esp32s3_ai_badge",
+    "file": "PCB1.epcb2",
+    "ok": true,
+    "summary": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    }
+  },
+  {
+    "project": "esp32s3_ai_badge_rev2",
+    "file": "P1.esch2",
+    "ok": true,
+    "summary": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    }
+  },
+  {
+    "project": "esp32s3_ai_badge_rev2",
+    "file": "PCB1.epcb2",
+    "ok": true,
+    "summary": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    }
+  },
+  {
+    "project": "esp32s3_fault_strapping_i2c",
+    "file": "P1.esch2",
+    "ok": true,
+    "summary": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    }
+  },
+  {
+    "project": "esp32s3_fault_strapping_i2c",
+    "file": "PCB1.epcb2",
+    "ok": true,
+    "summary": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    }
+  },
+  {
+    "project": "stm32f103_sensor_node",
+    "file": "P1.esch2",
+    "ok": true,
+    "summary": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    }
+  },
+  {
+    "project": "stm32f103_sensor_node",
+    "file": "PCB1.epcb2",
+    "ok": true,
+    "summary": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    }
+  }
+]
