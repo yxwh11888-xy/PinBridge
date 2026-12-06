@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from pinbridge import __version__
@@ -20,8 +20,10 @@ from pinbridge.agents.llm_client import (
     save_relay_env,
     save_vendor_key_env,
 )
+from pinbridge.agents.review_report import generate_pre_tapeout_html_report
 from pinbridge.core.chips import ChipRegistry
 from pinbridge.core.diff_engine import diff_projects, plan_cross_mcu_migration
+from pinbridge.core.firmware_audit import audit_firmware_against_schematic
 from pinbridge.core.solver import check_hardware_conflicts
 from pinbridge.eda.cli_eco import apply_eco_to_project_copy
 from pinbridge.eda.detector import (
@@ -116,6 +118,12 @@ class UploadZipReq(BaseModel):
     content_base64: str
 
 
+class FirmwareAuditReq(BaseModel):
+    project_path: str
+    code_text: str
+    filename: str = "board_pins.h"
+
+
 def _resolve_project(path_str: str) -> Path:
     p = Path(path_str)
     if p.exists():
@@ -179,6 +187,15 @@ def _build_mcu_pinout_view(ir: Any, check: Any) -> list[dict[str, Any]]:
 @app.get("/", response_class=HTMLResponse)
 def index() -> str:
     return (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+
+
+@app.get("/favicon.svg")
+@app.get("/favicon.ico")
+def favicon() -> Response:
+    svg_path = STATIC_DIR / "favicon.svg"
+    if svg_path.is_file():
+        return Response(content=svg_path.read_text(encoding="utf-8"), media_type="image/svg+xml")
+    raise HTTPException(status_code=404, detail="favicon not found")
 
 
 @app.get("/design-lab", response_class=HTMLResponse)
@@ -508,6 +525,45 @@ def api_projects_upload_zip(req: UploadZipReq) -> dict[str, Any]:
         }
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"导入 ZIP 工程失败：{exc}") from exc
+
+
+@app.post("/api/audit-firmware")
+def api_audit_firmware(req: FirmwareAuditReq) -> dict[str, Any]:
+    """Reverse-audit user firmware source code against the authoritative schematic IR."""
+    proj = _resolve_project(req.project_path)
+    ir = _parse_cached(proj)
+    rep = audit_firmware_against_schematic(
+        ir,
+        req.code_text,
+        filename=req.filename or "board_pins.h",
+        registry=_CHIP_REGISTRY,
+    )
+    return rep.model_dump()
+
+
+def _render_report_for_path(project_path: str) -> str:
+    proj = _resolve_project(project_path)
+    ir = _parse_cached(proj)
+    check = check_hardware_conflicts(ir, registry=_CHIP_REGISTRY)
+    smoke_checklist = None
+    if check.passed:
+        safe_name = _safe_dir_slug(ir.project_name)
+        out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{safe_name}"
+        fw = generate_firmware_project(ir, out_dir, registry=_CHIP_REGISTRY, run_compile=False)
+        smoke_checklist = fw.smoke_checklist
+    return generate_pre_tapeout_html_report(ir, check, smoke_checklist=smoke_checklist)
+
+
+@app.get("/api/report/html", response_class=HTMLResponse)
+def api_report_html_get(project_path: str) -> str:
+    """Open self-contained print-ready pre-tapeout review report directly in browser tab (never popup-blocked)."""
+    return _render_report_for_path(project_path)
+
+
+@app.post("/api/report/html", response_class=HTMLResponse)
+def api_report_html(req: ProjectReq) -> str:
+    """Export self-contained print-ready pre-tapeout hardware-software review report."""
+    return _render_report_for_path(req.project_path)
 
 
 @app.get("/api/mcp/info")

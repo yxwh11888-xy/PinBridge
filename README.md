@@ -1,11 +1,14 @@
-# PinBridge — 面向嘉立创EDA的软硬双向闭环嵌入式开发 AI 助手
+<div align="center">
+  <img src="./docs/images/pinbridge-logo.svg" width="76" height="76" alt="PinBridge Logo" />
+  <h1>PinBridge — 面向嘉立创EDA的软硬双向闭环嵌入式开发 AI 助手</h1>
+</div>
 
 [![PinBridge CI & Real PlatformIO Compile](https://github.com/yxwh11888-xy/PinBridge/actions/workflows/ci.yml/badge.svg)](https://github.com/yxwh11888-xy/PinBridge/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-1f7f5c.svg)](./LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-2c4645.svg)](./pyproject.toml)
 [![MCU Rules: 12 Chips](https://img.shields.io/badge/MCU%20Rules-12%20Chips-c9972e.svg)](./chips)
 [![LLM Matrix: 10/10 PASS](https://img.shields.io/badge/LLM%20Matrix-10%2F10%20PASS-1f7f5c.svg)](./eval_reports/summary.md)
-[![MCP Server: 8 Tools](https://img.shields.io/badge/MCP%20Server-8%20Tools-1c7d8c.svg)](./src/pinbridge/mcp_server.py)
+[![MCP Server: 9 Tools](https://img.shields.io/badge/MCP%20Server-9%20Tools-1c7d8c.svg)](./src/pinbridge/mcp_server.py)
 
 > **参赛话题**：`#嘉立创EDA AI生态热身赛` `#嘉立创EDA CLI API AI硬件开发工具生态热身赛`
 
@@ -38,7 +41,10 @@
 | **12 款主流 MCU 约束库** | 插件化 JSON 规则覆盖：`ESP32-S3`、`ESP32-C3`、`ESP32-C6`、`ESP32`、`STM32F103C8T6`、`STM32F407VET6`、`STM32G431CBU6`、`GD32F103C8T6`、`CH32V307VCT6`、`CH32V003F4P6`、`RP2040`、`nRF52840` | [`chips/`](./chips) |
 | **真机 `SCH_Source*` 写回** | 拦截 Strapping 强下拉 / I2C 缺上拉 / 只读脚输出 / 5V 烧 IO / I2C 地址撞车，真机驱动 JLCEDA Pro 改线并放置立创库 `C23162` 上拉电阻，4 冲突 → 0 冲突 | [`live_cli_eco_v4_1_126.json`](./acceptance_evidence/live_cli_eco_v4_1_126.json) |
 | **防幻觉固件与交接闭环** | 自动生成 `include/board_pins.h`、`src/smoke_test.cpp`、`docs/PINOUT_HANDOFF.md`、`docs/SMOKE_CHECKLIST.md`，增量改版 100% 保护 `src/user_app.cpp` 业务区；GitHub Actions 三板卡 PlatformIO 真实交叉编译全绿 | [CI Workflow](./.github/workflows/ci.yml) |
-| **8 工具标准 MCP Server** | 原生 `pinbridge mcp`（stdio JSON-RPC 2.0），让 Cursor / Claude Code / Windsurf 直接读取确定性原理图网表、执行冲突检查与触发 ECO，彻底消除 AI 写驱动猜引脚的幻觉 | [`mcp_server.py`](./src/pinbridge/mcp_server.py) |
+| **反向代码 → 原理图审计** | 支持导入/粘贴现有 `board_pins.h / main.c / sdkconfig` 反向核对最新原理图，精准拦截改版引脚漂移（`FW-DRIFT-001`）、硬编码保留脚（`FW-DANGER-002`）与悬空引脚误用 | [`firmware_audit.py`](./src/pinbridge/core/firmware_audit.py) |
+| **电源轨与去耦体检** | 在 6 大引脚约束之外新增供电轨短路检查（`PB-PWR-SHORT-007`）与主控 `VDD/3V3` 旁路去耦电容检出审计（`PB-PWR-DECAP-008`） | [`solver.py`](./src/pinbridge/core/solver.py) |
+| **一键打样前评审报告** | 离线独立、零外链的 A4 可打印 PDF/HTML 软硬协同评审签核单（含品牌标识、放行印章、引脚真值表、PCB 坐标与上电核对表） | [`review_report.py`](./src/pinbridge/agents/review_report.py) |
+| **9 工具标准 MCP Server** | 原生 `pinbridge mcp`（stdio JSON-RPC 2.0），直接接入 **Antigravity (Gemini)** 及主流 Agent 客户端，读原理图、查冲突、改线、反向审代码全闭环 | [`mcp_server.py`](./src/pinbridge/mcp_server.py) |
 | **交互与响应性能** | 异步环境探活 + 30s TTL 缓存 + mtime 增量 IR 缓存：工作台首屏总览 **25 ms**（较初版提速 150×），10.5 MB 真实 `.epro2` 二次构建 **34 ms**；PCB 2D 支持滚轮缩放与拖拽平移 | [`studio/app.py`](./src/pinbridge/studio/app.py) |
 
 ---
@@ -105,10 +111,13 @@ pinbridge build examples/ch32v307_industrial_gateway --out ./out_fw
 # 改版增量同步（保护 src/user_app.cpp）与跨主控迁移
 pinbridge sync examples/esp32s3_ai_badge examples/esp32s3_ai_badge_rev2 --out ./out_fw
 pinbridge migrate examples/stm32f103_sensor_node --target CH32V307VCT6 --out ./out_ch32
+# 反向审计现有固件代码与最新原理图一致性 / 一键导出打样前评审报告
+pinbridge audit-fw examples/esp32s3_ai_badge ./out_fw/include/board_pins.h
+pinbridge report examples/esp32s3_ai_badge --out review_report.html
 ```
 
-### 4. 作为 MCP Server 接入 Cursor / Claude Code
-在你的 AI Coding 客户端 MCP 配置中加入（内置 8 个确定性硬件工具）：
+### 4. 作为 MCP Server 接入 Antigravity (Gemini) / 嘉立创 Agent
+在 Antigravity（Gemini）或其他支持标准 stdio MCP 的 AI 客户端配置中加入（内置 **9 个**确定性硬件工具）：
 ```json
 {
   "mcpServers": {
@@ -119,7 +128,7 @@ pinbridge migrate examples/stm32f103_sensor_node --target CH32V307VCT6 --out ./o
   }
 }
 ```
-暴露的 8 个工具：`pinbridge_doctor`、`pinbridge_list_projects`、`pinbridge_inspect_eprj3`、`pinbridge_check_conflicts`、`pinbridge_apply_eco`、`pinbridge_build_firmware`、`pinbridge_diff_revisions`、`pinbridge_migrate_mcu`。
+暴露的 9 个工具：`pinbridge_doctor`、`pinbridge_list_projects`、`pinbridge_inspect_eprj3`、`pinbridge_check_conflicts`、`pinbridge_apply_eco`、`pinbridge_generate_firmware`、`pinbridge_sync_diff`、`pinbridge_migrate_mcu`、`pinbridge_audit_firmware`。
 
 ---
 

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <defs>
+    <linearGradient id="pbBg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#355654"/>
+      <stop offset="100%" stop-color="#1d3231"/>
+    </linearGradient>
+    <linearGradient id="pbGold" x1="12" y1="14" x2="52" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f2cd6d"/>
+      <stop offset="55%" stop-color="#d4a036"/>
+      <stop offset="100%" stop-color="#b47e1d"/>
+    </linearGradient>
+    <linearGradient id="pbMint" x1="20" y1="32" x2="52" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5eead4"/>
+      <stop offset="100%" stop-color="#22a57a"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#pbBg)"/>
+  <rect x="3.25" y="3.25" width="57.5" height="57.5" rx="14.75" stroke="url(#pbGold)" stroke-opacity="0.38" stroke-width="1.5"/>
+  <path d="M11 24H19L24 29" stroke="url(#pbGold)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M11 32H21" stroke="url(#pbGold)" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M11 40H19L24 35" stroke="url(#pbGold)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M22 39V27C22 21.8 26.2 18 32 18C37.8 18 42 21.8 42 27V39" stroke="url(#pbGold)" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M22 32H28L31 29H33L36 32H42" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M40 29L45 24H53" stroke="url(#pbMint)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M43 32H53" stroke="url(#pbMint)" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M40 35L45 40H53" stroke="url(#pbMint)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="22" cy="41.5" r="3.4" fill="#1d3231" stroke="url(#pbGold)" stroke-width="2.4"/>
+  <circle cx="42" cy="41.5" r="3.4" fill="#1d3231" stroke="url(#pbMint)" stroke-width="2.4"/>
+  <circle cx="32" cy="18" r="2.6" fill="#f2cd6d"/>
+</svg>

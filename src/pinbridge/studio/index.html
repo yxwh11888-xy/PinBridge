@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <title>PinBridge Studio — 软硬协同硬件开发工作台</title>
   <style>
     /* =====================================================================
@@ -171,16 +172,15 @@
       padding: 0 16px 18px 4px;
     }
     .brand-mark {
-      width: 34px;
-      height: 34px;
-      border-radius: 11px;
-      background: var(--accent);
-      color: var(--accent-text);
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 5px 14px rgba(0, 0, 0, 0.16);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.20);
       flex-shrink: 0;
+      overflow: hidden;
     }
     .brand-title { font-size: 15.5px; font-weight: 700; color: #ffffff; letter-spacing: -0.2px; }
     .brand-sub { font-size: 11px; opacity: 0.68; }
@@ -350,14 +350,15 @@
       overflow: hidden;
     }
     .ws-title {
-      font-size: 16.5px;
+      font-size: 16px;
       font-weight: 750;
       letter-spacing: -0.3px;
       color: var(--text);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      max-width: 240px;
+      min-width: 110px;
+      max-width: 220px;
     }
     .meta-pill {
       display: inline-flex;
@@ -389,21 +390,21 @@
     .ws-actions {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       flex-shrink: 0;
     }
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
-      height: 34px;
-      padding: 0 14px;
+      gap: 5px;
+      height: 33px;
+      padding: 0 11px;
       border-radius: 99px;
       border: 1px solid transparent;
       background: var(--card);
       color: var(--text);
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 600;
       box-shadow: var(--shadow);
       white-space: nowrap;
@@ -415,7 +416,8 @@
     .btn-err:hover { filter: brightness(0.92); }
     .btn-soft { background: var(--card-sub); box-shadow: none; border-color: var(--border); }
     .btn-soft:hover { background: var(--card-hover); }
-    .btn-icon { width: 34px; padding: 0; }
+    .btn-icon { width: 33px; padding: 0; }
+    @media (max-width: 1460px) { .hide-lg { display: none; } }
     @media (max-width: 1180px) { .hide-md { display: none; } }
 
     /* =====================================================================
@@ -908,9 +910,30 @@
   <aside class="rail">
     <div class="rail-brand">
       <div class="brand-mark" aria-hidden="true">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="6" y="6" width="12" height="12" rx="2"></rect>
-          <path d="M9 1v5M15 1v5M9 18v5M15 18v5M1 9h5M1 15h5M18 9h5M18 15h5"></path>
+        <svg width="38" height="38" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="bmBg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#3a5e5c"/>
+              <stop offset="100%" stop-color="#1b2f2e"/>
+            </linearGradient>
+            <linearGradient id="bmGold" x1="12" y1="14" x2="52" y2="50" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#f2cd6d"/>
+              <stop offset="100%" stop-color="#c9972e"/>
+            </linearGradient>
+            <linearGradient id="bmMint" x1="20" y1="32" x2="52" y2="48" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#5eead4"/>
+              <stop offset="100%" stop-color="#22a57a"/>
+            </linearGradient>
+          </defs>
+          <rect x="1" y="1" width="62" height="62" rx="16" fill="url(#bmBg)"/>
+          <rect x="2.5" y="2.5" width="59" height="59" rx="14.5" stroke="url(#bmGold)" stroke-opacity="0.45" stroke-width="1.6"/>
+          <path d="M11 24H19L24 29M11 32H21M11 40H19L24 35" stroke="url(#bmGold)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M22 39V27C22 21.8 26.2 18 32 18C37.8 18 42 21.8 42 27V39" stroke="url(#bmGold)" stroke-width="3.6" stroke-linecap="round"/>
+          <path d="M22 32H28L31 29H33L36 32H42" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M40 29L45 24H53M43 32H53M40 35L45 40H53" stroke="url(#bmMint)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="22" cy="41.5" r="3.4" fill="#1b2f2e" stroke="url(#bmGold)" stroke-width="2.4"/>
+          <circle cx="42" cy="41.5" r="3.4" fill="#1b2f2e" stroke="url(#bmMint)" stroke-width="2.4"/>
+          <circle cx="32" cy="18" r="2.6" fill="#f2cd6d"/>
         </svg>
       </div>
       <div>
@@ -958,7 +981,7 @@
         <h1 class="ws-title" id="bcProject">加载中...</h1>
         <span class="meta-pill mono" id="bcMcu">—</span>
         <span class="gate-pill ok" id="gateBadge">检测中</span>
-        <span class="meta-pill hide-md" id="telemetryPill">—</span>
+        <span class="meta-pill hide-lg" id="telemetryPill">—</span>
         <span class="meta-pill hide-md" id="edaChip"><span class="sdot warn"></span>JLCEDA</span>
       </div>
 
@@ -974,6 +997,10 @@
         <button class="btn" onclick="downloadFirmwareZip()" title="导出固件与交接表 ZIP">
           <svg class="ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           导出 ZIP
+        </button>
+        <button class="btn" onclick="openReviewReport()" title="一键生成可打印 A4 PDF 打样前软硬评审报告">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          评审报告
         </button>
         <button class="btn" onclick="runAiAdvise()">AI 评审</button>
         <button class="btn btn-icon" onclick="openDrawer()" title="模型与评测设置" aria-label="设置">
@@ -1061,9 +1088,10 @@
         <div class="dock-tabs">
           <button class="dock-tab active" data-tab="checklist" onclick="openDockTab('checklist', this)">上电清单</button>
           <button class="dock-tab" data-tab="code" onclick="openDockTab('code', this)">代码与交接表</button>
+          <button class="dock-tab" data-tab="audit" onclick="openDockTab('audit', this)">代码反审</button>
           <button class="dock-tab" data-tab="diff" onclick="openDockTab('diff', this)">改版迁移</button>
           <button class="dock-tab" data-tab="cli" onclick="openDockTab('cli', this)">嘉立创 CLI</button>
-          <button class="dock-tab" data-tab="mcp" onclick="openDockTab('mcp', this); loadMcpInfo();">MCP (8)</button>
+          <button class="dock-tab" data-tab="mcp" onclick="openDockTab('mcp', this); loadMcpInfo();">MCP (9)</button>
           <button class="dock-tab" data-tab="ai" onclick="openDockTab('ai', this)">AI 评审</button>
         </div>
         <button class="btn btn-soft" style="height:28px;padding:0 12px;font-size:11.5px;" onclick="toggleDock()">
@@ -1084,6 +1112,24 @@
             </div>
           </div>
           <pre class="code-box mono" id="codeViewer">点击上方【生成固件】后在此预览完整代码与软硬交接文档。</pre>
+        </div>
+
+        <div id="pane_audit" style="display:none;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+            <span style="font-size:12px;color:var(--text-2);">粘贴或导入现有 <code class="mono">board_pins.h / main.c / sdkconfig</code>，反向核对与当前原理图的一致性</span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <input type="file" id="auditFileInput" accept=".h,.hpp,.c,.cpp,.ino,.txt,.cfg" style="display:none;" onchange="loadAuditFile(this.files[0])" />
+              <button class="btn btn-soft" style="height:28px;" onclick="document.getElementById('auditFileInput').click()">导入代码文件</button>
+              <button class="btn btn-soft" style="height:28px;" onclick="fillStaleFirmwareDemo()">注入漂移固件演示</button>
+              <button class="btn btn-accent" style="height:28px;" onclick="runFirmwareAudit()">开始反向审计</button>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <textarea id="auditCodeInput" class="code-box mono" style="width:100%;height:190px;resize:none;border:none;outline:none;" placeholder="#define PIN_U2_I2C_SDA 8&#10;#define PIN_U2_I2C_SCL 9&#10;Wire.begin(8, 9);"></textarea>
+            <div id="auditResultArea" style="height:190px;overflow-y:auto;padding:10px 12px;border-radius:14px;background:var(--card-sub);font-size:12px;">
+              点击【注入漂移固件演示】或粘贴已有固件头文件后点击【开始反向审计】，即时拦截软硬引脚漂移与保留脚硬编码。
+            </div>
+          </div>
         </div>
 
         <div id="pane_diff" style="display:none;">
@@ -1345,7 +1391,7 @@ function openDockTab(name, el) {
   document.querySelectorAll(".dock-tab").forEach(t => t.classList.remove("active"));
   if (el) el.classList.add("active");
   else document.querySelector(`.dock-tab[data-tab="${name}"]`)?.classList.add("active");
-  ["checklist", "code", "diff", "cli", "mcp", "ai"].forEach(k => {
+  ["checklist", "code", "audit", "diff", "cli", "mcp", "ai"].forEach(k => {
     const pane = document.getElementById("pane_" + k);
     if (pane) pane.style.display = (k === name) ? "block" : "none";
   });
@@ -1357,7 +1403,7 @@ function showDockTab(name) {
   state.activeDockTab = name;
   document.querySelectorAll(".dock-tab").forEach(t => t.classList.remove("active"));
   document.querySelector(`.dock-tab[data-tab="${name}"]`)?.classList.add("active");
-  ["checklist", "code", "diff", "cli", "mcp", "ai"].forEach(k => {
+  ["checklist", "code", "audit", "diff", "cli", "mcp", "ai"].forEach(k => {
     const pane = document.getElementById("pane_" + k);
     if (pane) pane.style.display = (k === name) ? "block" : "none";
   });
@@ -1863,6 +1909,19 @@ function renderInspector() {
     </div>
   `).join("");
 
+  const pwr = check.power_health || {};
+  const decapCnt = pwr.decoupling_cap_count || 0;
+  const pwrRails = (pwr.vdd_rails || []).join("/") || "3V3";
+  const pwrCard = `
+    <div style="padding:10px 12px;border-radius:14px;background:var(--card-sub);font-size:11.5px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
+      <div>
+        <div style="font-weight:700;color:var(--text);">电源与去耦体检</div>
+        <div class="mono" style="font-size:10.5px;color:var(--text-2);margin-top:2px;">供电轨 ${escapeHtml(pwrRails)} · ${decapCnt > 0 ? `检出 ${decapCnt} 颗去耦电容` : "精简模块供电"}</div>
+      </div>
+      <span class="eprj-pill" style="${pwr.status === "shorted" ? "background:var(--err-soft);color:var(--err);" : ""}">${pwr.status === "shorted" ? "短路" : (decapCnt > 0 ? `${decapCnt} CAP` : "OK")}</span>
+    </div>
+  `;
+
   if (check.passed) {
     const warnNote = check.warning_count > 0 ? ` · ${check.warning_count} 条设计提醒` : "";
     rulesBox.innerHTML = `
@@ -1873,10 +1932,11 @@ function renderInspector() {
           <div style="font-size:11.5px;color:var(--text-2);margin-top:2px;">0 冲突${warnNote} · 可安全生成固件与交接文档</div>
         </div>
       </div>
+      ${pwrCard}
       ${warnCards}
     `;
   } else {
-    rulesBox.innerHTML = check.conflicts.map((c, idx) => `
+    rulesBox.innerHTML = pwrCard + check.conflicts.map((c, idx) => `
       <div class="issue-card ${idx === 0 ? "expanded" : ""}">
         <div class="issue-sum" onclick="toggleIssueCard(this, '${escapeHtml(c.mcu_pin || "")}')">
           <div class="issue-top">
@@ -2023,6 +2083,84 @@ async function downloadFirmwareZip() {
   a.remove();
   URL.revokeObjectURL(url);
   showToast("固件 ZIP 已开始下载");
+}
+
+function openReviewReport() {
+  if (!state.currentProject) return;
+  const url = "/api/report/html?project_path=" + encodeURIComponent(state.currentProject);
+  window.open(url, "_blank");
+  showToast("已在新标签页打开可打印评审报告");
+}
+
+function loadAuditFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    document.getElementById("auditCodeInput").value = String(reader.result || "");
+    showToast(`已载入 ${file.name}，正在审计...`);
+    runFirmwareAudit(file.name);
+  };
+  reader.readAsText(file);
+}
+
+function fillStaleFirmwareDemo() {
+  const ir = state.ir;
+  if (!ir) return;
+  const periphs = ir.peripherals || [];
+  const lines = [`// 模拟陈旧/误改脚的固件头文件（测试反向代码审计）`];
+  periphs.slice(0, 3).forEach((p, idx) => {
+    const entries = Object.entries(p.signal_to_mcu_pin || {});
+    entries.slice(0, 2).forEach(([sig, mpin], j) => {
+      const num = String(mpin).replace(/^(?:GPIO|GP)/i, "");
+      if (idx === 0 && j === 0 && /^\d+$/.test(num)) {
+        // Deliberately introduce pin drift (+3) on the first signal!
+        lines.push(`#define PIN_${p.designator}_${p.bus_type}_${sig} ${Number(num) + 3}  // 旧版硬件引脚（已漂移）`);
+      } else {
+        lines.push(`#define PIN_${p.designator}_${p.bus_type}_${sig} ${num}`);
+      }
+    });
+  });
+  if ((ir.mcu_chip || "").includes("ESP32-S3")) {
+    lines.push(`#define PIN_DEBUG_FLASH_TEST GPIO35  // 误操作内部 Octal PSRAM 保留脚`);
+  } else if ((ir.mcu_chip || "").includes("ESP32")) {
+    lines.push(`#define PIN_DEBUG_FLASH_TEST GPIO6   // 误操作内部 SPI Flash 保留脚`);
+  }
+  document.getElementById("auditCodeInput").value = lines.join("\n");
+  runFirmwareAudit("stale_board_pins.h");
+}
+
+async function runFirmwareAudit(filename = "board_pins.h") {
+  const code = document.getElementById("auditCodeInput").value.trim();
+  if (!code) { showToast("请先粘贴代码或点击【注入漂移固件演示】"); return; }
+  const res = await fetch("/api/audit-firmware", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ project_path: state.currentProject, code_text: code, filename }),
+  });
+  const d = await res.json();
+  if (!res.ok) { showToast(d.detail || "反向审计失败"); return; }
+  const box = document.getElementById("auditResultArea");
+  const headBg = d.passed ? "var(--ok-soft)" : "var(--err-soft)";
+  const headCol = d.passed ? "var(--ok)" : "var(--err)";
+  const items = (d.issues || []).map(it => {
+    const isCrit = it.severity === "CRITICAL";
+    return `
+      <div style="padding:8px 10px;border-radius:10px;background:#ffffff;border-left:3px solid ${isCrit ? "var(--err)" : "var(--warn)"};margin-top:6px;">
+        <div style="display:flex;justify-content:space-between;gap:6px;">
+          <strong class="mono" style="color:${isCrit ? "var(--err)" : "var(--warn)"};font-size:11px;">${escapeHtml(it.code)} · L${it.line}</strong>
+          <span class="mono" style="font-size:10.5px;color:var(--text-2);">${escapeHtml(it.firmware_pin)}${it.schematic_pin ? " → 原理图 " + escapeHtml(it.schematic_pin) : ""}</span>
+        </div>
+        <div style="font-weight:700;margin-top:2px;">${escapeHtml(it.title)}</div>
+        ${it.suggested_fix ? `<div class="mono" style="font-size:10.5px;color:var(--ok);margin-top:3px;">建议修正: ${escapeHtml(it.suggested_fix)}</div>` : ""}
+      </div>
+    `;
+  }).join("");
+  box.innerHTML = `
+    <div style="padding:8px 10px;border-radius:10px;background:${headBg};color:${headCol};font-weight:700;">
+      ${escapeHtml(d.summary)}
+    </div>
+    ${items}
+  `;
 }
 
 async function runSyncDemo() {

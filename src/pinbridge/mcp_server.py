@@ -1,7 +1,7 @@
 """PinBridge Standard MCP Server (JSON-RPC 2.0 over stdio).
 
 Exposes PinBridge's full hardware-software co-design capabilities to any MCP-compatible
-AI client (Cursor, Claude Code, Antigravity, VS Code Copilot, and JLCEDA Official Agent):
+AI client (Antigravity / Gemini, Cursor, Claude Code, and JLCEDA Official Agent):
   - pinbridge_doctor
   - pinbridge_list_projects
   - pinbridge_inspect_eprj3
@@ -10,6 +10,7 @@ AI client (Cursor, Claude Code, Antigravity, VS Code Copilot, and JLCEDA Officia
   - pinbridge_generate_firmware
   - pinbridge_sync_diff
   - pinbridge_migrate_mcu
+  - pinbridge_audit_firmware
 
 Run via:
   pinbridge mcp
@@ -26,6 +27,7 @@ from pinbridge import __version__
 from pinbridge.agents.firmware_gen import generate_firmware_project
 from pinbridge.agents.llm_client import get_project_root
 from pinbridge.core.diff_engine import diff_projects, plan_cross_mcu_migration
+from pinbridge.core.firmware_audit import audit_firmware_against_schematic
 from pinbridge.core.solver import check_hardware_conflicts
 from pinbridge.eda.cli_eco import apply_eco_to_project_copy
 from pinbridge.eda.detector import detect_environment
@@ -132,6 +134,20 @@ TOOLS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "pinbridge_audit_firmware",
+        "description": "反向审计现有 C/C++/Arduino/ESP-IDF/STM32 固件代码（如 board_pins.h / main.c / sdkconfig）与最新原理图的一致性，拦截引脚漂移、保留脚硬编码与悬空引脚误用。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_path": {"type": "string", "description": ".eprj3 / .epro2 工程路径或内置示例名"},
+                "code_text": {"type": "string", "description": "待核对的固件源码文本"},
+                "filename": {"type": "string", "description": "可选：源文件名（默认 board_pins.h）", "default": "board_pins.h"},
+            },
+            "required": ["project_path", "code_text"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -230,6 +246,16 @@ def call_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[str, A
             "diff": diff_rep.model_dump(),
             "firmware": fw.model_dump(),
         }
+
+    if name == "pinbridge_audit_firmware":
+        proj = _resolve_project_path(str(args["project_path"]))
+        ir = parse_eprj3_project(proj)
+        rep = audit_firmware_against_schematic(
+            ir,
+            str(args["code_text"]),
+            filename=str(args.get("filename") or "board_pins.h"),
+        )
+        return rep.model_dump()
 
     raise ValueError(f"Unknown tool: {name}")
 

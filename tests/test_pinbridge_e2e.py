@@ -146,8 +146,14 @@ def test_mcp_server_jsonrpc_protocol_and_tools(tmp_path: Path) -> None:
     r_list = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     assert r_list is not None
     tool_names = {t["name"] for t in r_list["result"]["tools"]}
-    assert len(tool_names) == 8
-    assert {"pinbridge_doctor", "pinbridge_list_projects", "pinbridge_inspect_eprj3", "pinbridge_apply_eco"}.issubset(tool_names)
+    assert len(tool_names) == 9
+    assert {
+        "pinbridge_doctor",
+        "pinbridge_list_projects",
+        "pinbridge_inspect_eprj3",
+        "pinbridge_apply_eco",
+        "pinbridge_audit_firmware",
+    }.issubset(tool_names)
 
     r_chk = handle_jsonrpc_message(
         {
@@ -193,7 +199,7 @@ def test_studio_local_import_browse_zip_and_mcp_api(tmp_path: Path) -> None:
     # 1. MCP info endpoint
     r_mcp = client.get("/api/mcp/info")
     assert r_mcp.status_code == 200
-    assert len(r_mcp.json()["tools"]) == 8
+    assert len(r_mcp.json()["tools"]) == 9
     assert "pinbridge" in r_mcp.json()["config_snippet"]["mcpServers"]
 
     # 2. Local directory browser on examples/
@@ -293,4 +299,59 @@ def test_all_example_boards_have_normalized_positive_pcb_coordinates() -> None:
         assert min(xs) > 0 and max(xs) < bw, f"{proj_dir.name} X out of [0, {bw}]: [{min(xs)}, {max(xs)}]"
         assert min(ys) > 0 and max(ys) < bh, f"{proj_dir.name} Y out of [0, {bh}]: [{min(ys)}, {max(ys)}]"
         assert (max(ys) - min(ys)) > bh * 0.35, f"{proj_dir.name} Y span collapsed: [{min(ys)}, {max(ys)}]"
+
+
+def test_phase2_moat_reverse_audit_power_health_and_review_report() -> None:
+    """Verify Phase-2 moat upgrades: reverse firmware audit, power/decoupling health, favicon, and printable report."""
+    from pinbridge.core.firmware_audit import audit_firmware_against_schematic
+    from pinbridge.core.models import ComponentInfo, SemanticNetlistIR
+
+    # 1. Reverse Firmware-to-Schematic Audit (drift + reserved danger + clean match)
+    ir = parse_eprj3_project(EXAMPLES / "esp32s3_ai_badge")
+    stale_code = """
+    #define PIN_U2_I2C_SDA 17   // Drifted! Schematic uses GPIO8
+    #define PIN_U2_I2C_SCL 9    // Correct
+    #define PIN_PSRAM_HACK GPIO35 // Reserved Octal PSRAM pin!
+    """
+    rep = audit_firmware_against_schematic(ir, stale_code, filename="old_board_pins.h")
+    assert rep.passed is False
+    assert rep.matched_count >= 1
+    assert rep.drift_count == 1
+    assert rep.danger_count == 1
+    codes = {i.code for i in rep.issues}
+    assert {"FW-DRIFT-001", "FW-DANGER-002"}.issubset(codes)
+
+    # 2. Power Rail Short-Circuit & Decoupling Detection
+    short_ir = SemanticNetlistIR(
+        project_name="shorted_board",
+        project_path="mem",
+        mcu_designator="U1",
+        mcu_chip="ESP32-S3",
+        components=[
+            ComponentInfo(id="c1", designator="U1", device_name="ESP32-S3", role="mcu", pins={"3V3": "GND", "GND": "GND"}),
+        ],
+    )
+    chk_short = check_hardware_conflicts(short_ir)
+    assert chk_short.passed is False
+    assert any(c.code == "PB-PWR-SHORT-007" for c in chk_short.conflicts)
+
+    # 3. Studio APIs: /favicon.svg, /api/audit-firmware, /api/report/html
+    client = TestClient(app)
+    r_fav = client.get("/favicon.svg")
+    assert r_fav.status_code == 200
+    assert "<svg" in r_fav.text
+
+    r_aud = client.post(
+        "/api/audit-firmware",
+        json={"project_path": "esp32s3_ai_badge", "code_text": stale_code, "filename": "old_board_pins.h"},
+    )
+    assert r_aud.status_code == 200
+    assert r_aud.json()["passed"] is False
+    assert r_aud.json()["drift_count"] == 1
+
+    r_rep = client.post("/api/report/html", json={"project_path": "esp32s3_ai_badge"})
+    assert r_rep.status_code == 200
+    assert "PinBridge 打样前软硬协同评审报告" in r_rep.text
+    assert "PASS · 允许打样与首板验证" in r_rep.text
+
 

@@ -439,6 +439,71 @@ def check_hardware_conflicts(
                     )
                 )
 
+    # Rule 7 & 8: Power Rail Short-Circuit & MCU Decoupling Capacitor Health Audit
+    vdd_nets_on_mcu: set[str] = set()
+    gnd_nets_on_mcu: set[str] = set()
+    for pname, net in mcu_comp.pins.items():
+        pup = pname.upper()
+        if any(t in pup for t in ("3V3", "VDD", "VCC")) or (_is_power_net(net) and not _is_gnd_net(net)):
+            vdd_nets_on_mcu.add(net)
+        if _is_gnd_net(net) or any(t in pup for t in ("GND", "VSS")):
+            gnd_nets_on_mcu.add(net)
+
+    # Rule 7: Direct power-to-ground short on MCU supply rails
+    shorted_rails = vdd_nets_on_mcu & gnd_nets_on_mcu
+    for snet in sorted(shorted_rails):
+        conflicts.append(
+            ConflictItem(
+                code="PB-PWR-SHORT-007",
+                severity="CRITICAL",
+                title=f"致命电源短路：供电网络 {snet} 同时连接主控 VDD 与 GND",
+                designator=ir.mcu_designator,
+                net_name=snet,
+                detail=f"主控 {ir.mcu_designator} 的正电源引脚与地引脚被并入同一网络 {snet}，上电将直接短路烧毁电源芯片！",
+                datasheet_ref=ds_ref,
+            )
+        )
+
+    # Rule 8: Decoupling / bypass capacitor detection across MCU power rails and GND
+    decoupling_caps: list[dict[str, str]] = []
+    for comp in ir.components:
+        is_cap = comp.role == "capacitor" or comp.designator.upper().startswith("C")
+        if not is_cap:
+            continue
+        cnets = set(comp.pins.values())
+        has_vdd = any(_is_power_net(n) or n in vdd_nets_on_mcu for n in cnets)
+        has_gnd = any(_is_gnd_net(n) or n in gnd_nets_on_mcu for n in cnets)
+        if has_vdd and has_gnd:
+            rail = next((n for n in cnets if _is_power_net(n) or n in vdd_nets_on_mcu), "3V3")
+            decoupling_caps.append(
+                {
+                    "designator": comp.designator,
+                    "value": comp.value or comp.device_name,
+                    "rail": rail,
+                }
+            )
+
+    power_health: dict[str, Any] = {
+        "vdd_rails": sorted(vdd_nets_on_mcu),
+        "gnd_rails": sorted(gnd_nets_on_mcu),
+        "decoupling_cap_count": len(decoupling_caps),
+        "decoupling_caps": decoupling_caps,
+        "status": "shorted" if shorted_rails else ("healthy" if decoupling_caps else "no_external_decap"),
+    }
+    # On larger multi-part schematics (>=15 components), warn cleanly if zero decoupling caps exist on MCU VDD rail
+    if len(ir.components) >= 15 and vdd_nets_on_mcu and not decoupling_caps:
+        conflicts.append(
+            ConflictItem(
+                code="PB-PWR-DECAP-008",
+                severity="WARNING",
+                title="主控供电轨未检测到旁路去耦电容",
+                designator=ir.mcu_designator,
+                net_name=next(iter(sorted(vdd_nets_on_mcu))),
+                detail=f"在主控 {ir.mcu_designator} 供电轨 ({', '.join(sorted(vdd_nets_on_mcu))}) 与 GND 之间未检出 100nF/10uF 去耦电容，建议就近并联 0.1uF 陶瓷电容抑制上电瞬态跌落。",
+                datasheet_ref="Hardware Design Guidelines (Power Supply Decoupling)",
+            )
+        )
+
     crit = sum(1 for c in conflicts if c.severity == "CRITICAL")
     warn = sum(1 for c in conflicts if c.severity == "WARNING")
     passed = crit == 0
@@ -456,5 +521,6 @@ def check_hardware_conflicts(
         warning_count=warn,
         conflicts=conflicts,
         eco_plan=eco_plan,
+        power_health=power_health,
         summary=summary,
     )

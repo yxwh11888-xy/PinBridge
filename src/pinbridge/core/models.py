@@ -81,6 +81,34 @@ class CheckReport(BaseModel):
     warning_count: int
     conflicts: list[ConflictItem] = Field(default_factory=list)
     eco_plan: list[EcoAction] = Field(default_factory=list)
+    power_health: dict[str, Any] = Field(default_factory=dict)
+    summary: str
+
+
+class FirmwareAuditIssue(BaseModel):
+    code: str  # FW-DRIFT-001, FW-DANGER-002, FW-UNWIRED-003
+    severity: Literal["CRITICAL", "WARNING", "INFO"]
+    line: int
+    symbol: str
+    firmware_pin: str
+    schematic_pin: str | None = None
+    title: str
+    detail: str
+    suggested_fix: str = ""
+
+
+class FirmwareAuditReport(BaseModel):
+    project_name: str
+    mcu_chip: str | None
+    filename: str
+    passed: bool
+    extracted_bindings: int
+    matched_count: int
+    drift_count: int
+    danger_count: int
+    warning_count: int
+    issues: list[FirmwareAuditIssue] = Field(default_factory=list)
+    matched_items: list[dict[str, Any]] = Field(default_factory=list)
     summary: str
 
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import typer
 from rich.console import Console
@@ -129,9 +130,41 @@ def studio(
     uvicorn.run("pinbridge.studio.app:app", host=host, port=port, reload=False)
 
 
+@app.command("audit-fw")
+def audit_fw(
+    project: str = typer.Argument(..., help=".eprj3 / .epro2 工程路径"),
+    code_file: str = typer.Argument(..., help="待反向核对的固件文件（如 board_pins.h / main.c / sdkconfig）"),
+) -> None:
+    """反向审计现有固件代码与最新原理图的引脚一致性（拦截软硬漂移与保留脚硬编码）。"""
+    from pinbridge.core.firmware_audit import audit_firmware_against_schematic
+
+    ir = parse_eprj3_project(project)
+    fp = Path(code_file)
+    rep = audit_firmware_against_schematic(ir, fp.read_text(encoding="utf-8"), filename=fp.name)
+    console.print_json(rep.model_dump_json(indent=2))
+    if not rep.passed:
+        raise typer.Exit(code=1)
+
+
+@app.command()
+def report(
+    project: str = typer.Argument(..., help=".eprj3 / .epro2 工程路径"),
+    out: str = typer.Option("pinbridge_review_report.html", "--out", "-o", help="导出可打印 A4 HTML/PDF 评审报告路径"),
+) -> None:
+    """一键导出打样前软硬协同单页评审报告（离线独立 HTML，可直接打印另存为 PDF）。"""
+    from pinbridge.agents.review_report import generate_pre_tapeout_html_report
+
+    ir = parse_eprj3_project(project)
+    chk = check_hardware_conflicts(ir)
+    html_str = generate_pre_tapeout_html_report(ir, chk)
+    out_path = Path(out)
+    out_path.write_text(html_str, encoding="utf-8")
+    console.print(f"[bold green]已导出打样前软硬评审报告 → {out_path.resolve()}[/bold green]")
+
+
 @app.command()
 def mcp() -> None:
-    """启动标准 MCP Server (JSON-RPC 2.0 over stdio)，供 Cursor / Claude Code / 嘉立创 Agent 接入。"""
+    """启动标准 MCP Server (JSON-RPC 2.0 over stdio)，供 Antigravity (Gemini) / 嘉立创 Agent 等客户端接入。"""
     from pinbridge.mcp_server import run_stdio_server
 
     run_stdio_server()
