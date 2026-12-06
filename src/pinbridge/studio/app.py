@@ -151,18 +151,44 @@ def api_overview() -> dict[str, Any]:
     examples_dir = root / "examples"
     examples = []
     labels = {
-        "esp32s3_ai_badge": ("案例 1 · 正常闭环", "ESP32-S3 AI 随身徽章", "OLED 屏 + 麦克风 + 功放 + WS2812"),
-        "esp32s3_fault_strapping_i2c": ("案例 2 · 防炸板拦截", "故障测试板（含 3 处致命错）", "Strapping 强下拉 + I2C 缺上拉 + 输入脚误接输出"),
-        "esp32s3_ai_badge_rev2": ("案例 3 · 改版挪脚", "AI 徽章 Rev2 增量改版", "I2C 挪脚 GPIO17/18 + 新增 W25Q64 Flash"),
-        "stm32f103_sensor_node": ("案例 4 · 跨主控迁移", "STM32F103 温湿度节点", "可一键跨架构迁移至 ESP32-C3 / S3"),
+        "esp32s3_ai_badge": ("ESP32-S3", "正常闭环", "AI 随身语音徽章", "OLED + I2S 麦克风 + 功放 + WS2812", "verified"),
+        "esp32s3_fault_strapping_i2c": ("ESP32-S3", "防炸板拦截", "Strapping / I2C 故障板", "GPIO0 强下拉 + I2C 缺上拉 + GPIO46 只读脚", "fault"),
+        "esp32s3_ai_badge_rev2": ("ESP32-S3", "改版增量", "AI 徽章 Rev2 改版", "I2C 挪脚 GPIO17/18 + 新增 W25Q64 Flash", "verified"),
+        "stm32f103_sensor_node": ("STM32F103", "跨主控源", "STM32 温湿度传感节点", "ARM Cortex-M3 工业节点，支持跨主控迁移", "verified"),
+        "esp32_classic_smart_relay": ("ESP32", "5 项高危故障", "工业继电器控制板", "SPI Flash 保留脚 + GPIO12 1.8V + 5V 上拉 + 地址冲突", "fault"),
+        "ch32v307_industrial_gateway": ("CH32V307", "国产 RISC-V", "沁恒工业通信网关", "双外设共享 SPI + SHT30 I2C + RS485 串口", "verified"),
+        "rp2040_robot_controller": ("RP2040", "双核运动控", "机器人底盘控制器", "多设备共享 I2C (IMU+OLED) + 双路电机 PWM", "verified"),
+        "esp32c3_iot_battery_node": ("ESP32-C3", "低功耗 IoT", "电池传感监测节点", "BME280 环境传感 + VBAT 电量 ADC + 调试口", "verified"),
     }
+    ordered_names = [
+        "esp32s3_ai_badge",
+        "esp32s3_fault_strapping_i2c",
+        "esp32_classic_smart_relay",
+        "ch32v307_industrial_gateway",
+        "rp2040_robot_controller",
+        "esp32c3_iot_battery_node",
+        "esp32s3_ai_badge_rev2",
+        "stm32f103_sensor_node",
+    ]
     if examples_dir.is_dir():
-        for d in sorted(examples_dir.iterdir()):
-            if d.is_dir() and list(d.glob("*.eprj3")):
-                tag, title, desc = labels.get(d.name, ("自定义工程", d.name, d.name))
-                examples.append(
-                    {"name": d.name, "tag": tag, "title": title, "desc": desc, "path": str(d).replace("\\", "/")}
-                )
+        found_dirs = {d.name: d for d in examples_dir.iterdir() if d.is_dir() and list(d.glob("*.eprj3"))}
+        iter_names = [n for n in ordered_names if n in found_dirs] + sorted(
+            n for n in found_dirs if n not in ordered_names
+        )
+        for name in iter_names:
+            d = found_dirs[name]
+            mcu, tag, title, desc, status = labels.get(name, ("CUSTOM", "本地工程", name, name, "verified"))
+            examples.append(
+                {
+                    "name": name,
+                    "mcu": mcu,
+                    "tag": tag,
+                    "title": title,
+                    "desc": desc,
+                    "status": status,
+                    "path": str(d).replace("\\", "/"),
+                }
+            )
     env = detect_environment(check_doctor=True)
     return {
         "version": __version__,

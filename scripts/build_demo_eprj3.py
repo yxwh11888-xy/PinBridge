@@ -1,4 +1,8 @@
-"""Deterministic builder for PinBridge's 4 authentic EasyEDA Pro v4.1.126 .eprj3 demo projects.
+"""Deterministic builder for PinBridge's 8 authentic EasyEDA Pro v4.1.126 .eprj3 projects.
+
+Covers 6 MCU architectures (ESP32-S3, ESP32, ESP32-C3, STM32F103, CH32V307 RISC-V, RP2040)
+across clean production boards, multi-fault interception boards, shared SPI/I2C industrial
+topologies, incremental hardware revisions, and cross-MCU migration sources.
 
 Uses the official easyeda-eprj3-skill generator (build.js) plus a v4.1.126 strict-schema
 normalizer so EVERY generated .esch2 and .epcb2 file passes native:
@@ -100,6 +104,7 @@ def _build_via_official_skill(
     board_w_mil: int = 2000,
     board_h_mil: int = 1400,
     test_points: list[dict[str, Any]] | None = None,
+    powers: dict[str, str] | None = None,
 ) -> None:
     parts: list[dict[str, Any]] = []
     sch_place: dict[str, list[int]] = {}
@@ -181,7 +186,7 @@ def _build_via_official_skill(
     design_doc: dict[str, Any] = {
         "name": name,
         "board": {"width": board_w_mil, "height": board_h_mil, "layers": 2},
-        "powers": {"3V3": "up", "GND": "down"},
+        "powers": powers or {"3V3": "up", "GND": "down"},
         "blocks": [{"title": name.upper(), "parts": [p["id"] for p in parts]}],
         "parts": parts,
         "sch": {"place": sch_place, "wires": []},
@@ -462,15 +467,315 @@ def build_all_demos(examples_root: Path) -> list[str]:
         ],
     )
 
+    # Case 5: Classic ESP32 Smart Relay Controller (5 real-world industrial failure traps)
+    esp32_classic_pins = [
+        "3V3", "GND", "EN", "GPIO0", "GPIO2", "GPIO4", "GPIO5", "GPIO6",
+        "GPIO12", "GPIO13", "GPIO14", "GPIO16", "GPIO17", "GPIO18", "GPIO19",
+        "GPIO21", "GPIO22", "GPIO23", "GPIO25", "GPIO26", "GPIO27", "GPIO32",
+        "GPIO33", "GPIO34",
+    ]
+    case5_comps = [
+        {
+            "designator": "U1", "device": "ESP32-WROOM-32", "symbol_key": "ESP32",
+            "symbol_pins": esp32_classic_pins, "footprint": {"auto": "QFN", "pins": 24, "pitch": 20},
+            "sch_x": 360, "sch_y": 540, "pcb_x_mil": 1020, "pcb_y_mil": 740,
+            "pin_nets": {
+                "3V3": "3V3", "GND": "GND",
+                "GPIO21": "I2C0_SDA", "GPIO22": "I2C0_SCL",
+                "GPIO6": "EXT_SPI_SCLK", "GPIO18": "EXT_SPI_MOSI", "GPIO19": "EXT_SPI_MISO", "GPIO16": "EXT_SPI_CS",
+                "GPIO12": "RELAY_BOOT_CFG",
+                "GPIO34": "RELAY_PWM_OUT",
+            },
+        },
+        {
+            "designator": "U2", "device": "SSD1306_OLED_MAIN", "symbol_key": "OLED_A",
+            "symbol_pins": ["VCC", "GND", "SCL", "SDA"], "footprint": {"auto": "HDR", "pins": 4},
+            "sch_x": 780, "sch_y": 720, "pcb_x_mil": 1520, "pcb_y_mil": 1140,
+            "pin_nets": {"VCC": "3V3", "GND": "GND", "SCL": "I2C0_SCL", "SDA": "I2C0_SDA"},
+        },
+        {
+            "designator": "U3", "device": "SSD1306_OLED_AUX", "symbol_key": "OLED_B",
+            "symbol_pins": ["VCC", "GND", "SCL", "SDA"], "footprint": {"auto": "HDR", "pins": 4},
+            "sch_x": 960, "sch_y": 720, "pcb_x_mil": 1880, "pcb_y_mil": 1140,
+            "pin_nets": {"VCC": "3V3", "GND": "GND", "SCL": "I2C0_SCL", "SDA": "I2C0_SDA"},
+        },
+        {
+            "designator": "U4", "device": "W25Q32_EXT_FLASH", "symbol_key": "W25Q32",
+            "symbol_pins": ["VCC", "GND", "CS", "MOSI", "MISO", "SCLK"], "footprint": {"auto": "SOP", "pins": 6},
+            "sch_x": 780, "sch_y": 520, "pcb_x_mil": 420, "pcb_y_mil": 1080,
+            "pin_nets": {
+                "VCC": "3V3", "GND": "GND",
+                "CS": "EXT_SPI_CS", "MOSI": "EXT_SPI_MOSI", "MISO": "EXT_SPI_MISO", "SCLK": "EXT_SPI_SCLK",
+            },
+        },
+        {
+            "designator": "U5", "device": "RELAY_DRV_CH1", "symbol_key": "RELAY_DRV",
+            "symbol_pins": ["VCC", "GND", "PWM"], "footprint": {"auto": "SOT23"},
+            "sch_x": 780, "sch_y": 320, "pcb_x_mil": 1620, "pcb_y_mil": 380,
+            "pin_nets": {"VCC": "5V", "GND": "GND", "PWM": "RELAY_PWM_OUT"},
+        },
+        {
+            "designator": "R1", "device": "R0603_4.7k", "value": "4.7k", "preset": "RES",
+            "sch_x": 580, "sch_y": 760, "pcb_x_mil": 1320, "pcb_y_mil": 1000,
+            "pin_nets": {"1": "I2C0_SDA", "2": "5V"},
+        },
+        {
+            "designator": "R2", "device": "R0603_4.7k", "value": "4.7k", "preset": "RES",
+            "sch_x": 580, "sch_y": 680, "pcb_x_mil": 1320, "pcb_y_mil": 880,
+            "pin_nets": {"1": "I2C0_SCL", "2": "3V3"},
+        },
+        {
+            "designator": "R3", "device": "R0603_10k", "value": "10k", "preset": "RES",
+            "sch_x": 580, "sch_y": 420, "pcb_x_mil": 660, "pcb_y_mil": 440,
+            "pin_nets": {"1": "RELAY_BOOT_CFG", "2": "3V3"},
+        },
+    ]
+    _build_via_official_skill(
+        examples_root,
+        "esp32_classic_smart_relay",
+        case5_comps,
+        board_w_mil=2200,
+        board_h_mil=1520,
+        powers={"3V3": "up", "5V": "up", "GND": "down"},
+        test_points=[
+            {"designator": "TP1", "net": "3V3", "x_mil": 240, "y_mil": 1320},
+            {"designator": "TP2", "net": "5V", "x_mil": 240, "y_mil": 1180},
+            {"designator": "TP3", "net": "I2C0_SDA", "x_mil": 1400, "y_mil": 1060},
+            {"designator": "TP4", "net": "RELAY_PWM_OUT", "x_mil": 1400, "y_mil": 380},
+        ],
+    )
+
+    # Case 6: Domestic WCH CH32V307 RISC-V Industrial Gateway (Shared SPI + I2C + RS485)
+    ch32_pins = [
+        "3V3", "GND", "NRST", "BOOT0", "PA0", "PA1", "PA2", "PA3",
+        "PA4", "PA5", "PA6", "PA7", "PA9", "PA10", "PA13", "PB6", "PB7", "PB10", "PB11", "PC13",
+    ]
+    case6_comps = [
+        {
+            "designator": "U1", "device": "CH32V307VCT6", "symbol_key": "CH32V307",
+            "symbol_pins": ch32_pins, "footprint": {"auto": "QFN", "pins": 20, "pitch": 20},
+            "sch_x": 360, "sch_y": 540, "pcb_x_mil": 1050, "pcb_y_mil": 780,
+            "pin_nets": {
+                "3V3": "3V3", "GND": "GND",
+                "PA5": "SPI1_SCLK", "PA6": "SPI1_MISO", "PA7": "SPI1_MOSI",
+                "PA4": "FLASH_CS", "PA1": "LCD_CS",
+                "PB6": "I2C1_SCL", "PB7": "I2C1_SDA",
+                "PA9": "RS485_UART_TX", "PA10": "RS485_UART_RX",
+                "PA0": "RUN_LED_PWM",
+            },
+        },
+        {
+            "designator": "U2", "device": "W25Q64_SPI_FLASH", "symbol_key": "W25Q64",
+            "symbol_pins": ["VCC", "GND", "CS", "MOSI", "MISO", "SCLK"], "footprint": {"auto": "SOP", "pins": 6},
+            "sch_x": 780, "sch_y": 720, "pcb_x_mil": 440, "pcb_y_mil": 1160,
+            "pin_nets": {
+                "VCC": "3V3", "GND": "GND",
+                "CS": "FLASH_CS", "MOSI": "SPI1_MOSI", "MISO": "SPI1_MISO", "SCLK": "SPI1_SCLK",
+            },
+        },
+        {
+            "designator": "U3", "device": "ST7789_SPI_LCD", "symbol_key": "ST7789",
+            "symbol_pins": ["VCC", "GND", "CS", "MOSI", "MISO", "SCLK"], "footprint": {"auto": "HDR", "pins": 6},
+            "sch_x": 780, "sch_y": 540, "pcb_x_mil": 1680, "pcb_y_mil": 1140,
+            "pin_nets": {
+                "VCC": "3V3", "GND": "GND",
+                "CS": "LCD_CS", "MOSI": "SPI1_MOSI", "MISO": "SPI1_MISO", "SCLK": "SPI1_SCLK",
+            },
+        },
+        {
+            "designator": "U4", "device": "SHT30_ENV_SENSOR", "symbol_key": "SHT30",
+            "symbol_pins": ["VDD", "GND", "SCL", "SDA"], "footprint": {"auto": "HDR", "pins": 4},
+            "sch_x": 780, "sch_y": 380, "pcb_x_mil": 1680, "pcb_y_mil": 540,
+            "pin_nets": {"VDD": "3V3", "GND": "GND", "SCL": "I2C1_SCL", "SDA": "I2C1_SDA"},
+        },
+        {
+            "designator": "U5", "device": "MAX485_RS485_BUS", "symbol_key": "MAX485",
+            "symbol_pins": ["VCC", "GND", "TX", "RX"], "footprint": {"auto": "SOP", "pins": 4},
+            "sch_x": 980, "sch_y": 540, "pcb_x_mil": 440, "pcb_y_mil": 440,
+            "pin_nets": {"VCC": "3V3", "GND": "GND", "TX": "RS485_UART_TX", "RX": "RS485_UART_RX"},
+        },
+        {
+            "designator": "LED1", "device": "LED_RUN_0603", "value": "GREEN", "preset": "LED",
+            "sch_x": 780, "sch_y": 240, "pcb_x_mil": 1060, "pcb_y_mil": 300,
+            "pin_nets": {"A": "RUN_LED_PWM", "K": "GND"},
+        },
+        {
+            "designator": "R1", "device": "R0603_4.7k", "value": "4.7k", "preset": "RES",
+            "sch_x": 580, "sch_y": 420, "pcb_x_mil": 1400, "pcb_y_mil": 620,
+            "pin_nets": {"1": "I2C1_SDA", "2": "3V3"},
+        },
+        {
+            "designator": "R2", "device": "R0603_4.7k", "value": "4.7k", "preset": "RES",
+            "sch_x": 580, "sch_y": 340, "pcb_x_mil": 1400, "pcb_y_mil": 500,
+            "pin_nets": {"1": "I2C1_SCL", "2": "3V3"},
+        },
+    ]
+    _build_via_official_skill(
+        examples_root,
+        "ch32v307_industrial_gateway",
+        case6_comps,
+        board_w_mil=2360,
+        board_h_mil=1600,
+        test_points=[
+            {"designator": "TP1", "net": "3V3", "x_mil": 220, "y_mil": 1400},
+            {"designator": "TP2", "net": "GND", "x_mil": 220, "y_mil": 1260},
+            {"designator": "TP3", "net": "SPI1_SCLK", "x_mil": 740, "y_mil": 1160},
+            {"designator": "TP4", "net": "I2C1_SDA", "x_mil": 1480, "y_mil": 720},
+            {"designator": "TP5", "net": "RS485_UART_TX", "x_mil": 680, "y_mil": 440},
+        ],
+    )
+
+    # Case 7: RP2040 Dual-Core Robotics Controller (Multi-Device I2C + Dual Motor PWM + WS2812)
+    rp2040_pins = [
+        "3V3", "GND", "RUN", "GP0", "GP1", "GP2", "GP3", "GP4", "GP5",
+        "GP6", "GP7", "GP8", "GP9", "GP10", "GP11", "GP12", "GP13", "GP16", "GP26", "GP27",
+    ]
+    case7_comps = [
+        {
+            "designator": "U1", "device": "RP2040", "symbol_key": "RP2040",
+            "symbol_pins": rp2040_pins, "footprint": {"auto": "QFN", "pins": 20, "pitch": 20},
+            "sch_x": 360, "sch_y": 540, "pcb_x_mil": 1060, "pcb_y_mil": 760,
+            "pin_nets": {
+                "3V3": "3V3", "GND": "GND",
+                "GP4": "I2C0_SDA", "GP5": "I2C0_SCL",
+                "GP10": "MOTOR_L_PWM", "GP11": "MOTOR_R_PWM",
+                "GP0": "UART0_TX", "GP1": "UART0_RX",
+                "GP16": "NEOPIXEL_DIN",
+            },
+        },
+        {
+            "designator": "U2", "device": "MPU6050_IMU_6AXIS", "symbol_key": "MPU6050",
+            "symbol_pins": ["VCC", "GND", "SCL", "SDA"], "footprint": {"auto": "HDR", "pins": 4},
+            "sch_x": 760, "sch_y": 720, "pcb_x_mil": 1520, "pcb_y_mil": 1120,
+            "pin_nets": {"VCC": "3V3", "GND": "GND", "SCL": "I2C0_SCL", "SDA": "I2C0_SDA"},
+        },
+        {
+            "designator": "U3", "device": "SSD1306_OLED_096", "symbol_key": "OLED_I2C",
+            "symbol_pins": ["VCC", "GND", "SCL", "SDA"], "footprint": {"auto": "HDR", "pins": 4},
+            "sch_x": 960, "sch_y": 720, "pcb_x_mil": 1880, "pcb_y_mil": 1120,
+            "pin_nets": {"VCC": "3V3", "GND": "GND", "SCL": "I2C0_SCL", "SDA": "I2C0_SDA"},
+        },
+        {
+            "designator": "U4", "device": "DRV8833_MOTOR_DRV", "symbol_key": "DRV8833",
+            "symbol_pins": ["VCC", "GND", "PWM_L", "PWM_R"], "footprint": {"auto": "SOP", "pins": 4},
+            "sch_x": 760, "sch_y": 480, "pcb_x_mil": 440, "pcb_y_mil": 1060,
+            "pin_nets": {"VCC": "3V3", "GND": "GND", "PWM_L": "MOTOR_L_PWM", "PWM_R": "MOTOR_R_PWM"},
+        },
+        {
+            "designator": "U5", "device": "UART_TELEMETRY", "symbol_key": "UART_HDR",
+            "symbol_pins": ["VCC", "GND", "TX", "RX"], "footprint": {"auto": "HDR", "pins": 4},
+            "sch_x": 760, "sch_y": 320, "pcb_x_mil": 440, "pcb_y_mil": 420,
+            "pin_nets": {"VCC": "3V3", "GND": "GND", "TX": "UART0_TX", "RX": "UART0_RX"},
+        },
+        {
+            "designator": "LED1", "device": "WS2812B-2020", "symbol_key": "WS2812",
+            "symbol_pins": ["VDD", "GND", "DIN"], "footprint": {"auto": "SOT23"},
+            "sch_x": 960, "sch_y": 320, "pcb_x_mil": 1620, "pcb_y_mil": 380,
+            "pin_nets": {"VDD": "3V3", "GND": "GND", "DIN": "NEOPIXEL_DIN"},
+        },
+        {
+            "designator": "R1", "device": "R0603_4.7k", "value": "4.7k", "preset": "RES",
+            "sch_x": 560, "sch_y": 760, "pcb_x_mil": 1340, "pcb_y_mil": 1020,
+            "pin_nets": {"1": "I2C0_SDA", "2": "3V3"},
+        },
+        {
+            "designator": "R2", "device": "R0603_4.7k", "value": "4.7k", "preset": "RES",
+            "sch_x": 560, "sch_y": 680, "pcb_x_mil": 1340, "pcb_y_mil": 900,
+            "pin_nets": {"1": "I2C0_SCL", "2": "3V3"},
+        },
+    ]
+    _build_via_official_skill(
+        examples_root,
+        "rp2040_robot_controller",
+        case7_comps,
+        board_w_mil=2200,
+        board_h_mil=1520,
+        test_points=[
+            {"designator": "TP1", "net": "3V3", "x_mil": 220, "y_mil": 1320},
+            {"designator": "TP2", "net": "I2C0_SDA", "x_mil": 1400, "y_mil": 1140},
+            {"designator": "TP3", "net": "MOTOR_L_PWM", "x_mil": 720, "y_mil": 1060},
+            {"designator": "TP4", "net": "NEOPIXEL_DIN", "x_mil": 1400, "y_mil": 380},
+        ],
+    )
+
+    # Case 8: ESP32-C3 Low-Power IoT Battery Sensor Node (Clean RISC-V Wi-Fi/BLE Reference)
+    esp32c3_pins = [
+        "3V3", "GND", "EN", "GPIO0", "GPIO1", "GPIO2", "GPIO3", "GPIO4",
+        "GPIO5", "GPIO6", "GPIO7", "GPIO8", "GPIO9", "GPIO10", "GPIO20", "GPIO21",
+    ]
+    case8_comps = [
+        {
+            "designator": "U1", "device": "ESP32-C3-MINI-1", "symbol_key": "ESP32-C3",
+            "symbol_pins": esp32c3_pins, "footprint": {"auto": "QFN", "pins": 16, "pitch": 20},
+            "sch_x": 360, "sch_y": 520, "pcb_x_mil": 920, "pcb_y_mil": 680,
+            "pin_nets": {
+                "3V3": "3V3", "GND": "GND",
+                "GPIO4": "I2C0_SDA", "GPIO5": "I2C0_SCL",
+                "GPIO21": "UART0_TX", "GPIO20": "UART0_RX",
+                "GPIO3": "STATUS_LED_PWM",
+                "GPIO0": "VBAT_ADC_IN",
+            },
+        },
+        {
+            "designator": "U2", "device": "BME280_ENV_SENSOR", "symbol_key": "BME280",
+            "symbol_pins": ["VDD", "GND", "SCL", "SDA"], "footprint": {"auto": "HDR", "pins": 4},
+            "sch_x": 740, "sch_y": 640, "pcb_x_mil": 1480, "pcb_y_mil": 960,
+            "pin_nets": {"VDD": "3V3", "GND": "GND", "SCL": "I2C0_SCL", "SDA": "I2C0_SDA"},
+        },
+        {
+            "designator": "U3", "device": "UART_DEBUG_PORT", "symbol_key": "UART_DBG",
+            "symbol_pins": ["VCC", "GND", "TX", "RX"], "footprint": {"auto": "HDR", "pins": 4},
+            "sch_x": 740, "sch_y": 460, "pcb_x_mil": 380, "pcb_y_mil": 420,
+            "pin_nets": {"VCC": "3V3", "GND": "GND", "TX": "UART0_TX", "RX": "UART0_RX"},
+        },
+        {
+            "designator": "U4", "device": "ADC_VBAT_DIVIDER", "symbol_key": "VBAT_ADC",
+            "symbol_pins": ["VCC", "GND", "ADC"], "footprint": {"auto": "SOT23"},
+            "sch_x": 740, "sch_y": 300, "pcb_x_mil": 380, "pcb_y_mil": 960,
+            "pin_nets": {"VCC": "3V3", "GND": "GND", "ADC": "VBAT_ADC_IN"},
+        },
+        {
+            "designator": "LED1", "device": "LED_STATUS_0603", "value": "BLUE", "preset": "LED",
+            "sch_x": 920, "sch_y": 460, "pcb_x_mil": 1480, "pcb_y_mil": 420,
+            "pin_nets": {"A": "STATUS_LED_PWM", "K": "GND"},
+        },
+        {
+            "designator": "R1", "device": "R0603_4.7k", "value": "4.7k", "preset": "RES",
+            "sch_x": 560, "sch_y": 680, "pcb_x_mil": 1220, "pcb_y_mil": 880,
+            "pin_nets": {"1": "I2C0_SDA", "2": "3V3"},
+        },
+        {
+            "designator": "R2", "device": "R0603_4.7k", "value": "4.7k", "preset": "RES",
+            "sch_x": 560, "sch_y": 600, "pcb_x_mil": 1220, "pcb_y_mil": 760,
+            "pin_nets": {"1": "I2C0_SCL", "2": "3V3"},
+        },
+    ]
+    _build_via_official_skill(
+        examples_root,
+        "esp32c3_iot_battery_node",
+        case8_comps,
+        board_w_mil=1920,
+        board_h_mil=1320,
+        test_points=[
+            {"designator": "TP1", "net": "3V3", "x_mil": 220, "y_mil": 1140},
+            {"designator": "TP2", "net": "I2C0_SDA", "x_mil": 1260, "y_mil": 1000},
+            {"designator": "TP3", "net": "VBAT_ADC_IN", "x_mil": 620, "y_mil": 960},
+        ],
+    )
+
     return [
         "esp32s3_ai_badge",
         "esp32s3_fault_strapping_i2c",
         "esp32s3_ai_badge_rev2",
         "stm32f103_sensor_node",
+        "esp32_classic_smart_relay",
+        "ch32v307_industrial_gateway",
+        "rp2040_robot_controller",
+        "esp32c3_iot_battery_node",
     ]
 
 
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[1] / "examples"
     built = build_all_demos(root)
-    print("Built 4 authentic v4.1.126-compliant .eprj3 demo projects:", built)
+    print(f"Built {len(built)} authentic v4.1.126-compliant .eprj3 projects:", built)

@@ -105,7 +105,7 @@ def test_studio_api_endpoints() -> None:
     assert "PinBridge Studio" in r.text
     r2 = client.get("/api/overview")
     assert r2.status_code == 200
-    assert len(r2.json()["examples"]) == 4
+    assert len(r2.json()["examples"]) == 8
     r3 = client.post("/api/analyze", json={"project_path": "esp32s3_fault_strapping_i2c"})
     assert r3.status_code == 200
     assert r3.json()["check"]["passed"] is False
@@ -201,7 +201,7 @@ def test_studio_local_import_browse_zip_and_mcp_api(tmp_path: Path) -> None:
     assert r_browse.status_code == 200
     bdata = r_browse.json()
     eprj_dirs = [s for s in bdata["subdirs"] if s["is_eprj3"]]
-    assert len(eprj_dirs) == 4
+    assert len(eprj_dirs) == 8
 
     # 3. ZIP upload of a real .eprj3 project folder
     buf = io.BytesIO()
@@ -240,3 +240,39 @@ def test_cross_mcu_migration_to_domestic_ch32v307_and_rp2040(tmp_path: Path) -> 
         assert chk.passed is True
         fw = generate_firmware_project(mig_ir, tmp_path / f"fw_{target}", run_compile=False)
         assert "docs/PINOUT_HANDOFF.md" in fw.generated_files
+
+
+def test_expanded_6_mcu_hardware_corpus(tmp_path: Path) -> None:
+    """Verify all 4 newly added real v4.1.126 .eprj3 boards across ESP32, CH32V307, RP2040, ESP32-C3."""
+    # 1. Classic ESP32 Smart Relay: 5 real-world fatal traps caught simultaneously
+    ir_relay = parse_eprj3_project(EXAMPLES / "esp32_classic_smart_relay")
+    assert ir_relay.mcu_chip == "ESP32"
+    chk_relay = check_hardware_conflicts(ir_relay)
+    assert chk_relay.passed is False
+    codes = {c.code for c in chk_relay.conflicts}
+    assert {"PB-RSV-001", "PB-DIR-003", "PB-STRAP-002", "PB-VOLT-005", "PB-I2C-ADDR-006"}.issubset(codes)
+
+    # 2. Domestic WCH CH32V307 RISC-V Industrial Gateway: shared SPI + I2C + RS485 -> 0 conflicts
+    ir_ch32 = parse_eprj3_project(EXAMPLES / "ch32v307_industrial_gateway")
+    assert ir_ch32.mcu_chip == "CH32V307VCT6"
+    chk_ch32 = check_hardware_conflicts(ir_ch32)
+    assert chk_ch32.passed is True
+    fw_ch32 = generate_firmware_project(ir_ch32, tmp_path / "fw_ch32", run_compile=False)
+    assert "include/board_pins.h" in fw_ch32.generated_files
+    assert "docs/PINOUT_HANDOFF.md" in fw_ch32.generated_files
+
+    # 3. RP2040 Robot Controller: multi-device I2C (MPU6050 0x68 + SSD1306 0x3C) + dual PWM -> 0 conflicts
+    ir_rp = parse_eprj3_project(EXAMPLES / "rp2040_robot_controller")
+    assert ir_rp.mcu_chip == "RP2040"
+    chk_rp = check_hardware_conflicts(ir_rp)
+    assert chk_rp.passed is True
+    fw_rp = generate_firmware_project(ir_rp, tmp_path / "fw_rp", run_compile=False)
+    assert fw_rp.board == "pico"
+
+    # 4. ESP32-C3 Battery IoT Sensor Node: BME280 + ADC + UART -> 0 conflicts
+    ir_c3 = parse_eprj3_project(EXAMPLES / "esp32c3_iot_battery_node")
+    assert ir_c3.mcu_chip == "ESP32-C3"
+    chk_c3 = check_hardware_conflicts(ir_c3)
+    assert chk_c3.passed is True
+    fw_c3 = generate_firmware_project(ir_c3, tmp_path / "fw_c3", run_compile=False)
+    assert fw_c3.board == "esp32-c3-devkitm-1"

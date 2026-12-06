@@ -1,106 +1,136 @@
-[
-  {
-    "project": "esp32s3_ai_badge",
-    "file": "P1.esch2",
-    "ok": true,
-    "summary": {
+{
+  "lceda_version": "4.1.126.e878aa07",
+  "projects_count": 8,
+  "files_validated": 16,
+  "all_zero_error_zero_warning": true,
+  "files": [
+    {
+      "project": "ch32v307_industrial_gateway",
+      "file": "ch32v307_industrial_gateway/pcb/PCB1.epcb2",
+      "ok": true,
       "error": 0,
       "warning": 0,
-      "info": 1,
-      "byCode": {
-        "REF_UNVERIFIABLE": 1
-      }
-    }
-  },
-  {
-    "project": "esp32s3_ai_badge",
-    "file": "PCB1.epcb2",
-    "ok": true,
-    "summary": {
+      "records": 960
+    },
+    {
+      "project": "ch32v307_industrial_gateway",
+      "file": "ch32v307_industrial_gateway/sch/Schematic1/P1.esch2",
+      "ok": true,
       "error": 0,
       "warning": 0,
-      "info": 1,
-      "byCode": {
-        "REF_UNVERIFIABLE": 1
-      }
-    }
-  },
-  {
-    "project": "esp32s3_ai_badge_rev2",
-    "file": "P1.esch2",
-    "ok": true,
-    "summary": {
+      "records": 1129
+    },
+    {
+      "project": "esp32_classic_smart_relay",
+      "file": "esp32_classic_smart_relay/pcb/PCB1.epcb2",
+      "ok": true,
       "error": 0,
       "warning": 0,
-      "info": 1,
-      "byCode": {
-        "REF_UNVERIFIABLE": 1
-      }
-    }
-  },
-  {
-    "project": "esp32s3_ai_badge_rev2",
-    "file": "PCB1.epcb2",
-    "ok": true,
-    "summary": {
+      "records": 877
+    },
+    {
+      "project": "esp32_classic_smart_relay",
+      "file": "esp32_classic_smart_relay/sch/Schematic1/P1.esch2",
+      "ok": true,
       "error": 0,
       "warning": 0,
-      "info": 1,
-      "byCode": {
-        "REF_UNVERIFIABLE": 1
-      }
-    }
-  },
-  {
-    "project": "esp32s3_fault_strapping_i2c",
-    "file": "P1.esch2",
-    "ok": true,
-    "summary": {
+      "records": 1010
+    },
+    {
+      "project": "esp32c3_iot_battery_node",
+      "file": "esp32c3_iot_battery_node/pcb/PCB1.epcb2",
+      "ok": true,
       "error": 0,
       "warning": 0,
-      "info": 1,
-      "byCode": {
-        "REF_UNVERIFIABLE": 1
-      }
-    }
-  },
-  {
-    "project": "esp32s3_fault_strapping_i2c",
-    "file": "PCB1.epcb2",
-    "ok": true,
-    "summary": {
+      "records": 793
+    },
+    {
+      "project": "esp32c3_iot_battery_node",
+      "file": "esp32c3_iot_battery_node/sch/Schematic1/P1.esch2",
+      "ok": true,
       "error": 0,
       "warning": 0,
-      "info": 1,
-      "byCode": {
-        "REF_UNVERIFIABLE": 1
-      }
-    }
-  },
-  {
-    "project": "stm32f103_sensor_node",
-    "file": "P1.esch2",
-    "ok": true,
-    "summary": {
+      "records": 885
+    },
+    {
+      "project": "esp32s3_ai_badge",
+      "file": "esp32s3_ai_badge/pcb/PCB1.epcb2",
+      "ok": true,
       "error": 0,
       "warning": 0,
-      "info": 1,
-      "byCode": {
-        "REF_UNVERIFIABLE": 1
-      }
-    }
-  },
-  {
-    "project": "stm32f103_sensor_node",
-    "file": "PCB1.epcb2",
-    "ok": true,
-    "summary": {
+      "records": 892
+    },
+    {
+      "project": "esp32s3_ai_badge",
+      "file": "esp32s3_ai_badge/sch/Schematic1/P1.esch2",
+      "ok": true,
       "error": 0,
       "warning": 0,
-      "info": 1,
-      "byCode": {
-        "REF_UNVERIFIABLE": 1
-      }
+      "records": 1011
+    },
+    {
+      "project": "esp32s3_ai_badge_rev2",
+      "file": "esp32s3_ai_badge_rev2/pcb/PCB1.epcb2",
+      "ok": true,
+      "error": 0,
+      "warning": 0,
+      "records": 972
+    },
+    {
+      "project": "esp32s3_ai_badge_rev2",
+      "file": "esp32s3_ai_badge_rev2/sch/Schematic1/P1.esch2",
+      "ok": true,
+      "error": 0,
+      "warning": 0,
+      "records": 1138
+    },
+    {
+      "project": "esp32s3_fault_strapping_i2c",
+      "file": "esp32s3_fault_strapping_i2c/pcb/PCB1.epcb2",
+      "ok": true,
+      "error": 0,
+      "warning": 0,
+      "records": 757
+    },
+    {
+      "project": "esp32s3_fault_strapping_i2c",
+      "file": "esp32s3_fault_strapping_i2c/sch/Schematic1/P1.esch2",
+      "ok": true,
+      "error": 0,
+      "warning": 0,
+      "records": 765
+    },
+    {
+      "project": "rp2040_robot_controller",
+      "file": "rp2040_robot_controller/pcb/PCB1.epcb2",
+      "ok": true,
+      "error": 0,
+      "warning": 0,
+      "records": 864
+    },
+    {
+      "project": "rp2040_robot_controller",
+      "file": "rp2040_robot_controller/sch/Schematic1/P1.esch2",
+      "ok": true,
+      "error": 0,
+      "warning": 0,
+      "records": 998
+    },
+    {
+      "project": "stm32f103_sensor_node",
+      "file": "stm32f103_sensor_node/pcb/PCB1.epcb2",
+      "ok": true,
+      "error": 0,
+      "warning": 0,
+      "records": 694
+    },
+    {
+      "project": "stm32f103_sensor_node",
+      "file": "stm32f103_sensor_node/sch/Schematic1/P1.esch2",
+      "ok": true,
+      "error": 0,
+      "warning": 0,
+      "records": 729
     }
-  }
-]
+  ]
+}

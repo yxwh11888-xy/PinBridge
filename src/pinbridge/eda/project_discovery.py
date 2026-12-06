@@ -96,8 +96,9 @@ def discover_local_projects(
     """Discover active JLCEDA Pro sessions, user local .eprj3 projects, and imported projects."""
     env = eda_env or detect_environment(check_doctor=True)
 
-    # 1. Active JLCEDA Pro sessions (pointing to .eprj3 projects)
+    # 1. Active JLCEDA Pro sessions (deduplicated, excluding internal .pinbridge_tmp scratch sessions)
     active_sessions: list[dict[str, Any]] = []
+    seen_session_dirs: set[str] = set()
     for s in env.sessions or []:
         sp = str(s.get("path") or "").strip()
         proj_dir = ""
@@ -107,14 +108,22 @@ def discover_local_projects(
                 proj_dir = str(p.parent).replace("\\", "/")
             elif p.is_dir() and any(p.glob("*.eprj3")):
                 proj_dir = str(p).replace("\\", "/")
+        if not proj_dir:
+            continue
+        if ".pinbridge_tmp" in proj_dir.replace("\\", "/").split("/"):
+            continue
+        norm_key = proj_dir.lower()
+        if norm_key in seen_session_dirs:
+            continue
+        seen_session_dirs.add(norm_key)
         active_sessions.append(
             {
                 "session_id": s.get("sessionId") or s.get("id") or "",
                 "origin": s.get("origin") or "user",
-                "title": s.get("title") or (Path(proj_dir).name if proj_dir else "未命名工程"),
+                "title": s.get("title") or Path(proj_dir).name,
                 "raw_path": sp.replace("\\", "/"),
                 "project_dir": proj_dir,
-                "is_eprj3": bool(proj_dir),
+                "is_eprj3": True,
             }
         )
 
