@@ -354,4 +354,25 @@ def test_phase2_moat_reverse_audit_power_health_and_review_report() -> None:
     assert "PinBridge 打样前软硬协同评审报告" in r_rep.text
     assert "PASS · 允许打样与首板验证" in r_rep.text
 
+    # 4. Real-world hardening: 14 MCUs, family-prefix package resolution, and STM32CubeMX paired Pin/Port audit
+    reg = ChipRegistry()
+    assert len(reg.list_chips()) >= 14
+    assert reg.resolve("STM32F103RCT6")["chip_id"] == "STM32F103C8T6"
+    assert reg.resolve("STM32F407ZGT6")["chip_id"] == "STM32F407VET6"
+    assert reg.resolve("ESP-12F")["chip_id"] == "ESP8266"
+    assert reg.resolve("STM32F401CCU6")["chip_id"] == "STM32F411CEU6"
+
+    stm_ir = parse_eprj3_project(EXAMPLES / "stm32f103_sensor_node")
+    cubemx_h = """
+    #define SHT30_SCL_Pin GPIO_PIN_8
+    #define SHT30_SCL_GPIO_Port GPIOB
+    #define SHT30_SDA_Pin GPIO_PIN_7
+    #define SHT30_SDA_GPIO_Port GPIOB
+    """
+    stm_aud = audit_firmware_against_schematic(stm_ir, cubemx_h, filename="main.h")
+    assert stm_aud.passed is False
+    assert stm_aud.drift_count == 1
+    assert stm_aud.matched_count == 1
+
+
 

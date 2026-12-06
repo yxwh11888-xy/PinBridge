@@ -14,6 +14,8 @@ from pinbridge.core.models import (
 _DEFINE_RE = re.compile(
     r"^\s*#define\s+([A-Za-z_][A-Za-z0-9_]*)\s+\(?((?:GPIO_NUM_|GPIO|GP|IO|P[A-G]|D)?\d+|P[A-G]\d+)\)?\b"
 )
+_CUBEMX_PIN_RE = re.compile(r"^\s*#define\s+([A-Za-z_][A-Za-z0-9_]*)_Pin\s+GPIO_PIN_(\d+)\b")
+_CUBEMX_PORT_RE = re.compile(r"^\s*#define\s+([A-Za-z_][A-Za-z0-9_]*)_GPIO_Port\s+GPIO([A-G])\b")
 _CONST_RE = re.compile(
     r"^\s*(?:static\s+)?(?:constexpr|const)\s+(?:int|uint8_t|int8_t|uint16_t|gpio_num_t)\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*((?:GPIO_NUM_|GPIO|GP|IO)?\d+|P[A-G]\d+)\b"
 )
@@ -208,10 +210,21 @@ def audit_firmware_against_schematic(
 
     # 1. Extract candidate (line_no, symbol_name, raw_pin_value) bindings
     extracted: list[tuple[int, str, str]] = []
+    cubemx_pins: dict[str, tuple[int, str]] = {}
+    cubemx_ports: dict[str, str] = {}
     for idx, line in enumerate(code_text.splitlines(), start=1):
         # Strip inline // comments
         clean = line.split("//", 1)[0]
         if not clean.strip():
+            continue
+
+        cp = _CUBEMX_PIN_RE.match(clean)
+        if cp:
+            cubemx_pins[cp.group(1)] = (idx, cp.group(2))
+            continue
+        cport = _CUBEMX_PORT_RE.match(clean)
+        if cport:
+            cubemx_ports[cport.group(1)] = cport.group(2)
             continue
 
         m = _DEFINE_RE.match(clean) or _CONST_RE.match(clean) or _SDKCFG_RE.match(clean)
@@ -228,6 +241,12 @@ def audit_firmware_against_schematic(
         if wb:
             extracted.append((idx, "Wire.begin(SDA)", wb.group(1)))
             extracted.append((idx, "Wire.begin(SCL)", wb.group(2)))
+
+    # Pair STM32CubeMX *_Pin + *_GPIO_Port macros into canonical P<Port><Num> (e.g. PB6)
+    for prefix, (line_no, pin_num) in cubemx_pins.items():
+        port_letter = cubemx_ports.get(prefix)
+        if port_letter:
+            extracted.append((line_no, f"{prefix}_Pin", f"P{port_letter}{pin_num}"))
 
     issues: list[FirmwareAuditIssue] = []
     matched_items: list[dict[str, Any]] = []

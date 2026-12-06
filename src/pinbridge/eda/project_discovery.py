@@ -60,24 +60,34 @@ def scan_eprj3_under(root_dir: Path, max_depth: int = 3, max_items: int = 40) ->
             entries = sorted(cur.iterdir(), key=lambda x: x.name.lower())
         except OSError:
             return
-        eprj_here = [e for e in entries if e.is_file() and e.suffix.lower() == ".eprj3"]
+        eprj_here = [e for e in entries if e.is_file() and e.suffix.lower() in (".eprj3", ".epru")]
         if eprj_here:
             idx_file = eprj_here[0]
             proj_name = idx_file.stem
-            try:
-                meta = json.loads(idx_file.read_text(encoding="utf-8", errors="replace"))
-                if meta.get("name"):
-                    proj_name = str(meta["name"])
-            except (OSError, json.JSONDecodeError):
-                pass
+            if idx_file.suffix.lower() == ".eprj3":
+                try:
+                    meta = json.loads(idx_file.read_text(encoding="utf-8", errors="replace"))
+                    if meta.get("name"):
+                        proj_name = str(meta["name"])
+                except (OSError, json.JSONDecodeError):
+                    pass
+            else:
+                p2 = cur / "project2.json"
+                if p2.is_file():
+                    try:
+                        meta = json.loads(p2.read_text(encoding="utf-8", errors="replace"))
+                        if meta.get("title"):
+                            proj_name = str(meta["title"])
+                    except (OSError, json.JSONDecodeError):
+                        pass
             found.append(
                 {
                     "name": proj_name,
                     "folder_name": cur.name,
                     "path": str(cur).replace("\\", "/"),
                     "eprj3_file": str(idx_file).replace("\\", "/"),
-                    "has_sch": any(cur.glob("sch/**/*.esch2")),
-                    "has_pcb": any(cur.glob("pcb/**/*.epcb2")),
+                    "has_sch": idx_file.suffix.lower() == ".epru" or any(cur.glob("sch/**/*.esch2")),
+                    "has_pcb": idx_file.suffix.lower() == ".epru" or any(cur.glob("pcb/**/*.epcb2")),
                 }
             )
             return

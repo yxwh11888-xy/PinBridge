@@ -25,7 +25,7 @@ from pinbridge.core.chips import ChipRegistry
 from pinbridge.core.diff_engine import diff_projects, plan_cross_mcu_migration
 from pinbridge.core.firmware_audit import audit_firmware_against_schematic
 from pinbridge.core.solver import check_hardware_conflicts
-from pinbridge.eda.cli_eco import apply_eco_to_project_copy
+from pinbridge.eda.cli_eco import apply_eco_to_project_copy, generate_cli_eco_js
 from pinbridge.eda.detector import (
     close_eda_session,
     detect_environment,
@@ -295,10 +295,20 @@ def api_fix(req: ProjectReq) -> dict[str, Any]:
     if check.passed:
         return {"already_clean": True, "check": check.model_dump(), "pinout": _build_mcu_pinout_view(ir, check)}
     if proj.is_file() or not list(proj.glob("*.eprj3")):
-        raise HTTPException(
-            status_code=400,
-            detail="单文件 .epro2 / .epru 工程为只读归档格式，无法直接原地写回；请在嘉立创EDA专业版另存为 .eprj3 工程文件夹后再执行受控 ECO 写回。",
-        )
+        cli_js = generate_cli_eco_js(check.eco_plan)
+        return {
+            "already_clean": False,
+            "eco": {
+                "ok": True,
+                "mode": "eco_script_only",
+                "output_project_dir": str(proj).replace("\\", "/"),
+                "message": "单文件 .epro2 为只读归档，已为你生成可直接执行的嘉立创专业版 SCH_Source* ECO 修复脚本；在嘉立创专业版另存为 .eprj3 目录后即可一键自动写回。",
+            },
+            "cli_js": cli_js,
+            "fixed_ir": ir.model_dump(),
+            "recheck": check.model_dump(),
+            "pinout": _build_mcu_pinout_view(ir, check),
+        }
     env = detect_environment(check_doctor=True)
     out_copy = get_project_root() / ".pinbridge_tmp" / f"{_safe_dir_slug(proj.name)}_eco_fixed"
     use_live = bool(req.prefer_live_cli and env.ok and env.editor_connected)

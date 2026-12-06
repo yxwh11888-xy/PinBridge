@@ -1,0 +1,61 @@
+{
+  "chip_id": "ESP8266",
+  "aliases": ["ESP8266", "ESP8266EX", "ESP-12F", "ESP-12E", "ESP-12S", "ESP-07S", "ESP-01S", "NODEMCU"],
+  "family": "esp8266",
+  "datasheet_ref": "ESP8266EX Datasheet v6.8 (Strapping Pins GPIO0/GPIO2/GPIO15 & Flash GPIO6-11)",
+  "vdd_nominal": 3.3,
+  "vdd_max": 3.6,
+  "platformio": {
+    "platform": "espressif8266@4.2.1",
+    "board": "nodemcuv2",
+    "framework": "arduino"
+  },
+  "pins": {
+    "GPIO0": {
+      "pin_num": "18",
+      "functions": ["GPIO", "BOOT", "PWM", "I2C"],
+      "direction": "io",
+      "strapping": true,
+      "strapping_rule": "上电决定启动模式：高电平=正常从 Flash 启动，低电平=进入下载模式。禁止外接强下拉电阻！",
+      "strapping_forbidden_pull": "pull_down",
+      "five_volt_tolerant": false
+    },
+    "GPIO1": { "pin_num": "22", "functions": ["UART0_TX", "GPIO"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO2": {
+      "pin_num": "17",
+      "functions": ["GPIO", "UART1_TX", "I2C", "PWM"],
+      "direction": "io",
+      "strapping": true,
+      "strapping_rule": "上电必须保持高电平才能正常启动！禁止外接下拉电阻。",
+      "strapping_forbidden_pull": "pull_down",
+      "five_volt_tolerant": false
+    },
+    "GPIO3": { "pin_num": "21", "functions": ["UART0_RX", "GPIO"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO4": { "pin_num": "19", "functions": ["GPIO", "I2C", "PWM", "SPI"], "direction": "io", "strapping": false, "five_volt_tolerant": false, "notes": "推荐 I2C_SDA 默认脚" },
+    "GPIO5": { "pin_num": "20", "functions": ["GPIO", "I2C", "PWM", "SPI"], "direction": "io", "strapping": false, "five_volt_tolerant": false, "notes": "推荐 I2C_SCL 默认脚" },
+    "GPIO6": { "pin_num": "14", "functions": ["SPI_FLASH"], "direction": "reserved", "reserved_reason": "内部 SPI Flash SCLK 专用脚，严禁外部复用！", "five_volt_tolerant": false },
+    "GPIO7": { "pin_num": "10", "functions": ["SPI_FLASH"], "direction": "reserved", "reserved_reason": "内部 SPI Flash MISO 专用脚，严禁外部复用！", "five_volt_tolerant": false },
+    "GPIO8": { "pin_num": "13", "functions": ["SPI_FLASH"], "direction": "reserved", "reserved_reason": "内部 SPI Flash MOSI 专用脚，严禁外部复用！", "five_volt_tolerant": false },
+    "GPIO9": { "pin_num": "11", "functions": ["SPI_FLASH"], "direction": "reserved", "reserved_reason": "内部 SPI Flash HD 专用脚，严禁外部复用！", "five_volt_tolerant": false },
+    "GPIO10": { "pin_num": "12", "functions": ["SPI_FLASH"], "direction": "reserved", "reserved_reason": "内部 SPI Flash WP 专用脚，严禁外部复用！", "five_volt_tolerant": false },
+    "GPIO11": { "pin_num": "9", "functions": ["SPI_FLASH"], "direction": "reserved", "reserved_reason": "内部 SPI Flash CS 专用脚，严禁外部复用！", "five_volt_tolerant": false },
+    "GPIO12": { "pin_num": "6", "functions": ["GPIO", "SPI", "PWM", "I2C"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO13": { "pin_num": "7", "functions": ["GPIO", "SPI", "PWM", "I2C", "UART"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO14": { "pin_num": "5", "functions": ["GPIO", "SPI", "PWM", "I2C"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO15": {
+      "pin_num": "16",
+      "functions": ["GPIO", "SPI", "PWM"],
+      "direction": "io",
+      "strapping": true,
+      "strapping_rule": "上电必须保持低电平才能从 SPI Flash 启动！禁止外接上拉电阻！",
+      "strapping_forbidden_pull": "pull_up",
+      "five_volt_tolerant": false
+    },
+    "GPIO16": { "pin_num": "4", "functions": ["GPIO", "WAKE"], "direction": "io", "strapping": false, "five_volt_tolerant": false, "notes": "深度睡眠唤醒脚，不支持 PWM/I2C 硬件中断" },
+    "ADC0": { "pin_num": "2", "functions": ["ADC"], "direction": "input_only", "strapping": false, "five_volt_tolerant": false, "notes": "TOUT 模拟输入脚（裸片最大 1.0V，模组内部分压后最大 3.3V）" },
+    "EN": { "pin_num": "3", "functions": ["RESET"], "direction": "reset", "five_volt_tolerant": false },
+    "RST": { "pin_num": "1", "functions": ["RESET"], "direction": "reset", "five_volt_tolerant": false },
+    "3V3": { "pin_num": "8", "functions": ["POWER"], "direction": "power", "five_volt_tolerant": false },
+    "GND": { "pin_num": "15", "functions": ["GND"], "direction": "power", "five_volt_tolerant": false }
+  }
+}

@@ -117,9 +117,9 @@ def generate_pre_tapeout_html_report(
         {"step": 3, "stage": "烧录自检", "check": "烧录 PinBridge 生成的 smoke_test.cpp，核对串口 I2C/SPI/外设扫描全通过", "location": "USB / UART0 调试口"},
     ]
     chk_rows = "".join(
-        f"<tr><td style='width:36px;text-align:center;'>☐</td><td class='mono'>#{item.get('step')}</td>"
-        f"<td>{esc(str(item.get('stage', '')))}</td><td>{esc(str(item.get('check', '')))}</td>"
-        f"<td class='mono'>{esc(str(item.get('location', '')))}</td></tr>"
+        f"<tr><td style='width:48px;text-align:center;'>☐</td><td class='mono' style='width:52px;'>#{item.get('step')}</td>"
+        f"<td style='white-space:nowrap;'>{esc(str(item.get('stage', '')))}</td><td>{esc(str(item.get('check', '')).replace('`', ''))}</td>"
+        f"<td class='mono'>{esc(str(item.get('location', '')).replace('`', ''))}</td></tr>"
         for item in default_steps
     )
 
@@ -219,6 +219,7 @@ def generate_pre_tapeout_html_report(
       font-weight: 700;
       padding: 8px 10px;
       border-bottom: 1.5px solid rgba(44, 70, 69, 0.16);
+      white-space: nowrap;
     }}
     td {{ padding: 8px 10px; border-bottom: 1px solid rgba(44, 70, 69, 0.09); vertical-align: top; }}
     .sub {{ font-size: 11px; color: #5d7270; margin-top: 2px; }}

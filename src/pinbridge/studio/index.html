@@ -311,6 +311,7 @@
       color: var(--accent-text);
       font-size: 12.5px;
       font-weight: 600;
+      line-height: 1;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -364,12 +365,14 @@
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      padding: 4px 9px;
+      height: 26px;
+      padding: 0 10px;
       border-radius: 99px;
       background: var(--card);
       color: var(--text-2);
       font-size: 11px;
       font-weight: 600;
+      line-height: 1;
       box-shadow: var(--shadow);
       white-space: nowrap;
       flex-shrink: 0;
@@ -378,11 +381,14 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 4px 12px;
+      height: 26px;
+      padding: 0 12px;
       border-radius: 99px;
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 700;
+      line-height: 1;
       white-space: nowrap;
+      flex-shrink: 0;
     }
     .gate-pill.ok { background: var(--ok-soft); color: var(--ok); }
     .gate-pill.err { background: var(--err-soft); color: var(--err); }
@@ -399,13 +405,14 @@
       justify-content: center;
       gap: 5px;
       height: 33px;
-      padding: 0 11px;
+      padding: 0 12px;
       border-radius: 99px;
       border: 1px solid transparent;
       background: var(--card);
       color: var(--text);
       font-size: 11.5px;
       font-weight: 600;
+      line-height: 1;
       box-shadow: var(--shadow);
       white-space: nowrap;
     }
@@ -464,12 +471,17 @@
       gap: 3px;
     }
     .seg-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 26px;
       border: none;
       background: transparent;
       color: var(--text-2);
       font-size: 12px;
       font-weight: 600;
-      padding: 4px 12px;
+      line-height: 1;
+      padding: 0 12px;
       border-radius: 99px;
     }
     .seg-btn.active {
@@ -514,14 +526,17 @@
       position: absolute;
       top: 10px;
       left: 12px;
+      z-index: 12;
       font-family: "JetBrains Mono", monospace;
       font-size: 10.5px;
       font-weight: 600;
+      line-height: 1;
       color: var(--text-2);
-      background: rgba(255, 255, 255, 0.88);
-      padding: 3px 9px;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(4px);
+      padding: 5px 10px;
       border-radius: 99px;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
       pointer-events: none;
     }
     .cad-pcb .cad-corner {
@@ -533,20 +548,28 @@
       position: absolute;
       top: 9px;
       right: 12px;
+      z-index: 15;
       display: inline-flex;
+      align-items: center;
       gap: 2px;
-      padding: 2px;
+      padding: 3px;
       border-radius: 99px;
-      background: rgba(255, 255, 255, 0.90);
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(6px);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.10);
     }
     .pf-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 22px;
       border: none;
       background: transparent;
       color: var(--text-2);
       font-size: 10.5px;
       font-weight: 600;
-      padding: 3px 8px;
+      line-height: 1;
+      padding: 0 8px;
       border-radius: 99px;
     }
     .pf-btn.active { background: var(--rail-bg); color: #ffffff; }
@@ -558,6 +581,7 @@
       bottom: 10px;
       left: 12px;
       right: 12px;
+      z-index: 20;
       display: none;
       align-items: center;
       justify-content: space-between;
@@ -701,6 +725,7 @@
     .dock-tab {
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 6px;
       height: 30px;
       padding: 0 12px;
@@ -710,6 +735,7 @@
       color: var(--text-2);
       font-size: 12px;
       font-weight: 600;
+      line-height: 1;
       white-space: nowrap;
     }
     .dock-tab:hover { background: var(--card-sub); color: var(--text); }
@@ -739,6 +765,9 @@
 
     .file-pills { display: flex; gap: 5px; flex-wrap: wrap; }
     .file-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       height: 28px;
       padding: 0 11px;
       border-radius: 99px;
@@ -748,6 +777,7 @@
       font-family: "JetBrains Mono", monospace;
       font-size: 11px;
       font-weight: 600;
+      line-height: 1;
     }
     .file-pill.active { background: var(--rail-bg); color: #ffffff; }
     [data-theme="airy"] .file-pill.active { background: var(--text); color: #ffffff; }
@@ -788,18 +818,111 @@
     .mcp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top: 8px; }
     .mcp-card { padding: 10px 12px; border-radius: 12px; background: var(--card-sub); }
 
-    /* Inputs, Modal & Slide Drawer */
+    /* Inputs, Custom Commercial Dropdowns, Modal & Slide Drawer */
     .inp {
       height: 34px;
       padding: 0 12px;
-      border-radius: 10px;
+      border-radius: 12px;
       border: 1px solid var(--border);
       background: var(--card-sub);
       color: var(--text);
       font-size: 12px;
+      line-height: 1;
       outline: none;
     }
     .inp:focus { border-color: var(--accent); background: #ffffff; }
+
+    /* Unified Sculpted Custom Select (matches Pine-Gold & Airy-White themes, exact-width portal menu) */
+    .pb-dd {
+      position: relative;
+      display: inline-flex;
+      vertical-align: middle;
+    }
+    .pb-dd-btn {
+      width: 100%;
+      height: 32px;
+      padding: 0 11px 0 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--card-sub);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      text-align: left;
+      transition: border-color 0.14s, background 0.14s, box-shadow 0.14s;
+    }
+    .pb-dd-btn:hover { background: var(--card-hover); border-color: var(--border-strong); }
+    .pb-dd.open .pb-dd-btn {
+      background: var(--card);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+    .pb-dd-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+      min-width: 0;
+    }
+    .pb-dd-chev {
+      width: 13px;
+      height: 13px;
+      color: var(--text-2);
+      flex-shrink: 0;
+      transition: transform 0.16s ease;
+    }
+    .pb-dd.open .pb-dd-chev { transform: rotate(180deg); color: var(--accent); }
+    .pb-dd-menu {
+      position: fixed;
+      z-index: 260;
+      background: var(--card);
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      padding: 5px;
+      box-shadow: var(--shadow-lg);
+      max-height: 260px;
+      overflow-y: auto;
+      display: none;
+      box-sizing: border-box;
+    }
+    .pb-dd-menu.open { display: block; }
+    .pb-dd-opt {
+      width: 100%;
+      min-height: 32px;
+      padding: 7px 10px;
+      border: none;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1.25;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .pb-dd-opt:hover { background: var(--card-sub); }
+    .pb-dd-opt.selected {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .pb-dd-opt .pb-dd-opt-txt {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+      min-width: 0;
+    }
+    .pb-dd-opt svg { width: 13px; height: 13px; flex-shrink: 0; }
     .field-lbl { display: block; font-size: 11.5px; font-weight: 600; color: var(--text-2); margin: 10px 0 4px; }
 
     .modal-backdrop, .drawer-backdrop {
@@ -950,7 +1073,7 @@
     <div class="rail-scroll">
       <div class="rail-sec">
         <span>验证套件 (<span id="sbSuiteCount">0</span>)</span>
-        <span class="mono" id="sbChipBadge">12 MCU</span>
+        <span class="mono" id="sbChipBadge">14 MCU</span>
       </div>
       <div id="sbSuiteList"></div>
 
@@ -1032,7 +1155,7 @@
           <!-- MCU Drafting Viewport -->
           <div class="cad-box cad-mcu">
             <div class="cad-corner" id="mcuTag">MCU</div>
-            <div id="mcuCanvas" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;"></div>
+            <div id="mcuCanvas" style="position:relative;z-index:1;width:100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;"></div>
             <div class="probe-hud" id="pinHud">
               <span id="pinHudText"></span>
               <button style="color:#cbd5e1;border:none;background:none;" onclick="closeHud('pinHud')">
@@ -1052,7 +1175,7 @@
               <button class="pf-btn" onclick="zoomPcb(0.8)" title="缩小">-</button>
               <button class="pf-btn" onclick="resetPcbView()" title="重置 1:1 视图">1:1</button>
             </div>
-            <div id="pcbCanvas" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;"></div>
+            <div id="pcbCanvas" style="position:relative;z-index:1;width:100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;"></div>
             <div class="probe-hud" id="pcbHud">
               <span id="pcbHudText"></span>
               <button style="color:#cbd5e1;border:none;background:none;" onclick="closeHud('pcbHud')">
@@ -1421,6 +1544,7 @@ async function init() {
 
   renderSidebarSuite(state.examples);
   renderVendors(data.providers || []);
+  initCustomSelects();
 
   // Render default board immediately (<80ms) without waiting on JLCEDA CLI subprocesses!
   const def = state.examples.find(e => e.name === "ch32v307_industrial_gateway")
@@ -1513,8 +1637,102 @@ function renderVendors(providers) {
     const list = ready.length > 0 ? ready : _cachedProviders;
     sel.innerHTML = list.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.vendor)} · ${escapeHtml(p.model)}</option>`).join("");
     if (prev && list.some(p => p.id === prev)) sel.value = prev;
+    syncCustomSelect("aiProviderSelect");
   }
 }
+
+/* === Unified Sculpted Custom Select Dropdown Engine (exact-width portal, theme-synced) === */
+const _customSelects = new Map();
+let _activeDdId = null;
+
+function _closeAllDropdowns() {
+  _customSelects.forEach(({ wrap, menu }) => {
+    wrap.classList.remove("open");
+    menu.classList.remove("open");
+  });
+  _activeDdId = null;
+}
+
+function syncCustomSelect(selectId) {
+  const sel = document.getElementById(selectId);
+  if (!sel) return;
+  let entry = _customSelects.get(selectId);
+  if (!entry) {
+    const wrap = document.createElement("div");
+    wrap.className = "pb-dd";
+    wrap.style.width = sel.style.width || "220px";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "pb-dd-btn";
+    if (sel.style.height) btn.style.height = sel.style.height;
+    btn.innerHTML = `<span class="pb-dd-label"></span><svg class="pb-dd-chev ic" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>`;
+    wrap.appendChild(btn);
+
+    const menu = document.createElement("div");
+    menu.className = "pb-dd-menu";
+    document.body.appendChild(menu);
+
+    sel.style.display = "none";
+    sel.parentNode.insertBefore(wrap, sel);
+    wrap.appendChild(sel);
+
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const wasOpen = wrap.classList.contains("open");
+      _closeAllDropdowns();
+      if (!wasOpen) {
+        const rect = btn.getBoundingClientRect();
+        menu.style.width = `${rect.width}px`;
+        menu.style.left = `${rect.left}px`;
+        menu.classList.add("open");
+        const mh = Math.min(260, menu.scrollHeight + 2);
+        const spaceBelow = window.innerHeight - rect.bottom - 10;
+        const spaceAbove = rect.top - 10;
+        if (spaceBelow < mh && spaceAbove > spaceBelow) {
+          menu.style.top = `${Math.max(8, rect.top - mh - 6)}px`;
+        } else {
+          menu.style.top = `${rect.bottom + 6}px`;
+        }
+        wrap.classList.add("open");
+        _activeDdId = selectId;
+      }
+    });
+
+    entry = { sel, wrap, btn, menu };
+    _customSelects.set(selectId, entry);
+  }
+
+  const { btn, menu } = entry;
+  const opts = Array.from(sel.options);
+  const current = opts.find(o => o.value === sel.value) || opts[0];
+  btn.querySelector(".pb-dd-label").textContent = current ? current.textContent : "请选择";
+  menu.innerHTML = opts.map(o => {
+    const isSel = o.value === sel.value;
+    return `<button type="button" class="pb-dd-opt ${isSel ? "selected" : ""}" data-val="${escapeHtml(o.value)}">
+      <span class="pb-dd-opt-txt">${escapeHtml(o.textContent)}</span>
+      ${isSel ? SVG_CHECK : ""}
+    </button>`;
+  }).join("");
+  menu.querySelectorAll(".pb-dd-opt").forEach(optBtn => {
+    optBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      sel.value = optBtn.getAttribute("data-val") || "";
+      syncCustomSelect(selectId);
+      _closeAllDropdowns();
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  });
+}
+
+function initCustomSelects() {
+  ["migTarget", "aiProviderSelect", "relayProviderId"].forEach(syncCustomSelect);
+}
+
+document.addEventListener("click", () => { if (_activeDdId) _closeAllDropdowns(); });
+window.addEventListener("resize", () => { if (_activeDdId) _closeAllDropdowns(); });
+document.addEventListener("scroll", (e) => {
+  if (_activeDdId && !(e.target?.classList?.contains("pb-dd-menu"))) _closeAllDropdowns();
+}, true);
 
 function onProviderSlotChange(pid) {
   const found = _cachedProviders.find(p => p.id === pid);
@@ -2001,8 +2219,15 @@ async function runFix(preferLiveCli = true) {
   renderWorkspace();
 
   const isLive = data.eco.mode === "live_lceda_cli";
-  document.getElementById("cliViewer").textContent = (isLive ? "// [LIVE] JLCEDA Pro SCH_Source* OK\n\n" : `// [ECO] ${data.eco.mode}\n\n`) + data.cli_js;
-  showToast(isLive ? "真机 JLCEDA Pro 写回完成，冲突归零" : "ECO 修复完成");
+  const isScriptOnly = data.eco.mode === "eco_script_only";
+  document.getElementById("cliViewer").textContent =
+    (isLive ? "// [LIVE] JLCEDA Pro SCH_Source* OK\n\n" : (isScriptOnly ? `// [ECO SCRIPT] ${data.eco.message}\n\n` : `// [ECO] ${data.eco.mode}\n\n`)) + data.cli_js;
+  if (isScriptOnly) {
+    showDockTab("cli");
+    showToast("已为只读 .epro2 工程生成可执行的嘉立创 ECO 修复脚本");
+  } else {
+    showToast(isLive ? "真机 JLCEDA Pro 写回完成，冲突归零" : "ECO 修复完成");
+  }
   if (state.check.passed) runBuild(false, true);
 }
 
@@ -2225,6 +2450,7 @@ async function validateCurrentEsch() {
 
 function applyFreePreset(pid, baseUrl, modelName) {
   document.getElementById("relayProviderId").value = pid;
+  syncCustomSelect("relayProviderId");
   document.getElementById("relayBase").value = baseUrl;
   document.getElementById("relayModel").value = modelName;
   showToast(`已填入模板: ${modelName}`);

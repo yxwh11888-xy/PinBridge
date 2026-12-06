@@ -6,7 +6,7 @@
 [![PinBridge CI & Real PlatformIO Compile](https://github.com/yxwh11888-xy/PinBridge/actions/workflows/ci.yml/badge.svg)](https://github.com/yxwh11888-xy/PinBridge/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-1f7f5c.svg)](./LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-2c4645.svg)](./pyproject.toml)
-[![MCU Rules: 12 Chips](https://img.shields.io/badge/MCU%20Rules-12%20Chips-c9972e.svg)](./chips)
+[![MCU Rules: 14 Chips](https://img.shields.io/badge/MCU%20Rules-14%20Chips-c9972e.svg)](./chips)
 [![LLM Matrix: 10/10 PASS](https://img.shields.io/badge/LLM%20Matrix-10%2F10%20PASS-1f7f5c.svg)](./eval_reports/summary.md)
 [![MCP Server: 9 Tools](https://img.shields.io/badge/MCP%20Server-9%20Tools-1c7d8c.svg)](./src/pinbridge/mcp_server.py)
 
@@ -38,7 +38,7 @@
 | **原生工程解析** | 支持 **`.eprj3` 目录工程** 与 **立创开源平台 `.epro2`（`.epru`）压缩工程**；支持 `Short-Symbol` 短接桥合并、`≤100Ω` 串阻 1 跳穿透、QSPI（`LCD_SDA0..3`）自动识别与多 MCU 主从感知 | [`eprj3_parser.py`](./src/pinbridge/eda/eprj3_parser.py) |
 | **8 套原生验证工程** | 覆盖 6 种主控架构共 **16/16 个 `.esch2`/`.epcb2` 文件**，全部通过本机 `lceda-pro v4.1.126 format validate` **0 Error / 0 Warning** | [`format_validate_v4_1_126.json`](./acceptance_evidence/format_validate_v4_1_126.json) |
 | **4 套真实立创高赞板卡实测** | 直接拉取立创开源平台 4 套热门 `.epro2` 复杂工程实测（`ESP-VoCat 喵伴` 87 器件、`ESP32-S3 86盒` 82 器件、`地阔星 STM32` 35 器件、`无线 DAP CH32V307` 47 器件）：**4/4 全部通过，0 致命误报** | [`real_oshwhub_boards_verified.json`](./acceptance_evidence/real_oshwhub_boards_verified.json) |
-| **12 款主流 MCU 约束库** | 插件化 JSON 规则覆盖：`ESP32-S3`、`ESP32-C3`、`ESP32-C6`、`ESP32`、`STM32F103C8T6`、`STM32F407VET6`、`STM32G431CBU6`、`GD32F103C8T6`、`CH32V307VCT6`、`CH32V003F4P6`、`RP2040`、`nRF52840` | [`chips/`](./chips) |
+| **14 款主流 MCU 约束库** | 插件化 JSON + 封装族前缀自动匹配，覆盖：`ESP32-S3/C3/C6/Classic`、`ESP8266 (ESP-12F)`、`STM32F103/F407/F411/G431`、`GD32F103`、`CH32V307/V003`、`RP2040`、`nRF52840` | [`chips/`](./chips) |
 | **真机 `SCH_Source*` 写回** | 拦截 Strapping 强下拉 / I2C 缺上拉 / 只读脚输出 / 5V 烧 IO / I2C 地址撞车，真机驱动 JLCEDA Pro 改线并放置立创库 `C23162` 上拉电阻，4 冲突 → 0 冲突 | [`live_cli_eco_v4_1_126.json`](./acceptance_evidence/live_cli_eco_v4_1_126.json) |
 | **防幻觉固件与交接闭环** | 自动生成 `include/board_pins.h`、`src/smoke_test.cpp`、`docs/PINOUT_HANDOFF.md`、`docs/SMOKE_CHECKLIST.md`，增量改版 100% 保护 `src/user_app.cpp` 业务区；GitHub Actions 三板卡 PlatformIO 真实交叉编译全绿 | [CI Workflow](./.github/workflows/ci.yml) |
 | **反向代码 → 原理图审计** | 支持导入/粘贴现有 `board_pins.h / main.c / sdkconfig` 反向核对最新原理图，精准拦截改版引脚漂移（`FW-DRIFT-001`）、硬编码保留脚（`FW-DANGER-002`）与悬空引脚误用 | [`firmware_audit.py`](./src/pinbridge/core/firmware_audit.py) |

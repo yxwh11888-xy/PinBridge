@@ -53,4 +53,27 @@ class ChipRegistry:
         for alias, cid in sorted(self._alias_map.items(), key=lambda kv: len(kv[0]), reverse=True):
             if alias in key:
                 return self._chips[cid]
+        # Family-prefix fallback for package variants (e.g. STM32F103RCT6 -> STM32F103C8T6, STM32F407ZGT6 -> STM32F407VET6)
+        compact = key.replace("-", "").replace("_", "")
+        family_rules = (
+            ("ESP32S3", "ESP32-S3"),
+            ("ESP32C3", "ESP32-C3"),
+            ("ESP32C6", "ESP32-C6"),
+            ("ESP8266", "ESP8266"),
+            ("ESP12", "ESP8266"),
+            ("STM32F103", "STM32F103C8T6"),
+            ("STM32F407", "STM32F407VET6"),
+            ("STM32F411", "STM32F411CEU6"),
+            ("STM32F401", "STM32F411CEU6"),
+            ("STM32G431", "STM32G431CBU6"),
+            ("GD32F103", "GD32F103C8T6"),
+            ("CH32V307", "CH32V307VCT6"),
+            ("CH32V003", "CH32V003F4P6"),
+            ("NRF52840", "nRF52840"),
+            ("RP2040", "RP2040"),
+            ("ESP32", "ESP32"),
+        )
+        for prefix, target_cid in family_rules:
+            if prefix in compact and target_cid in self._chips:
+                return self._chips[target_cid]
         return None
