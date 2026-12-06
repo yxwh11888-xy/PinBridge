@@ -1,0 +1,47 @@
+{
+  "provider_id": "openai",
+  "vendor": "OpenAI（GPT）",
+  "model": "gpt-5.6-terra",
+  "compliance": "global",
+  "tested_at": "2026-12-06T19:58:10",
+  "elapsed_sec": 120.27,
+  "all_pass": true,
+  "cases": [
+    {
+      "case": "esp32s3_ai_badge",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 38.31,
+      "advice_preview": "### 1. 首板上电安全结论\n\n当前已识别的 ESP32-S3、U2、U3、U4 与 LED1 连接检查通过，0 个致命冲突、0 个警告，可在限流条件下进行首板上电。\n\n### 2. 已识别主控与外设总线核对摘要\n\n- **主控**：ESP32-S3。\n- **U2：SSD1306_OLED_096，I2C**\n  - `GPIO9` → `I2C0_SCL` → SCL\n  - `GPIO8` → `I2C0_SDA` → SDA\n  - 地址：`0x3C`\n- **U3：INMP441_MIC，I2S**\n  - `GPIO4` → `I2S_MIC_SCK`\n  - `GPIO6` → `I2S_MIC_SD`\n  - `G"
+    },
+    {
+      "case": "esp32s3_fault_strapping_i2c",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 54.2,
+      "advice_preview": "### 1. 首板上电风险一句话预警\n当前网表存在 4 项严重冲突：GPIO0 被下拉可能使 ESP32-S3 进入下载模式，GPIO46 被用于 WS2812 输出不符合检查结果所述的引脚限制，且 I2C 两线缺少上拉；修复并复核前不要上电。\n\n### 2. 逐条硬件冲突原理与安全改脚说明\n- **LED1：GPIO46 驱动 `RGB_LED_DIN`**。检查结果判定 GPIO46 为输入受限脚，不能承担 WS2812 所需的数据输出驱动；照此连接可能导致 LED 无法工作或信号异常。按建议将 `RGB_LED_DIN` 从 GPIO46 改接到 GPIO1，并核对原 GPIO46 支路已断开，避免新旧引脚同时连接。\n- **"
+    },
+    {
+      "case": "esp32s3_ai_badge_rev2",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 17.02,
+      "advice_preview": "### 1. 首板上电安全结论（一句话）\n硬约束体检通过，未发现致命冲突或提示，可进入首板上电验证；这不替代电源、焊接和实测检查。\n\n### 2. 已识别主控与外设总线核对摘要\n主控为 ESP32-S3。已识别外设及连接如下：\n\n- U2 SSD1306 OLED：I2C，GPIO18/SCL（`I2C0_SCL`）、GPIO17/SDA（`I2C0_SDA`），地址 `0x3C`。\n- U3 INMP441 麦克风：I2S，GPIO4/SCK（`I2S_MIC_SCK`）、GPIO6/SD（`I2S_MIC_SD`）、GPIO5/WS（`I2S_MIC_WS`）。\n- U4 MAX98357A 功放：I2S，GPIO15/BCLK"
+    },
+    {
+      "case": "stm32f103_sensor_node",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 10.44,
+      "advice_preview": "### 1. 首板上电安全结论（一句话）\n硬约束体检通过，未发现引脚冲突或其他致命问题，可进入首板受控上电验证。\n\n### 2. 已识别主控与外设总线核对摘要\n主控为 `STM32F103C8T6`。`U2`（SHT30）使用 I²C1：`PB6` 为 `I2C1_SCL`，`PB7` 为 `I2C1_SDA`，地址 `0x44`；`LED1` 的 `A` 接 `PA0`（`STATUS_LED_PWM`），作为 PWM 指示灯。\n\n### 3. 结合板载测试点与外设的 3 条实板上电冒烟调试建议\n1. 首次上电前，用万用表检查电源与地之间是否短路；限流电源从较低电流限值开始，先确认电源轨电压稳定，再逐步提高限值。\n2. 用示波器或"
+    }
+  ]
+}

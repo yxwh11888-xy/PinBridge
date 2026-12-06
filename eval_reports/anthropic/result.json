@@ -1,0 +1,47 @@
+{
+  "provider_id": "anthropic",
+  "vendor": "Anthropic（Claude）",
+  "model": "claude-opus-4-6",
+  "compliance": "global",
+  "tested_at": "2026-12-06T17:56:51",
+  "elapsed_sec": 54.35,
+  "all_pass": true,
+  "cases": [
+    {
+      "case": "esp32s3_ai_badge",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 13.38,
+      "advice_preview": "### 1. 首板上电安全结论\n\n硬约束体检全部通过（0 致命冲突，0 警告），可直接首板上电。\n\n---\n\n### 2. 主控与外设总线核对摘要\n\n| 位号 | 器件 | 总线 | MCU 引脚 | 网络 | I²C 地址 |\n|------|------|------|----------|------|----------|\n| U2 | SSD1306_OLED_096 | I2C | SCL→GPIO9 / SDA→GPIO8 | I2C0_SCL / I2C0_SDA | 0x3C |\n| U3 | INMP441_MIC | I2S | SCK→GPIO4 / WS→GPIO5 / SD→GPIO6 | I2S_MIC"
+    },
+    {
+      "case": "esp32s3_fault_strapping_i2c",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 11.27,
+      "advice_preview": "### 1. 首板上电风险一句话预警\n\n按当前网表投板，首板上电后 GPIO0 上的强下拉大概率使 ESP32-S3 直接进入下载模式而无法正常启动，同时 I2C 总线因缺上拉而通信失败、WS2812 数据脚选在只读脚上无输出——不至于立即烧板，但整机功能全部瘫痪，必须先做 ECO 再投板。\n\n### 2. 逐条硬件冲突原理与安全改脚说明\n\n**① PB-STRAP-001：启动 Strapping 脚 GPIO0 被强下拉（R_BAD1 → MOTOR_EN）**\n\n原理：ESP32-S3 在上电复位（POR）瞬间采样 GPIO0 电平决定启动模式，高电平走 SPI Flash 正常启动，低电平进入下载模式。R_BAD1 把 MO"
+    },
+    {
+      "case": "esp32s3_ai_badge_rev2",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 20.11,
+      "advice_preview": "### 1. 首板上电安全结论\n首板上电前无需任何紧急修复措施，硬件资源分配无冲突，可按常规流程上电冒烟测试。\n\n### 2. 已识别主控与外设总线核对摘要\n| 外设 | 设计器 | 总线类型 | MCU 引脚 | 网络名 | 地址/备注 |\n|------|--------|----------|----------|--------|-----------|\n| OLED | U2 | I2C0 | GPIO18(SCL), GPIO17/SDA | I2C0_SCL, I2C0_SDA | 0x3C |\n| 麦克风 | U3 | I2S | GPIO4(SCK), GPIO5(WS), GPIO6(SD) | I2S_MIC_"
+    },
+    {
+      "case": "stm32f103_sensor_node",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 9.48,
+      "advice_preview": "### 1. 首板上电安全结论  \n已通过确定性防炸板硬约束体检（0 个致命冲突，0 个提示），主控与外设总线配置无电气冲突，可安全上电。\n\n### 2. 已识别主控与外设总线核对摘要  \n\n| 器件位号 | 外设型号 | 总线类型 | MCU 引脚 | 网络名 | 配置核对 |\n|----------|----------|----------|----------|--------|----------|\n| U2 | SHT30_TEMP_HUM | I2C | PB6 (SCL), PB7 (SDA) | I2C1_SCL, I2C1_SDA | I2C1 引脚映射正确，上拉电阻约束满足 |\n| LED1 | LED_GRE"
+    }
+  ]
+}

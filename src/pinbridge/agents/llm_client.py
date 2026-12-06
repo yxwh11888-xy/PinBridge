@@ -48,8 +48,9 @@ def save_vendor_key_env(
     api_key: str,
     model_override: str | None = None,
     set_as_default: bool = True,
+    base_url_override: str | None = None,
 ) -> Path:
-    """Save an official vendor's API key (and optional free-tier model override) into local gitignored .env."""
+    """Save an official or relay-backed vendor's API key into its own isolated .env slot."""
     cfg = load_providers_config()
     p = (cfg.get("providers") or {}).get(provider_id)
     if not p:
@@ -66,6 +67,8 @@ def save_vendor_key_env(
     key_env = p.get("api_key_env", "")
     if key_env:
         kv[key_env] = api_key.strip()
+    if base_url_override and base_url_override.strip():
+        kv[f"PINBRIDGE_BASE_URL_{provider_id.upper()}"] = base_url_override.strip().rstrip("/")
     if model_override and model_override.strip():
         kv[f"PINBRIDGE_MODEL_{provider_id.upper()}"] = model_override.strip()
     if set_as_default:
@@ -164,9 +167,43 @@ def call_llm_hardware_advisor(
         )
     user_payload = json.dumps({"ir": ir_summary, "check": check_summary}, ensure_ascii=False)
 
+    import time as _time
+
+    def _post_with_retry(url: str, headers: dict[str, str], body: dict[str, Any]) -> httpx.Response:
+        last_exc: Exception | None = None
+        req_body = dict(body)
+        req_headers = {"User-Agent": "PinBridge/0.1.0", "Connection": "close", **headers}
+        m_low = str(req_body.get("model", "")).lower()
+        if any(tok in m_low for tok in ("kimi", "o1", "o3", "o4", "deepseek-r1")):
+            req_body.pop("temperature", None)
+        for attempt in range(6):
+            try:
+                with httpx.Client(trust_env=True, timeout=120.0) as client:
+                    resp = client.post(url, headers=req_headers, json=req_body)
+                    # Reasoning models reject custom temperature with HTTP 400
+                    if resp.status_code == 400 and "temperature" in req_body:
+                        req_body.pop("temperature", None)
+                        continue
+                    if resp.status_code in (429, 500, 502, 503, 504) and attempt < 5:
+                        _time.sleep(2.0 * (attempt + 1))
+                        continue
+                    if resp.status_code == 403 and "INSUFFICIENT_BALANCE" not in resp.text and attempt < 3:
+                        _time.sleep(2.0 * (attempt + 1))
+                        continue
+                    resp.raise_for_status()
+                    return resp
+            except (httpx.ConnectError, httpx.RemoteProtocolError, httpx.ReadTimeout, OSError) as exc:
+                last_exc = exc
+                if attempt < 5:
+                    _time.sleep(2.0 * (attempt + 1))
+                    continue
+                raise
+        raise last_exc  # type: ignore[misc]
+
     try:
         if p.get("protocol") == "anthropic":
-            url = f"{base_url}/v1/messages"
+            clean_base = base_url.rstrip("/")
+            url = f"{clean_base}/messages" if clean_base.endswith("/v1") else f"{clean_base}/v1/messages"
             headers = {
                 "x-api-key": api_key,
                 "anthropic-version": "2023-06-01",
@@ -178,12 +215,17 @@ def call_llm_hardware_advisor(
                 "system": system_prompt,
                 "messages": [{"role": "user", "content": user_payload}],
             }
-            resp = httpx.post(url, headers=headers, json=body, timeout=90.0)
-            resp.raise_for_status()
+            resp = _post_with_retry(url, headers, body)
             data = resp.json()
             text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
         else:
-            url = f"{base_url}/chat/completions"
+            clean_base = base_url.rstrip("/")
+            if clean_base.endswith("/chat/completions"):
+                url = clean_base
+            elif any(clean_base.endswith(sfx) for sfx in ("/v1", "/v2", "/v3", "/v4", "/openai")):
+                url = f"{clean_base}/chat/completions"
+            else:
+                url = f"{clean_base}/v1/chat/completions"
             headers = {"Content-Type": "application/json"}
             if api_key:
                 headers["Authorization"] = f"Bearer {api_key}"
@@ -195,8 +237,7 @@ def call_llm_hardware_advisor(
                     {"role": "user", "content": user_payload},
                 ],
             }
-            resp = httpx.post(url, headers=headers, json=body, timeout=90.0)
-            resp.raise_for_status()
+            resp = _post_with_retry(url, headers, body)
             data = resp.json()
             msg = data["choices"][0]["message"]
             text = (msg.get("content") or msg.get("reasoning_content") or "").strip()

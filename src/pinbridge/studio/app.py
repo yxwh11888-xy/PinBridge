@@ -107,6 +107,7 @@ class VendorKeyReq(BaseModel):
     provider_id: str
     api_key: str
     model_override: str | None = None
+    base_url_override: str | None = None
     set_as_default: bool = True
 
 
@@ -461,7 +462,13 @@ def api_config_relay(req: RelayConfigReq) -> dict[str, Any]:
 @app.post("/api/config/vendor")
 def api_config_vendor(req: VendorKeyReq) -> dict[str, Any]:
     try:
-        save_vendor_key_env(req.provider_id, req.api_key, req.model_override, req.set_as_default)
+        save_vendor_key_env(
+            req.provider_id,
+            req.api_key,
+            req.model_override,
+            req.set_as_default,
+            base_url_override=req.base_url_override,
+        )
         return {"ok": True, "providers": list_provider_status()}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

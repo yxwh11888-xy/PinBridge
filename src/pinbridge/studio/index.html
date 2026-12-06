@@ -1202,25 +1202,44 @@
 
     <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
 
-    <div style="font-size:12.5px;font-weight:700;margin-bottom:8px;">快速填入厂商端点</div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
-      <button class="btn btn-soft" style="height:28px;padding:0 10px;" onclick="applyFreePreset('zhipu','https://open.bigmodel.cn/api/paas/v4','glm-4-flash')">智谱 GLM</button>
-      <button class="btn btn-soft" style="height:28px;padding:0 10px;" onclick="applyFreePreset('siliconflow','https://api.siliconflow.cn/v1','Qwen/Qwen2.5-7B-Instruct')">硅基流动</button>
-      <button class="btn btn-soft" style="height:28px;padding:0 10px;" onclick="applyFreePreset('dashscope','https://dashscope.aliyuncs.com/compatible-mode/v1','qwen-plus')">阿里百炼</button>
-      <button class="btn btn-soft" style="height:28px;padding:0 10px;" onclick="applyFreePreset('hunyuan','https://tokenhub.tencentmaas.com/v1','hy4-flash')">腾讯混元</button>
-      <button class="btn btn-soft" style="height:28px;padding:0 10px;" onclick="applyFreePreset('volcengine','https://ark.cn-beijing.volces.com/api/v3','doubao-seed-2-1-lite-260915')">火山豆包</button>
-      <button class="btn btn-soft" style="height:28px;padding:0 10px;" onclick="applyFreePreset('google','https://generativelanguage.googleapis.com/v1beta/openai','gemini-2.5-flash')">Gemini</button>
+    <div style="font-size:12.5px;font-weight:700;margin-bottom:8px;">快速选择厂商槽位（各自独立保存，互不覆盖）</div>
+    <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;">
+      <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('openai','https://api.openai.com/v1','gpt-4o')">OpenAI</button>
+      <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('anthropic','https://api.anthropic.com','claude-sonnet-4-20250514')">Anthropic</button>
+      <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('google','https://generativelanguage.googleapis.com/v1beta/openai','gemini-2.5-flash')">Gemini</button>
+      <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('grok','https://api.x.ai/v1','grok-3-mini')">xAI Grok</button>
+      <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('deepseek','https://api.deepseek.com/v1','deepseek-chat')">DeepSeek</button>
+      <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('moonshot','https://api.moonshot.cn/v1','moonshot-v1-32k')">Kimi</button>
+      <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('zhipu','https://open.bigmodel.cn/api/paas/v4','glm-4-flash')">智谱 GLM</button>
+      <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('siliconflow','https://api.siliconflow.cn/v1','Qwen/Qwen2.5-7B-Instruct')">硅基流动</button>
+      <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('dashscope','https://dashscope.aliyuncs.com/compatible-mode/v1','qwen-plus')">阿里百炼</button>
+      <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('hunyuan','https://tokenhub.tencentmaas.com/v1','hy4-flash')">腾讯混元</button>
+      <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('volcengine','https://ark.cn-beijing.volces.com/api/v3','doubao-seed-2-1-lite-260915')">火山豆包</button>
     </div>
 
-    <input type="hidden" id="relayProviderId" value="custom_relay" />
-    <label class="field-lbl">Base URL</label>
-    <input class="inp mono" id="relayBase" style="width:100%;" placeholder="https://open.bigmodel.cn/api/paas/v4" />
+    <label class="field-lbl">目标厂商槽位（先选厂商再填端点/Key，不会覆盖其它厂商）</label>
+    <select class="inp" id="relayProviderId" style="width:100%;" onchange="onProviderSlotChange(this.value)">
+      <option value="openai">OpenAI（GPT）→ OPENAI_API_KEY</option>
+      <option value="anthropic">Anthropic（Claude）→ ANTHROPIC_API_KEY</option>
+      <option value="google">Google（Gemini）→ GEMINI_API_KEY</option>
+      <option value="grok">xAI（Grok）→ XAI_API_KEY</option>
+      <option value="deepseek">DeepSeek（深度求索）→ DEEPSEEK_API_KEY</option>
+      <option value="moonshot">月之暗面（Kimi）→ MOONSHOT_API_KEY</option>
+      <option value="zhipu">智谱 AI（GLM）→ ZHIPU_API_KEY</option>
+      <option value="siliconflow">硅基流动 → SILICONFLOW_API_KEY</option>
+      <option value="dashscope">阿里云百炼（通义千问）→ DASHSCOPE_API_KEY</option>
+      <option value="volcengine">字节火山方舟（豆包）→ VOLCENGINE_API_KEY</option>
+      <option value="hunyuan">腾讯混元 → HUNYUAN_API_KEY</option>
+      <option value="custom_relay">开发测试中转站 → PINBRIDGE_API_KEY</option>
+    </select>
+    <label class="field-lbl">Base URL（支持填官方端点或中转站地址）</label>
+    <input class="inp mono" id="relayBase" style="width:100%;" placeholder="https://api.openai.com/v1 或中转站域名" />
     <label class="field-lbl">API Key (仅存本机 .env)</label>
     <input class="inp mono" id="relayKey" type="password" style="width:100%;" placeholder="API Key..." />
     <label class="field-lbl">Model ID</label>
-    <input class="inp mono" id="relayModel" style="width:100%;" value="glm-4-flash" />
+    <input class="inp mono" id="relayModel" style="width:100%;" value="gpt-4o" />
     <div style="display:flex;gap:8px;margin-top:12px;">
-      <button class="btn btn-accent" onclick="saveRelay()">保存配置</button>
+      <button class="btn btn-accent" onclick="saveRelay()">保存到当前厂商槽位</button>
       <button class="btn btn-soft" onclick="runEvalBench()">运行多厂商评测</button>
     </div>
 
@@ -1425,24 +1444,46 @@ async function refreshSidebarDiscovery() {
   if (res.ok) renderSidebarDiscovered(await res.json());
 }
 
+let _cachedProviders = [];
 function renderVendors(providers) {
-  document.getElementById("vendorGrid").innerHTML = providers.filter(p => p.id !== "custom_relay").map(p => `
-    <div class="vendor-card ${p.configured ? "ready" : ""}">
+  _cachedProviders = providers || [];
+  document.getElementById("vendorGrid").innerHTML = _cachedProviders.filter(p => p.id !== "custom_relay").map(p => {
+    let host = "";
+    try { host = p.base_url ? new URL(p.base_url).host : ""; } catch {}
+    return `
+    <div class="vendor-card ${p.configured ? "ready" : ""}" style="cursor:pointer;" title="点击切换到该厂商槽位" onclick="applyFreePreset('${escapeHtml(p.id)}','${escapeHtml(p.base_url || "")}','${escapeHtml(p.model || "")}')">
       <div style="display:flex;align-items:center;gap:6px;font-weight:700;">
         <span class="sdot ${p.configured ? "ok" : "warn"}"></span>
         <span>${escapeHtml(p.vendor)}</span>
       </div>
-      <div class="mono" style="color:var(--text-2);font-size:10px;margin-top:2px;padding-left:13px;">${escapeHtml(p.model)}</div>
-    </div>
-  `).join("");
+      <div class="mono" style="color:var(--text-2);font-size:10px;margin-top:2px;padding-left:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(p.model)}${p.configured && host ? ` · ${escapeHtml(host)}` : ""}</div>
+    </div>`;
+  }).join("");
 
   const sel = document.getElementById("aiProviderSelect");
   if (sel) {
     const prev = sel.value;
-    const ready = providers.filter(p => p.configured && p.id !== "ollama_local");
-    const list = ready.length > 0 ? ready : providers;
+    const ready = _cachedProviders.filter(p => p.configured && p.id !== "ollama_local");
+    const list = ready.length > 0 ? ready : _cachedProviders;
     sel.innerHTML = list.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.vendor)} · ${escapeHtml(p.model)}</option>`).join("");
     if (prev && list.some(p => p.id === prev)) sel.value = prev;
+  }
+}
+
+function onProviderSlotChange(pid) {
+  const found = _cachedProviders.find(p => p.id === pid);
+  const baseEl = document.getElementById("relayBase");
+  const modelEl = document.getElementById("relayModel");
+  if (found) {
+    // Only fill base URL if currently empty or already matches a known provider's URL (never wipe a freshly pasted relay URL)
+    const knownUrls = new Set(_cachedProviders.map(x => (x.base_url || "").trim()));
+    if (!baseEl.value.trim() || knownUrls.has(baseEl.value.trim())) {
+      baseEl.value = found.base_url || "";
+    }
+    const knownModels = new Set(_cachedProviders.map(x => (x.model || "").trim()));
+    if (!modelEl.value.trim() || knownModels.has(modelEl.value.trim())) {
+      modelEl.value = found.model || "";
+    }
   }
 }
 
@@ -2059,11 +2100,12 @@ async function saveRelay() {
   if (!api_key || !model) { showToast("请填写 API Key 与 Model"); return; }
   const res = pid === "custom_relay"
     ? await fetch("/api/config/relay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ api_base, api_key, model }) })
-    : await fetch("/api/config/vendor", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider_id: pid, api_key, model_override: model, set_as_default: true }) });
+    : await fetch("/api/config/vendor", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider_id: pid, api_key, model_override: model, base_url_override: api_base || null, set_as_default: true }) });
   const data = await res.json();
   if (!res.ok) { showToast(data.detail || "保存失败"); return; }
+  document.getElementById("relayKey").value = "";
   renderVendors(data.providers || []);
-  showToast(`已保存 ${pid} 至本机 .env`);
+  showToast(`已独立保存至 [${pid}] 槽位，不影响其它厂商`);
 }
 
 function renderSimpleMarkdown(md) {

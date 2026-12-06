@@ -1,0 +1,47 @@
+{
+  "provider_id": "google",
+  "vendor": "Google（Gemini）",
+  "model": "gemini-4-neon",
+  "compliance": "global",
+  "tested_at": "2026-12-06T19:48:17",
+  "elapsed_sec": 90.73,
+  "all_pass": true,
+  "cases": [
+    {
+      "case": "esp32s3_ai_badge",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 7.33,
+      "advice_preview": "已收到 `esp32s3_ai_badge`（MCU：`ESP32-S3`）的硬件 IR 与检查结果（`passed: true`，0 个冲突）：\n\n- **U2 (`SSD1306_OLED_096`)**：I2C（地址 `0x3C`）— `SCL: GPIO9`, `SDA: GPIO8`\n- **U3 (`INMP441_MIC`)**：I2S — `SCK: GPIO4`, `WS: GPIO5`, `SD: GPIO6`\n- **U4 (`MAX98357A_AMP`)**：I2S — `BCLK: GPIO15`, `LRCK: GPIO16`, `DIN: GPIO7`\n- **LED1 (`WS2812B-2020`"
+    },
+    {
+      "case": "esp32s3_fault_strapping_i2c",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 21.05,
+      "advice_preview": "这份检查报告拦截了 **4 个致命（CRITICAL）软硬件冲突**，主要涉及 **ESP32-S3 引脚功能限制、Strapping 启动引脚冲突** 以及 **I2C 总线硬件上拉缺失**。以下是逐项分析与修复建议：\n\n---\n\n### 一、 冲突诊断与 ECO 方案确认\n\n| 编号 | 规则代码 | 问题定位 | 风险说明 | 建议 ECO 动作 | 评估结果 |\n| :--- | :--- | :--- | :--- | :--- | :--- |\n| **1** | `PB-DIR-003` | `LED1` (`RGB_LED_DIN`) 接在 `GPIO46` | ESP32-S3 的 `GPIO46` 为 **仅输入"
+    },
+    {
+      "case": "esp32s3_ai_badge_rev2",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 21.33,
+      "advice_preview": "硬件引脚检查已通过（0 冲突，0 警告）。针对 **ESP32-S3 AI Badge (rev2)** 项目，已为您整理出标准的引脚映射表及对应的头文件配置和初始化参考代码。\n\n---\n\n### 一、引脚映射汇总表\n\n| 外设位号 | 设备型号 | 接口总线 | 信号名 | ESP32-S3 GPIO | 网络标号 | 备注/地址 |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n| **U2** | SSD1306 OLED (0.96\") | I2C | SCL<br>SDA | **GPIO18**<br>**GPIO17** | `I2C0_SCL`<br>`I2C0"
+    },
+    {
+      "case": "stm32f103_sensor_node",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 38.79,
+      "advice_preview": "硬件与引脚检查已全部通过（0 个致命冲突，0 个警告），当前配置如下：\n\n- **MCU**：`STM32F103C8T6`\n- **U2 (`SHT30_TEMP_HUM`)**：`I2C1`（`PB6` = `I2C1_SCL`，`PB7` = `I2C1_SDA`），7 位地址 `0x44`（HAL 库左移一位为 `0x88`）\n- **LED1 (`LED_GREEN_0603`)**：`PWM` 输出至 `PA0`（对应 `TIM2_CH1` / `STATUS_LED_PWM`）\n\n下面是一份基于 **STM32Cube HAL** 的核心固件实现（包含 `I2C1`、`TIM2_CH1` 初始化、`SHT30` 单次高"
+    }
+  ]
+}

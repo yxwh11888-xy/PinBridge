@@ -3,8 +3,8 @@
   "vendor": "智谱 AI（GLM）",
   "model": "glm-4-flash",
   "compliance": "cn_registered",
-  "tested_at": "2026-12-06T04:20:05",
-  "elapsed_sec": 44.08,
+  "tested_at": "2026-12-06T19:52:48",
+  "elapsed_sec": 68.08,
   "all_pass": true,
   "cases": [
     {
@@ -13,8 +13,8 @@
       "llm_ok": true,
       "fw_ok": true,
       "passed": true,
-      "llm_latency_sec": 7.54,
-      "advice_preview": "(1) 首板上电风险：无致命冲突，上电风险较低，但需注意潜在信号干扰。\n\n(2) 冲突分析：\n   - 本网表中未发现任何冲突，因此不存在导致炸板或点不亮的问题。所有器件的引脚连接均符合设计要求，没有信号线重叠或错误连接的情况。\n\n(3) 实操调试建议：\n   1. 确认电源供应：检查所有器件的电源引脚是否正确连接，确保供电电压稳定，避免因电源问题导致设备无法正常工作。\n   2. 信号完整性测试：使用示波器或逻辑分析仪检查关键信号线（如I2C、I2S、WS2812等）的信号波形，确保信号没有异常，如抖动或衰减。\n   3. 逐个检查引脚连接：手动检查每个器件的引脚连接是否正确，避免因焊接不良或连接错误导致设备无法启动。"
+      "llm_latency_sec": 19.15,
+      "advice_preview": "### 1. 首板上电安全结论\n首板上电安全，无致命冲突。\n\n### 2. 已识别主控与外设总线核对摘要\n- SSD1306_OLED_096：I2C总线，连接到MCU的GPIO9（SCL）和GPIO8（SDA），网络名为I2C0_SCL和I2C0_SDA，I2C地址为0x3C。\n- INMP441_MIC：I2S总线，连接到MCU的GPIO4（SCK）、GPIO6（SD）和GPIO5（WS），网络名为I2S_MIC_SCK、I2S_MIC_SD和I2S_MIC_WS。\n- MAX98357A_AMP：I2S总线，连接到MCU的GPIO15（BCLK）、GPIO7（DIN）和GPIO16（LRCK），网络名为I2S_AMP_BCLK"
     },
     {
       "case": "esp32s3_fault_strapping_i2c",
@@ -22,8 +22,8 @@
       "llm_ok": true,
       "fw_ok": true,
       "passed": true,
-      "llm_latency_sec": 10.85,
-      "advice_preview": "(1) 首板上电风险一句话总结：首板上电存在多个致命冲突，可能导致设备无法启动或损坏。\n\n(2) 若有冲突，解释为什么会导致炸板/点不亮以及改脚原因：\n- LED1（WS2812B-2020）的DIN引脚连接到GPIO46，而GPIO46被定义为仅输入/受限引脚，不能作为输出驱动。如果强行作为输出驱动，可能会导致电流过大，烧毁GPIO46引脚，从而炸板。\n- MOTOR_EN网络连接到GPIO0，且存在外部电阻R_BAD1强下拉。GPIO0是启动Strapping引脚，上电时需要高电平才能正常启动。如果GPIO0被强下拉，设备将无法正常启动。\n- SSD1306_OLED_096的I2C信号SCL和SDA没有外部上拉电阻，可能导致I"
+      "llm_latency_sec": 19.7,
+      "advice_preview": "### 1. 首板上电风险一句话预警\n首板上电存在严重风险，可能导致硬件损坏或无法启动。\n\n### 2. 逐条硬件冲突原理与安全改脚说明\n- **冲突 1**: LED1 (WS2812B-2020) 的 DIN 引脚连接到 GPIO46，但 GPIO46 在 ESP32-S3 手册中定义为 input_only，禁止作为输出驱动。这可能导致烧板或无法启动。\n  - **安全改脚说明**: 将 RGB_LED_DIN 从 GPIO46 改接到 GPIO1，以避免输出驱动问题。\n\n- **冲突 2**: 启动 Strapping 引脚 GPIO0 被外部电阻 R_BAD1 强下拉，导致上电无法正常启动。\n  - **安全改脚说明**:"
     },
     {
       "case": "esp32s3_ai_badge_rev2",
@@ -31,8 +31,8 @@
       "llm_ok": true,
       "fw_ok": true,
       "passed": true,
-      "llm_latency_sec": 15.48,
-      "advice_preview": "(1) 首板上电风险一句话总结：首板上电风险较低，无致命冲突，但需注意潜在信号干扰。\n\n(2) 若有冲突，解释为什么会导致炸板/点不亮以及改脚原因：\n根据提供的网表 IR 和冲突检查结果，目前没有发现任何冲突。因此，不会导致炸板或点不亮。但如果存在冲突，以下是一些可能的原因和改脚建议：\n- 如果 I2C 总线上的 SCL 或 SDA 引脚与其他高电流或高速信号引脚冲突，可能会导致信号干扰，影响 I2C 设备的正常通信。改脚原因是为了避免信号干扰，建议将 I2C 引脚更换到远离高电流或高速信号的引脚上。\n- 如果 I2S 总线上的 SCK、SD 或 WS 引脚与其他高速信号引脚冲突，可能会导致时钟同步问题，影响音频设备的正常工作。改脚"
+      "llm_latency_sec": 19.96,
+      "advice_preview": "### 1. 首板上电安全结论\n首板上电安全，无致命冲突。\n\n### 2. 已识别主控与外设总线核对摘要\n- SSD1306_OLED_096：I2C总线，连接到MCU的GPIO18（SCL）和GPIO17（SDA），网络名为I2C0_SCL和I2C0_SDA，I2C地址为0x3C。\n- INMP441_MIC：I2S总线，连接到MCU的GPIO4（SCK）、GPIO6（SD）和GPIO5（WS），网络名为I2S_MIC_SCK、I2S_MIC_SD和I2S_MIC_WS。\n- MAX98357A_AMP：I2S总线，连接到MCU的GPIO15（BCLK）、GPIO7（DIN）和GPIO16（LRCK），网络名为I2S_AMP_BC"
     },
     {
       "case": "stm32f103_sensor_node",
@@ -40,8 +40,8 @@
       "llm_ok": true,
       "fw_ok": true,
       "passed": true,
-      "llm_latency_sec": 10.08,
-      "advice_preview": "(1) 首板上电风险一句话总结：首板上电风险较低，所有检查均通过，无致命冲突，可安全上电。\n\n(2) 若有冲突，解释为什么会导致炸板/点不亮以及改脚原因：\n根据提供的网表 IR 和冲突检查结果，目前没有发现任何冲突。因此，不会有因冲突导致炸板或点不亮的情况。如果存在冲突，可能是以下原因：\n- 矛盾的引脚分配：如果同一引脚被分配给两个不同的信号，可能会导致信号冲突，从而造成设备无法正常工作或损坏。\n- 电源或地线连接错误：如果电源或地线连接错误，可能会导致设备无法上电或损坏。\n- 时钟信号冲突：如果时钟信号配置不当，可能会导致设备时钟错误，进而无法正常工作。\n\n改脚原因通常是为了避免上述冲突，确保每个引脚只分配一个信号，并且正确连接电"
+      "llm_latency_sec": 9.1,
+      "advice_preview": "### 1. 首板上电安全结论\n首板上电安全，无致命冲突。\n\n### 2. 已识别主控与外设总线核对摘要\n- 主控：STM32F103C8T6\n- 外设：\n  - SHT30_TEMP_HUM (U2)：I2C总线，SCL连接到PB6，SDA连接到PB7，I2C地址为0x44\n  - LED_GREEN_0603 (LED1)：PWM总线，A连接到PA0，PWM信号连接到STATUS_LED_PWM\n\n### 3. 结合板载测试点与外设的 3 条实板上电冒烟调试建议\n1. **I2C总线测试**：使用示波器或逻辑分析仪检测U2的SCL和SDA引脚，确认I2C通信是否正常，检查I2C地址是否正确。\n2. **PWM信号测试**：使用示"
     }
   ]
 }

@@ -93,17 +93,18 @@ def run_vendor_benchmark(
         (vdir / "result.json").write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
         rows.append(record)
 
-    # Merge with previously verified vendor results on disk so incremental runs keep the full leaderboard
+    # Merge with previously verified vendor results on disk (exclude dev_only relay from formal leaderboard)
     merged_by_pid: dict[str, dict[str, Any]] = {}
     for res_file in sorted(reports_dir.glob("*/result.json")):
         try:
             prev = json.loads(res_file.read_text(encoding="utf-8"))
-            if prev.get("provider_id"):
+            if prev.get("provider_id") and prev.get("compliance") != "dev_only":
                 merged_by_pid[prev["provider_id"]] = prev
         except (OSError, json.JSONDecodeError):
             continue
     for r in rows:
-        merged_by_pid[r["provider_id"]] = r
+        if r.get("compliance") != "dev_only":
+            merged_by_pid[r["provider_id"]] = r
     all_rows = sorted(merged_by_pid.values(), key=lambda x: (not x.get("all_pass", False), x.get("provider_id", "")))
 
     # Write rich summary markdown
