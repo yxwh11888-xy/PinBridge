@@ -1,0 +1,76 @@
+{
+  "chip_id": "ESP32",
+  "aliases": ["ESP32", "ESP32-WROOM-32", "ESP32-WROOM-32E", "ESP32-WROVER", "ESP32-D0WDQ6"],
+  "family": "esp32",
+  "datasheet_ref": "ESP32 Series Datasheet v4.6 (Section 2.4 Strapping Pins & Table 3 IO_MUX)",
+  "vdd_nominal": 3.3,
+  "vdd_max": 3.6,
+  "platformio": {
+    "platform": "espressif32@6.10.0",
+    "board": "esp32dev",
+    "framework": "arduino"
+  },
+  "pins": {
+    "GPIO0": {
+      "pin_num": "25",
+      "functions": ["GPIO", "BOOT", "PWM", "I2C"],
+      "direction": "io",
+      "strapping": true,
+      "strapping_rule": "启动模式 Strapping 脚：低电平进入串口下载模式，禁止外接强下拉负载。",
+      "strapping_forbidden_pull": "pull_down",
+      "five_volt_tolerant": false
+    },
+    "GPIO2": {
+      "pin_num": "24",
+      "functions": ["GPIO", "PWM", "ADC2", "I2C"],
+      "direction": "io",
+      "strapping": true,
+      "strapping_rule": "下载模式 Strapping 脚：烧录时须保持低电平或浮空，外接强上拉会导致无法进入烧录模式。",
+      "strapping_forbidden_pull": "pull_up",
+      "five_volt_tolerant": false
+    },
+    "GPIO4": { "pin_num": "26", "functions": ["GPIO", "PWM", "I2C", "SPI", "I2S", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO5": {
+      "pin_num": "29",
+      "functions": ["GPIO", "SPI", "PWM"],
+      "direction": "io",
+      "strapping": true,
+      "strapping_rule": "SDIO 时序 Strapping 脚，上电有短时 PWM 脉冲，谨慎用于敏感执行器。",
+      "five_volt_tolerant": false
+    },
+    "GPIO6": { "pin_num": "20", "functions": ["FLASH_CLK"], "direction": "reserved", "reserved_reason": "内部 SPI Flash 时钟总线，严禁外接任何用户外设！", "five_volt_tolerant": false },
+    "GPIO7": { "pin_num": "21", "functions": ["FLASH_D0"], "direction": "reserved", "reserved_reason": "内部 SPI Flash 数据线，严禁复用！", "five_volt_tolerant": false },
+    "GPIO8": { "pin_num": "22", "functions": ["FLASH_D1"], "direction": "reserved", "reserved_reason": "内部 SPI Flash 数据线，严禁复用！", "five_volt_tolerant": false },
+    "GPIO11": { "pin_num": "19", "functions": ["FLASH_CMD"], "direction": "reserved", "reserved_reason": "内部 SPI Flash 命令线，严禁复用！", "five_volt_tolerant": false },
+    "GPIO12": {
+      "pin_num": "14",
+      "functions": ["GPIO", "SPI", "PWM", "ADC2"],
+      "direction": "io",
+      "strapping": true,
+      "strapping_rule": "MTDI Flash 电压选择 Strapping 脚：上电被强上拉会将内部 LDO 误设为 1.8V，导致 3.3V Flash 彻底无法启动！",
+      "strapping_forbidden_pull": "pull_up",
+      "five_volt_tolerant": false
+    },
+    "GPIO13": { "pin_num": "16", "functions": ["GPIO", "PWM", "SPI", "I2C", "I2S", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO14": { "pin_num": "13", "functions": ["GPIO", "PWM", "SPI", "I2C", "I2S"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO16": { "pin_num": "27", "functions": ["GPIO", "UART", "PWM", "I2C", "SPI", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO17": { "pin_num": "28", "functions": ["GPIO", "UART", "PWM", "I2C", "SPI", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO18": { "pin_num": "30", "functions": ["GPIO", "SPI", "I2C", "PWM", "I2S", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO19": { "pin_num": "31", "functions": ["GPIO", "SPI", "I2C", "PWM", "I2S", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO21": { "pin_num": "33", "functions": ["GPIO", "I2C", "PWM", "SPI", "I2S", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO22": { "pin_num": "36", "functions": ["GPIO", "I2C", "PWM", "SPI", "I2S", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO23": { "pin_num": "37", "functions": ["GPIO", "SPI", "I2C", "PWM", "I2S", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO25": { "pin_num": "10", "functions": ["GPIO", "DAC", "PWM", "I2S", "I2C", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO26": { "pin_num": "11", "functions": ["GPIO", "DAC", "PWM", "I2S", "I2C", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO27": { "pin_num": "12", "functions": ["GPIO", "PWM", "I2S", "I2C", "SPI", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO32": { "pin_num": "8", "functions": ["GPIO", "ADC1", "PWM", "I2C", "SPI", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO33": { "pin_num": "9", "functions": ["GPIO", "ADC1", "PWM", "I2C", "SPI", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO34": { "pin_num": "6", "functions": ["ADC1", "INPUT"], "direction": "input_only", "strapping": false, "five_volt_tolerant": false },
+    "GPIO35": { "pin_num": "7", "functions": ["ADC1", "INPUT"], "direction": "input_only", "strapping": false, "five_volt_tolerant": false },
+    "GPIO36": { "pin_num": "4", "functions": ["ADC1", "INPUT"], "direction": "input_only", "strapping": false, "five_volt_tolerant": false },
+    "GPIO39": { "pin_num": "5", "functions": ["ADC1", "INPUT"], "direction": "input_only", "strapping": false, "five_volt_tolerant": false },
+    "EN": { "pin_num": "3", "functions": ["RESET"], "direction": "reset", "five_volt_tolerant": false },
+    "3V3": { "pin_num": "2", "functions": ["POWER"], "direction": "power", "five_volt_tolerant": false },
+    "GND": { "pin_num": "1", "functions": ["GND"], "direction": "power", "five_volt_tolerant": false }
+  }
+}

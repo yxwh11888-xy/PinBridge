@@ -15,10 +15,10 @@ USER_END = "// === PINBRIDGE:USER_CODE_END ==="
 
 def _pin_macro_value(pin_name: str, family: str) -> str:
     up = pin_name.upper()
-    if family == "esp32":
+    if family in ("esp32", "rp2040"):
         m = re.search(r"(\d+)", up)
         return m.group(1) if m else up
-    return up  # STM32 Arduino uses PA0 / PB6 / PC13 directly
+    return up  # STM32 / CH32V Arduino uses PA0 / PB6 / PC13 directly
 
 
 def _extract_preserved_user_block(existing_file: Path) -> str | None:
@@ -265,6 +265,50 @@ void pinbridge_user_loop() {
 
     (out / "docs" / "SMOKE_CHECKLIST.md").write_text("\n".join(md_lines) + "\n", encoding="utf-8")
     generated_files.append("docs/SMOKE_CHECKLIST.md")
+
+    # 7. docs/PINOUT_HANDOFF.md (软硬接口交接表 — 替代易出错的人工 Excel 引脚表)
+    handoff_lines = [
+        f"# {ir.project_name} 软硬接口交接规范（Hardware ↔ Firmware Handoff）",
+        "",
+        "> 本文件由 PinBridge 从 `.eprj3` 原理图与 PCB 源数据确定性自动生成，作为硬件与嵌入式团队的唯一单一事实源（Single Source of Truth）。",
+        "",
+        f"- **主控芯片**：`{chip['chip_id']}`（位号 `{ir.mcu_designator}`，参考手册：{chip.get('datasheet_ref', '-')}）",
+        f"- **PlatformIO 目标**：`{pio_cfg['platform']}` / `{pio_cfg['board']}` / `{pio_cfg['framework']}`",
+        f"- **供电网络**：`{', '.join(ir.power_rails) or '-'}`",
+        "",
+        "## 一、外设信号 ↔ 主控引脚 ↔ 固件宏定义映射表",
+        "",
+        "| 外设位号 | 器件型号 | 总线类型 | 外设信号 | 主控引脚 | 原理图网络 | 固件宏定义 (`board_pins.h`) | I2C 地址 |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for pb in ir.peripherals:
+        prefix = re.sub(r"[^A-Za-z0-9]+", "_", f"{pb.designator}_{pb.bus_type}").upper()
+        for sig, mpin in sorted(pb.signal_to_mcu_pin.items()):
+            sig_clean = re.sub(r"[^A-Za-z0-9]+", "_", sig).upper()
+            macro = f"PIN_{prefix}_{sig_clean}"
+            net_n = pb.signal_to_net.get(sig, "")
+            handoff_lines.append(
+                f"| `{pb.designator}` | {pb.device_name} | `{pb.bus_type}` | `{sig}` | `{mpin}` | `{net_n}` | `{macro}` | `{pb.i2c_address or '-'}` |"
+            )
+
+    handoff_lines.extend(
+        [
+            "",
+            "## 二、PCB 测试点物理定位（回板点亮 / 产测排障）",
+            "",
+            "| 测试点 | 网络名 | X 坐标 (mm) | Y 坐标 (mm) | 所在层 |",
+            "|---|---|---|---|---|",
+        ]
+    )
+    for tp in ir.test_points:
+        handoff_lines.append(
+            f"| `{tp['designator']}` | `{tp['net']}` | {tp['x_mm']} | {tp['y_mm']} | {tp['layer']} |"
+        )
+    if not ir.test_points:
+        handoff_lines.append("| （暂未定义 TP 测试点） | — | — | — | — |")
+
+    (out / "docs" / "PINOUT_HANDOFF.md").write_text("\n".join(handoff_lines) + "\n", encoding="utf-8")
+    generated_files.append("docs/PINOUT_HANDOFF.md")
 
     # Optional real PlatformIO compile
     compile_attempted = False

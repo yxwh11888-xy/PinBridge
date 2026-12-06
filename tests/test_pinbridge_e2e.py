@@ -19,8 +19,9 @@ EXAMPLES = ROOT / "examples"
 def test_chip_registry_loads_all_schemas() -> None:
     reg = ChipRegistry()
     chips = {c["chip_id"] for c in reg.list_chips()}
-    assert {"ESP32-S3", "ESP32-C3", "STM32F103C8T6"}.issubset(chips)
+    assert {"ESP32-S3", "ESP32-C3", "ESP32", "STM32F103C8T6", "RP2040", "CH32V307VCT6"}.issubset(chips)
     assert reg.resolve("ESP32-S3-WROOM-1-N16R8")["chip_id"] == "ESP32-S3"
+    assert reg.resolve("WCH-CH32V307")["chip_id"] == "CH32V307VCT6"
 
 
 def test_g1_and_g3_normal_case_esp32s3_ai_badge(tmp_path: Path) -> None:
@@ -216,3 +217,26 @@ def test_studio_local_import_browse_zip_and_mcp_api(tmp_path: Path) -> None:
     assert up["ok"] is True
     assert up["mcu_chip"] == "STM32F103C8T6"
     assert Path(up["project_path"]).is_dir()
+
+    # 4. Downloadable buildable firmware + handoff ZIP export
+    r_dl = client.post("/api/build/download-zip", json={"project_path": "esp32s3_ai_badge"})
+    assert r_dl.status_code == 200
+    assert r_dl.headers["content-type"] == "application/zip"
+    with zipfile.ZipFile(io.BytesIO(r_dl.content)) as zf:
+        names = set(zf.namelist())
+        assert "esp32s3_ai_badge_firmware/platformio.ini" in names
+        assert "esp32s3_ai_badge_firmware/include/board_pins.h" in names
+        assert "esp32s3_ai_badge_firmware/docs/PINOUT_HANDOFF.md" in names
+        assert "esp32s3_ai_badge_firmware/docs/SMOKE_CHECKLIST.md" in names
+
+
+def test_cross_mcu_migration_to_domestic_ch32v307_and_rp2040(tmp_path: Path) -> None:
+    """Verify domestic RISC-V (CH32V307VCT6) and RP2040 cross-MCU migration & handoff generation."""
+    src_ir = parse_eprj3_project(EXAMPLES / "stm32f103_sensor_node")
+    for target in ("CH32V307VCT6", "RP2040"):
+        mig_ir, _ = plan_cross_mcu_migration(src_ir, target)
+        assert mig_ir.mcu_chip == target
+        chk = check_hardware_conflicts(mig_ir)
+        assert chk.passed is True
+        fw = generate_firmware_project(mig_ir, tmp_path / f"fw_{target}", run_compile=False)
+        assert "docs/PINOUT_HANDOFF.md" in fw.generated_files

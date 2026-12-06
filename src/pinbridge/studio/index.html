@@ -406,6 +406,7 @@
     <div class="hero-actions">
       <button class="btn btn-danger" id="btnFix" style="display:none;" onclick="runFix()">🛠️ 一键受控修复（安全副本 + CLI脚本）</button>
       <button class="btn btn-primary" id="btnBuild" onclick="runBuild(false)">💻 一键生成 BSP & 防炸板自检固件</button>
+      <button class="btn btn-outline" id="btnDownloadZip" onclick="downloadFirmwareZip()">📦 导出固件+交接表 ZIP</button>
       <button class="btn btn-outline" id="btnCompile" onclick="runBuild(true)">⚙️ PlatformIO 真编译</button>
       <button class="btn btn-soft" onclick="runAiAdvise()">🧠 AI 顾问深度解读</button>
     </div>
@@ -500,9 +501,12 @@
       <div id="pane_diff" style="display:none;">
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
           <button class="btn btn-primary" onclick="runSyncDemo()">🔄 运行案例 3：挪脚改版增量同步（验证业务代码零破坏）</button>
-          <select id="migTarget" class="inp" style="width:200px;">
-            <option value="ESP32-C3">目标主控：ESP32-C3</option>
-            <option value="ESP32-S3">目标主控：ESP32-S3</option>
+          <select id="migTarget" class="inp" style="width:240px;">
+            <option value="ESP32-C3">目标主控：ESP32-C3 (RISC-V Wi-Fi)</option>
+            <option value="ESP32-S3">目标主控：ESP32-S3 (AI 语音/屏幕)</option>
+            <option value="CH32V307VCT6">目标主控：CH32V307 (沁恒国产 RISC-V)</option>
+            <option value="RP2040">目标主控：RP2040 (Raspberry Pi Pico)</option>
+            <option value="ESP32">目标主控：ESP32-WROOM-32 (经典款)</option>
           </select>
           <button class="btn btn-outline" onclick="runMigrateDemo()">🚀 运行案例 4：STM32F103 → 跨主控迁移</button>
         </div>
@@ -583,7 +587,7 @@
         <div style="font-size:28px;margin-bottom:6px;">📦</div>
         <div style="font-size:14px;font-weight:700;">点击选择或拖拽 .eprj3 工程文件夹打包的 .zip 文件到此处</div>
         <div style="font-size:12px;color:var(--text-3);margin-top:4px;">支持嘉立创EDA专业版导出的完整工程目录压缩包（自动防 Zip-Slip 安全校验并立即解析）</div>
-        <input type="file" id="zipFileInput" accept=".zip" style="display:none;" onchange="handleZipFile(this.files[0])" />
+        <input type="file" id="zipFileInput" accept=".zip,.epro" style="display:none;" onchange="handleZipFile(this.files[0])" />
       </div>
       <div id="zipStatus" style="margin-top:10px;font-size:12.5px;color:var(--text-2);"></div>
     </div>
@@ -1154,6 +1158,33 @@ function copyCurrentCode() {
   const txt = state.codeFiles[state.activeCodeFile] || "";
   if (!txt) return;
   navigator.clipboard.writeText(txt).then(() => showToast("已复制到剪贴板"));
+}
+
+async function downloadFirmwareZip() {
+  if (!state.check?.passed) {
+    showToast("请先点击【一键受控修复】消除致命冲突后再导出固件包！");
+    return;
+  }
+  showToast("正在打包可烧录 PlatformIO 固件 + 软硬交接文档 ZIP...");
+  const res = await fetch("/api/build/download-zip", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ project_path: state.currentProject })
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    showToast(err.detail || "导出失败");
+    return;
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${(state.ir?.project_name || 'pinbridge')}_firmware.zip`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  showToast("✅ 已开始下载完整可烧录固件 + 软硬交接表 ZIP 包！");
 }
 
 async function runSyncDemo() {

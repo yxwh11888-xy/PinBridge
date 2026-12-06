@@ -1,0 +1,44 @@
+{
+  "chip_id": "CH32V307VCT6",
+  "aliases": ["CH32V307", "CH32V307VCT6", "WCH-CH32V307", "CH32V307RCT6"],
+  "family": "ch32v",
+  "datasheet_ref": "WCH CH32V307DS0 数据手册 (沁恒国产 32 位 RISC-V 互联型 MCU)",
+  "vdd_nominal": 3.3,
+  "vdd_max": 3.6,
+  "platformio": {
+    "platform": "ch32v",
+    "board": "genericCH32V307VCT6",
+    "framework": "arduino"
+  },
+  "pins": {
+    "PA0": { "pin_num": "23", "functions": ["GPIO", "ADC", "PWM", "UART"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA1": { "pin_num": "24", "functions": ["GPIO", "ADC", "PWM", "UART"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA2": { "pin_num": "25", "functions": ["GPIO", "ADC", "UART", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA3": { "pin_num": "26", "functions": ["GPIO", "ADC", "UART", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA4": { "pin_num": "29", "functions": ["GPIO", "ADC", "SPI", "DAC"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA5": { "pin_num": "30", "functions": ["GPIO", "ADC", "SPI", "DAC"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA6": { "pin_num": "31", "functions": ["GPIO", "ADC", "SPI", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA7": { "pin_num": "32", "functions": ["GPIO", "ADC", "SPI", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA9": { "pin_num": "68", "functions": ["GPIO", "UART", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PA10": { "pin_num": "69", "functions": ["GPIO", "UART", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PA13": { "pin_num": "72", "functions": ["SWDIO"], "direction": "reserved", "reserved_reason": "WCH-Link 调试口 SWDIO，普通 IO 复用会导致无法下载仿真。", "five_volt_tolerant": true },
+    "PA14": { "pin_num": "76", "functions": ["SWCLK"], "direction": "reserved", "reserved_reason": "WCH-Link 调试口 SWCLK，普通 IO 复用会导致无法下载仿真。", "five_volt_tolerant": true },
+    "PB6": { "pin_num": "92", "functions": ["GPIO", "I2C", "PWM", "UART"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PB7": { "pin_num": "93", "functions": ["GPIO", "I2C", "PWM", "UART"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PB10": { "pin_num": "47", "functions": ["GPIO", "I2C", "UART", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PB11": { "pin_num": "48", "functions": ["GPIO", "I2C", "UART", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PC13": { "pin_num": "7", "functions": ["GPIO"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "BOOT0": {
+      "pin_num": "94",
+      "functions": ["BOOT"],
+      "direction": "io",
+      "strapping": true,
+      "strapping_rule": "启动模式选择脚：正常从用户 Flash 启动须保持低电平，严禁强上拉至 3V3。",
+      "strapping_forbidden_pull": "pull_up",
+      "five_volt_tolerant": false
+    },
+    "NRST": { "pin_num": "14", "functions": ["RESET"], "direction": "reset", "five_volt_tolerant": false },
+    "3V3": { "pin_num": "11", "functions": ["POWER"], "direction": "power", "five_volt_tolerant": false },
+    "GND": { "pin_num": "10", "functions": ["GND"], "direction": "power", "five_volt_tolerant": false }
+  }
+}

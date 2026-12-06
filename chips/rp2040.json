@@ -1,0 +1,41 @@
+{
+  "chip_id": "RP2040",
+  "aliases": ["RP2040", "RASPBERRY-PI-PICO", "PICO", "RP2040-ZERO"],
+  "family": "rp2040",
+  "datasheet_ref": "RP2040 Datasheet (Section 1.4.3 GPIO Functions & Section 2.19 IO Bank0)",
+  "vdd_nominal": 3.3,
+  "vdd_max": 3.63,
+  "platformio": {
+    "platform": "raspberrypi",
+    "board": "pico",
+    "framework": "arduino"
+  },
+  "pins": {
+    "GP0": { "pin_num": "2", "functions": ["GPIO", "UART", "I2C", "SPI", "PWM", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GP1": { "pin_num": "3", "functions": ["GPIO", "UART", "I2C", "SPI", "PWM", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GP2": { "pin_num": "4", "functions": ["GPIO", "I2C", "SPI", "PWM", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GP3": { "pin_num": "5", "functions": ["GPIO", "I2C", "SPI", "PWM", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GP4": { "pin_num": "6", "functions": ["GPIO", "UART", "I2C", "SPI", "PWM", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GP5": { "pin_num": "7", "functions": ["GPIO", "UART", "I2C", "SPI", "PWM", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GP6": { "pin_num": "8", "functions": ["GPIO", "I2C", "SPI", "PWM", "I2S", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GP7": { "pin_num": "9", "functions": ["GPIO", "I2C", "SPI", "PWM", "I2S", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GP8": { "pin_num": "11", "functions": ["GPIO", "UART", "I2C", "SPI", "PWM", "I2S", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GP9": { "pin_num": "12", "functions": ["GPIO", "UART", "I2C", "SPI", "PWM", "I2S", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GP10": { "pin_num": "13", "functions": ["GPIO", "I2C", "SPI", "PWM", "I2S", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GP11": { "pin_num": "14", "functions": ["GPIO", "I2C", "SPI", "PWM", "I2S", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GP12": { "pin_num": "15", "functions": ["GPIO", "UART", "I2C", "SPI", "PWM", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GP13": { "pin_num": "16", "functions": ["GPIO", "UART", "I2C", "SPI", "PWM", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GP14": { "pin_num": "17", "functions": ["GPIO", "I2C", "SPI", "PWM", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GP15": { "pin_num": "18", "functions": ["GPIO", "I2C", "SPI", "PWM", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GP16": { "pin_num": "27", "functions": ["GPIO", "UART", "I2C", "SPI", "PWM", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GP17": { "pin_num": "28", "functions": ["GPIO", "UART", "I2C", "SPI", "PWM", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GP18": { "pin_num": "29", "functions": ["GPIO", "I2C", "SPI", "PWM", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GP19": { "pin_num": "30", "functions": ["GPIO", "I2C", "SPI", "PWM", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GP26": { "pin_num": "38", "functions": ["GPIO", "ADC", "I2C", "PWM", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GP27": { "pin_num": "39", "functions": ["GPIO", "ADC", "I2C", "PWM", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GP28": { "pin_num": "40", "functions": ["GPIO", "ADC", "PWM", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "RUN": { "pin_num": "26", "functions": ["RESET"], "direction": "reset", "five_volt_tolerant": false },
+    "3V3": { "pin_num": "1", "functions": ["POWER"], "direction": "power", "five_volt_tolerant": false },
+    "GND": { "pin_num": "57", "functions": ["GND"], "direction": "power", "five_volt_tolerant": false }
+  }
+}

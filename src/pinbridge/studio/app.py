@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import base64
+import io
 import sys
+import zipfile
 from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from pydantic import BaseModel
 
 from pinbridge import __version__
@@ -233,11 +235,40 @@ def api_build(req: ProjectReq) -> dict[str, Any]:
     out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{ir.project_name}"
     res = generate_firmware_project(ir, out_dir, run_compile=req.run_compile)
     previews: dict[str, str] = {}
-    for rel in ["include/board_pins.h", "src/bsp_init.cpp", "src/smoke_test.cpp", "src/user_app.cpp", "platformio.ini"]:
+    for rel in [
+        "include/board_pins.h",
+        "src/bsp_init.cpp",
+        "src/smoke_test.cpp",
+        "src/user_app.cpp",
+        "platformio.ini",
+        "docs/PINOUT_HANDOFF.md",
+    ]:
         fp = out_dir / rel
         if fp.is_file():
             previews[rel] = fp.read_text(encoding="utf-8")
     return {"build": res.model_dump(), "previews": previews}
+
+
+@app.post("/api/build/download-zip")
+def api_build_download_zip(req: ProjectReq) -> StreamingResponse:
+    """Package the full buildable PlatformIO firmware + handoff docs as a downloadable ZIP."""
+    proj = _resolve_project(req.project_path)
+    ir = parse_eprj3_project(proj)
+    check = check_hardware_conflicts(ir)
+    if not check.passed:
+        raise HTTPException(status_code=400, detail=f"存在 {check.critical_count} 个致命冲突，请先修复后再导出固件包！")
+    out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{ir.project_name}"
+    generate_firmware_project(ir, out_dir, run_compile=False)
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for f in sorted(out_dir.rglob("*")):
+            if f.is_file() and ".pio" not in f.parts:
+                zf.write(f, arcname=f"{ir.project_name}_firmware/{f.relative_to(out_dir).as_posix()}")
+    buf.seek(0)
+    safe_name = "".join(ch if ch.isalnum() or ch in ("_", "-") else "_" for ch in ir.project_name) or "pinbridge"
+    headers = {"Content-Disposition": f'attachment; filename="{safe_name}_firmware.zip"'}
+    return StreamingResponse(buf, media_type="application/zip", headers=headers)
 
 
 @app.post("/api/sync")
