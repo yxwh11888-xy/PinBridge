@@ -145,6 +145,14 @@ def index() -> str:
     return (STATIC_DIR / "index.html").read_text(encoding="utf-8")
 
 
+@app.get("/design-lab", response_class=HTMLResponse)
+def design_lab() -> str:
+    demo = get_project_root() / "docs" / "ui_design_concepts.html"
+    if not demo.is_file():
+        raise HTTPException(status_code=404, detail="Design concepts preview not found")
+    return demo.read_text(encoding="utf-8")
+
+
 @app.get("/api/overview")
 def api_overview() -> dict[str, Any]:
     root = get_project_root()

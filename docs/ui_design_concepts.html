@@ -1,0 +1,831 @@
+<!doctype html>
+<html lang="zh-CN" data-theme-id="pine-gold">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>PinBridge 创意商业 UI 提案 — 基于参考图重塑</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      min-height: 100%;
+      font-family: "PingFang SC", "Inter", "Microsoft YaHei", -apple-system, sans-serif;
+      font-size: 13px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+    button { font-family: inherit; cursor: pointer; border: none; background: none; }
+    svg.ic { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+
+    /* =====================================================================
+       PREVIEW BAR (Fixed top selector)
+       ===================================================================== */
+    .preview-bar {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      background: #1a1f24;
+      color: #f3f5f7;
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      box-shadow: 0 4px 18px rgba(0,0,0,0.18);
+    }
+    .pb-left { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 13.5px; }
+    .pb-tag { font-size: 11px; padding: 3px 9px; border-radius: 99px; background: rgba(255,255,255,0.12); color: #d5dde5; font-weight: 500; }
+    .pb-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    .pb-tab {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 7px 14px; border-radius: 99px;
+      background: rgba(255,255,255,0.08); color: #cbd5e1;
+      font-size: 12.5px; font-weight: 500;
+      transition: all 0.15s;
+    }
+    .pb-tab:hover { background: rgba(255,255,255,0.16); color: #fff; }
+    .pb-tab.active { background: #ffffff; color: #1a1f24; font-weight: 600; }
+    .sw { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+
+    .pb-right { display: flex; gap: 8px; align-items: center; }
+    .pb-mini {
+      padding: 6px 12px; border-radius: 99px; font-size: 12px;
+      background: rgba(255,255,255,0.12); color: #f8fafc; text-decoration: none;
+    }
+    .pb-mini:hover { background: rgba(255,255,255,0.22); }
+
+    /* =====================================================================
+       THEME 1: 松青沉金 · 雕塑导航台 (源自图4 Flights + 图3 PinHome)
+       ===================================================================== */
+    [data-theme-id="pine-gold"] {
+      --outer-bg: #dfe7e6;
+      --app-bg: #f4f7f6;
+      --rail-bg: #2e4847;
+      --rail-text: rgba(255, 255, 255, 0.78);
+      --rail-active-text: #2e4847;
+      --rail-icon-active: #c89b3c;
+      --card-bg: #ffffff;
+      --card-shadow: 0 10px 28px rgba(30, 56, 55, 0.06);
+      --text-main: #213433;
+      --text-sub: #6c807f;
+      --hero-1-bg: #cfa037;
+      --hero-1-text: #ffffff;
+      --hero-2-bg: #3b5857;
+      --hero-2-text: #ffffff;
+      --hero-3-bg: #293f3e;
+      --hero-3-text: #ffffff;
+      --cta-bg: #cfa037;
+      --cta-text: #ffffff;
+      --pill-bg: #edf3f2;
+      --pill-text: #2e4847;
+      --ok: #25855a;
+      --ok-soft: #e6f6ef;
+      --err: #c93b32;
+      --err-soft: #fdeceb;
+      --ring-a: #cfa037;
+      --ring-b: #2e4847;
+      --ring-c: #269c92;
+      --pcb-bg: #214038;
+      --pcb-border: #cfa037;
+    }
+
+    /* =====================================================================
+       THEME 2: 翡翠湖绿 · 轻盈卡片空间 (源自图3 PinHome + 图6 MedBoard)
+       ===================================================================== */
+    [data-theme-id="jade-bright"] {
+      --outer-bg: #d9f2ef;
+      --app-bg: #f8fbfb;
+      --rail-bg: #189890;
+      --rail-text: rgba(255, 255, 255, 0.86);
+      --rail-active-text: #137872;
+      --rail-icon-active: #189890;
+      --card-bg: #ffffff;
+      --card-shadow: 0 10px 26px rgba(18, 120, 114, 0.07);
+      --text-main: #1b2e35;
+      --text-sub: #6f868c;
+      --hero-1-bg: #189890;
+      --hero-1-text: #ffffff;
+      --hero-2-bg: #6aa9f4;
+      --hero-2-text: #ffffff;
+      --hero-3-bg: #f7c948;
+      --hero-3-text: #2d2610;
+      --cta-bg: #f7c948;
+      --cta-text: #2d2610;
+      --pill-bg: #e7f6f5;
+      --pill-text: #137872;
+      --ok: #158f74;
+      --ok-soft: #e4f7f2;
+      --err: #dc4a46;
+      --err-soft: #feeeed;
+      --ring-a: #189890;
+      --ring-b: #f7c948;
+      --ring-c: #6aa9f4;
+      --pcb-bg: #174c45;
+      --pcb-border: #f7c948;
+    }
+
+    /* =====================================================================
+       THEME 3: 呼吸感仪表 · 柔白高阶数据台 (源自图2 Superpower + 图1 综合平台)
+       ===================================================================== */
+    [data-theme-id="airy-gauge"] {
+      --outer-bg: #e7eef6;
+      --app-bg: #f5f7fa;
+      --rail-bg: #ffffff;
+      --rail-text: #5f6c7b;
+      --rail-active-text: #111827;
+      --rail-icon-active: #111827;
+      --card-bg: #ffffff;
+      --card-shadow: 0 8px 26px rgba(31, 45, 61, 0.055);
+      --text-main: #18202c;
+      --text-sub: #748294;
+      --hero-1-bg: #79a737;
+      --hero-1-text: #ffffff;
+      --hero-2-bg: #d97a36;
+      --hero-2-text: #ffffff;
+      --hero-3-bg: #273240;
+      --hero-3-text: #ffffff;
+      --cta-bg: #18202c;
+      --cta-text: #ffffff;
+      --pill-bg: #edf1f6;
+      --pill-text: #334155;
+      --ok: #5c9826;
+      --ok-soft: #eef7e3;
+      --err: #d6453d;
+      --err-soft: #fdeceb;
+      --ring-a: #79a737;
+      --ring-b: #d97a36;
+      --ring-c: #4a7fd4;
+      --pcb-bg: #203b31;
+      --pcb-border: #e0b34c;
+    }
+
+    /* =====================================================================
+       OUTER STAGE & SCULPTED SHELL
+       ===================================================================== */
+    .stage {
+      background: var(--outer-bg);
+      min-height: calc(100vh - 52px);
+      padding: 20px 26px 28px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      transition: background 0.25s;
+    }
+
+    .app-frame {
+      width: 100%;
+      max-width: 1380px;
+      min-height: 790px;
+      background: var(--app-bg);
+      border-radius: 28px;
+      box-shadow: 0 24px 64px rgba(15, 32, 34, 0.14);
+      display: grid;
+      grid-template-columns: 236px minmax(0, 1fr);
+      overflow: hidden;
+      transition: background 0.25s;
+    }
+
+    /* === Sculpted Colored Left Rail with Inverted-Radius Active Tab === */
+    .rail {
+      background: var(--rail-bg);
+      color: var(--rail-text);
+      padding: 26px 0 22px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      transition: background 0.25s;
+    }
+    [data-theme-id="airy-gauge"] .rail {
+      border-right: 1px solid rgba(15, 23, 42, 0.06);
+      padding-right: 14px;
+    }
+
+    .rail-brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 0 14px 22px 6px;
+    }
+    .rail-logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: var(--cta-bg);
+      color: var(--cta-text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.16);
+    }
+    .rail-title { font-size: 16px; font-weight: 700; color: #ffffff; letter-spacing: -0.2px; }
+    .rail-sub { font-size: 11px; opacity: 0.72; }
+    [data-theme-id="airy-gauge"] .rail-title { color: var(--text-main); }
+
+    .rail-nav { display: flex; flex-direction: column; gap: 4px; }
+    .rail-sec {
+      font-size: 10.5px;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      opacity: 0.55;
+      padding: 10px 10px 4px;
+    }
+
+    /* THE SIGNATURE INVERTED-RADIUS TAB FROM IMAGE 3 & 4 */
+    .nav-item {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 16px 11px 14px;
+      border-radius: 26px 0 0 26px;
+      color: var(--rail-text);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    .nav-item:hover { color: #ffffff; }
+    [data-theme-id="airy-gauge"] .nav-item {
+      border-radius: 14px;
+    }
+    [data-theme-id="airy-gauge"] .nav-item:hover {
+      background: #f1f5f9;
+      color: var(--text-main);
+    }
+    .nav-item.active {
+      background: var(--app-bg);
+      color: var(--rail-active-text);
+      font-weight: 700;
+    }
+    [data-theme-id="airy-gauge"] .nav-item.active {
+      background: #18202c;
+      color: #ffffff;
+    }
+    /* Smooth concave corner curves on top & bottom right of active tab! */
+    [data-theme-id="pine-gold"] .nav-item.active::before,
+    [data-theme-id="jade-bright"] .nav-item.active::before {
+      content: "";
+      position: absolute;
+      right: 0;
+      top: -18px;
+      width: 18px;
+      height: 18px;
+      background: radial-gradient(circle at 0 0, transparent 18px, var(--app-bg) 18.5px);
+      pointer-events: none;
+    }
+    [data-theme-id="pine-gold"] .nav-item.active::after,
+    [data-theme-id="jade-bright"] .nav-item.active::after {
+      content: "";
+      position: absolute;
+      right: 0;
+      bottom: -18px;
+      width: 18px;
+      height: 18px;
+      background: radial-gradient(circle at 0 18px, transparent 18px, var(--app-bg) 18.5px);
+      pointer-events: none;
+    }
+    .nav-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .nav-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nav-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .nav-dot.ok { background: #34d399; }
+    .nav-dot.err { background: #f87171; }
+    .nav-mcu { font-family: "JetBrains Mono", monospace; font-size: 10px; opacity: 0.72; flex-shrink: 0; }
+
+    /* Bottom Hardware Card in Rail (inspired by Image 3 & 4 bottom card) */
+    .rail-foot-card {
+      margin: 16px 18px 0 2px;
+      padding: 14px;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.10);
+      color: #ffffff;
+    }
+    [data-theme-id="airy-gauge"] .rail-foot-card {
+      margin-right: 0;
+      background: #f2f5f9;
+      color: var(--text-main);
+    }
+    .rail-foot-btn {
+      margin-top: 10px;
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 99px;
+      background: var(--cta-bg);
+      color: var(--cta-text);
+      font-size: 12px;
+      font-weight: 700;
+      text-align: center;
+    }
+
+    /* === Right Main Canvas === */
+    .canvas {
+      padding: 24px 28px 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      min-width: 0;
+    }
+
+    /* Top Header inside Canvas */
+    .c-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .c-title-block h1 {
+      font-size: 22px;
+      font-weight: 750;
+      color: var(--text-main);
+      letter-spacing: -0.4px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .c-title-sub { font-size: 12.5px; color: var(--text-sub); margin-top: 2px; }
+    .c-actions { display: flex; align-items: center; gap: 10px; }
+    .pill-btn {
+      display: inline-flex; align-items: center; gap: 7px;
+      height: 38px; padding: 0 18px; border-radius: 99px;
+      background: var(--card-bg); color: var(--text-main);
+      font-size: 12.5px; font-weight: 600;
+      box-shadow: var(--card-shadow);
+    }
+    .pill-btn:hover { transform: translateY(-1px); }
+    .pill-btn.cta { background: var(--cta-bg); color: var(--cta-text); }
+    .pill-btn.err { background: var(--err); color: #ffffff; }
+
+    /* Top 3 Sculptural Hero Cards (inspired by Image 4 & Image 2!) */
+    .hero-row {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 1020px) { .hero-row { grid-template-columns: 1fr; } }
+
+    .hero-card {
+      border-radius: 20px;
+      padding: 18px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: var(--card-shadow);
+    }
+    .hero-card.h1 { background: var(--hero-1-bg); color: var(--hero-1-text); }
+    .hero-card.h2 { background: var(--hero-2-bg); color: var(--hero-2-text); }
+    .hero-card.h3 { background: var(--hero-3-bg); color: var(--hero-3-text); }
+
+    .hero-kicker { font-size: 11.5px; opacity: 0.84; font-weight: 500; }
+    .hero-big { font-size: 30px; font-weight: 800; letter-spacing: -0.6px; margin-top: 4px; line-height: 1.1; }
+    .hero-meta { font-size: 11.5px; opacity: 0.82; margin-top: 6px; }
+    .hero-art {
+      width: 64px; height: 64px; border-radius: 18px;
+      background: rgba(255, 255, 255, 0.16);
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+
+    /* Middle Visual Deck: Large Rounded White Cards (Zero Wireframe Clutter) */
+    .deck-grid {
+      display: grid;
+      grid-template-columns: 1.45fr 0.95fr;
+      gap: 18px;
+      flex: 1;
+      min-height: 0;
+    }
+    @media (max-width: 1080px) { .deck-grid { grid-template-columns: 1fr; } }
+
+    .soft-card {
+      background: var(--card-bg);
+      border-radius: 22px;
+      padding: 20px 22px;
+      box-shadow: var(--card-shadow);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .sc-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .sc-title { font-size: 15px; font-weight: 700; color: var(--text-main); }
+    .seg-pills {
+      display: inline-flex; padding: 3px; border-radius: 99px; background: var(--pill-bg); gap: 3px;
+    }
+    .seg-p {
+      padding: 4px 12px; border-radius: 99px; font-size: 11.5px; font-weight: 600; color: var(--text-sub);
+    }
+    .seg-p.active { background: #ffffff; color: var(--text-main); box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
+
+    /* Dual Visual Frame inside the Soft Card */
+    .vis-split {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      min-height: 310px;
+    }
+    .vis-box {
+      border-radius: 16px;
+      background: var(--app-bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      position: relative;
+    }
+    .vis-label {
+      position: absolute; top: 10px; left: 12px;
+      font-size: 11px; font-weight: 600; color: var(--text-sub);
+    }
+
+    /* Right Column: Donut Gauge + Clean Bus/Issue List (like Image 4 & Image 1!) */
+    .right-stack { display: flex; flex-direction: column; gap: 16px; }
+    .donut-row {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+    .donut-legend { display: flex; flex-direction: column; gap: 7px; flex: 1; }
+    .dl-item { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--text-main); }
+    .dl-left { display: flex; align-items: center; gap: 7px; }
+    .dl-dot { width: 9px; height: 9px; border-radius: 3px; }
+
+    .clean-list { display: flex; flex-direction: column; gap: 9px; }
+    .clean-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 11px 14px; border-radius: 14px; background: var(--app-bg);
+    }
+    .clean-row.err-row { background: var(--err-soft); }
+    .badge-soft {
+      padding: 3px 10px; border-radius: 99px; font-size: 11px; font-weight: 700;
+      background: var(--pill-bg); color: var(--pill-text);
+    }
+    .badge-soft.err { background: var(--err); color: #ffffff; }
+
+    /* Bottom Floating Action Pill Strip (No cluttered giant table) */
+    .foot-pills {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 12px 18px;
+      border-radius: 18px;
+      background: var(--card-bg);
+      box-shadow: var(--card-shadow);
+    }
+    .fp-group { display: flex; gap: 8px; flex-wrap: wrap; }
+    .fp-chip {
+      padding: 6px 14px; border-radius: 99px; background: var(--app-bg);
+      color: var(--text-main); font-size: 12px; font-weight: 600;
+    }
+    .fp-chip:hover { background: var(--pill-bg); }
+  </style>
+</head>
+<body>
+  <!-- Sticky Switcher Header -->
+  <div class="preview-bar">
+    <div class="pb-left">
+      <span>PinBridge 创意 UI 提案（基于你的 6 张参考图重塑）</span>
+      <span class="pb-tag">反向圆角雕塑导航 · 无生硬灰框 · 高辨识度配色</span>
+    </div>
+    <div class="pb-tabs">
+      <button class="pb-tab active" id="t_pine-gold" onclick="setTheme('pine-gold')">
+        <span class="sw" style="background:#2e4847;box-shadow:inset 0 0 0 3px #cfa037;"></span>
+        风格 1 · 松青沉金雕塑台（参考图 4）
+      </button>
+      <button class="pb-tab" id="t_jade-bright" onclick="setTheme('jade-bright')">
+        <span class="sw" style="background:#189890;box-shadow:inset 0 0 0 3px #f7c948;"></span>
+        风格 2 · 翡翠湖绿轻盈空间（参考图 3/6）
+      </button>
+      <button class="pb-tab" id="t_airy-gauge" onclick="setTheme('airy-gauge')">
+        <span class="sw" style="background:#79a737;box-shadow:inset 0 0 0 3px #d97a36;"></span>
+        风格 3 · 柔白呼吸感仪表台（参考图 1/2）
+      </button>
+    </div>
+    <div class="pb-right">
+      <button class="pb-mini" onclick="toggleBoard()">切换：正常板 / 5项故障板</button>
+      <a class="pb-mini" href="/">返回当前 Studio</a>
+    </div>
+  </div>
+
+  <!-- Main Visual Prototype Stage -->
+  <div class="stage">
+    <div class="app-frame">
+      <!-- Sculpted Left Navigation Rail -->
+      <aside class="rail">
+        <div>
+          <div class="rail-brand">
+            <div class="rail-logo">PB</div>
+            <div>
+              <div class="rail-title">PinBridge</div>
+              <div class="rail-sub">软硬协同工作台</div>
+            </div>
+          </div>
+
+          <div class="rail-nav">
+            <div class="rail-sec">工程项目</div>
+            <div class="nav-item active" id="navOk" onclick="setBoard('ok')">
+              <div class="nav-left"><span class="nav-dot ok"></span><span class="nav-name">沁恒工业通信网关</span></div>
+              <span class="nav-mcu">CH32V</span>
+            </div>
+            <div class="nav-item" id="navFault" onclick="setBoard('fault')">
+              <div class="nav-left"><span class="nav-dot err"></span><span class="nav-name">工业继电器控制板</span></div>
+              <span class="nav-mcu">ESP32</span>
+            </div>
+            <div class="nav-item" onclick="setBoard('ok')">
+              <div class="nav-left"><span class="nav-dot ok"></span><span class="nav-name">AI 随身语音徽章</span></div>
+              <span class="nav-mcu">S3</span>
+            </div>
+            <div class="nav-item" onclick="setBoard('ok')">
+              <div class="nav-left"><span class="nav-dot ok"></span><span class="nav-name">机器人底盘控制器</span></div>
+              <span class="nav-mcu">RP2040</span>
+            </div>
+            <div class="nav-item" onclick="setBoard('ok')">
+              <div class="nav-left"><span class="nav-dot ok"></span><span class="nav-name">电池传感监测节点</span></div>
+              <span class="nav-mcu">C3</span>
+            </div>
+            <div class="nav-item" onclick="setBoard('ok')">
+              <div class="nav-left"><span class="nav-dot ok"></span><span class="nav-name">STM32 温湿度节点</span></div>
+              <span class="nav-mcu">STM32</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="rail-foot-card">
+          <div style="font-size:12.5px;font-weight:700;">导入嘉立创工程</div>
+          <div style="font-size:11px;opacity:0.78;margin-top:2px;">支持本地 .eprj3 与实时会话</div>
+          <button class="rail-foot-btn">+ 导入本地工程</button>
+        </div>
+      </aside>
+
+      <!-- Airy Right Main Canvas -->
+      <main class="canvas">
+        <div class="c-head">
+          <div class="c-title-block">
+            <h1>
+              <span id="boardTitle">沁恒工业通信网关</span>
+              <span class="badge-soft mono" id="boardChip">CH32V307VCT6</span>
+            </h1>
+            <div class="c-title-sub" id="boardSub">国产 RISC-V 互联主控 · JLCEDA Pro 4.1.126 实时在线</div>
+          </div>
+          <div class="c-actions">
+            <button class="pill-btn err" id="btnEco" style="display:none;">一键 ECO 修复</button>
+            <button class="pill-btn cta" id="btnFw">生成 BSP 固件</button>
+            <button class="pill-btn">导出交接包 ZIP</button>
+          </div>
+        </div>
+
+        <!-- Top 3 Sculptural Hero Metric Cards -->
+        <section class="hero-row">
+          <div class="hero-card h1">
+            <div>
+              <div class="hero-kicker">电气安全评分</div>
+              <div class="hero-big mono" id="kpiScore">100 分</div>
+              <div class="hero-meta" id="kpiScoreSub">0 项致命冲突 · 可直接打板编译</div>
+            </div>
+            <div class="hero-art">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+            </div>
+          </div>
+
+          <div class="hero-card h2">
+            <div>
+              <div class="hero-kicker">识别外设与总线</div>
+              <div class="hero-big mono" id="kpiBus">5 路</div>
+              <div class="hero-meta" id="kpiBusSub">SPI 共享 · I2C 0x44 · RS485</div>
+            </div>
+            <div class="hero-art">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/></svg>
+            </div>
+          </div>
+
+          <div class="hero-card h3">
+            <div>
+              <div class="hero-kicker">PCB 物理尺寸 / 测试点</div>
+              <div class="hero-big mono" id="kpiPcb">59.9 × 40.6</div>
+              <div class="hero-meta" id="kpiPcbSub">单位 mm · 已定位 5 个黄金测试点</div>
+            </div>
+            <div class="hero-art">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+            </div>
+          </div>
+        </section>
+
+        <!-- Main Visual Deck -->
+        <section class="deck-grid">
+          <!-- Left Big Soft White Card: Chip + PCB -->
+          <div class="soft-card">
+            <div class="sc-head">
+              <div class="sc-title">硬件拓扑与 PCB 物理视图</div>
+              <div class="seg-pills">
+                <button class="seg-p active">双视图</button>
+                <button class="seg-p">芯片封装</button>
+                <button class="seg-p">PCB 2D</button>
+              </div>
+            </div>
+            <div class="vis-split">
+              <div class="vis-box">
+                <span class="vis-label mono" id="mcuCorner">CH32V307VCT6 (U1)</span>
+                <svg viewBox="0 0 340 240" width="96%" id="mcuSvg"></svg>
+              </div>
+              <div class="vis-box">
+                <span class="vis-label mono">PCB 2D 阻焊视图</span>
+                <svg viewBox="0 0 320 230" width="96%" id="pcbSvg"></svg>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Soft White Column: Visual Donut + Clean List -->
+          <div class="right-stack">
+            <div class="soft-card" style="padding:18px 20px;">
+              <div class="sc-head" style="margin-bottom:10px;">
+                <div class="sc-title">引脚资源分配</div>
+                <span class="mono" style="font-size:11.5px;color:var(--text-sub);">20 PINS</span>
+              </div>
+              <div class="donut-row">
+                <svg viewBox="0 0 110 110" width="96" height="96" id="donutSvg"></svg>
+                <div class="donut-legend" id="donutLegend"></div>
+              </div>
+            </div>
+
+            <div class="soft-card" style="flex:1;padding:18px 20px;">
+              <div class="sc-head" style="margin-bottom:10px;">
+                <div class="sc-title" id="listTitle">已绑定外设总线</div>
+                <span class="badge-soft" id="listCount">5 项</span>
+              </div>
+              <div class="clean-list" id="cleanList"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Bottom Clean Pill Strip -->
+        <div class="foot-pills">
+          <div class="fp-group">
+            <button class="fp-chip">上电检查表</button>
+            <button class="fp-chip">固件代码与交接表</button>
+            <button class="fp-chip">改版挪脚同步</button>
+            <button class="fp-chip">嘉立创 CLI</button>
+            <button class="fp-chip">MCP (8 工具)</button>
+            <button class="fp-chip">AI 评审顾问</button>
+          </div>
+          <span style="font-size:12px;color:var(--text-sub);">点击任意模块展开抽屉，主屏保持清爽</span>
+        </div>
+      </main>
+    </div>
+  </div>
+
+<script>
+let curBoard = "ok";
+
+function setTheme(id) {
+  document.documentElement.setAttribute("data-theme-id", id);
+  ["pine-gold", "jade-bright", "airy-gauge"].forEach(k => {
+    document.getElementById("t_" + k).classList.toggle("active", k === id);
+  });
+  renderAll();
+}
+
+function toggleBoard() { setBoard(curBoard === "ok" ? "fault" : "ok"); }
+
+function setBoard(b) {
+  curBoard = b;
+  document.getElementById("navOk").classList.toggle("active", b === "ok");
+  document.getElementById("navFault").classList.toggle("active", b === "fault");
+  renderAll();
+}
+
+function renderAll() {
+  const cs = getComputedStyle(document.documentElement);
+  const ok = cs.getPropertyValue("--ok").trim();
+  const err = cs.getPropertyValue("--err").trim();
+  const ringA = cs.getPropertyValue("--ring-a").trim();
+  const ringB = cs.getPropertyValue("--ring-b").trim();
+  const ringC = cs.getPropertyValue("--ring-c").trim();
+  const pcbBg = cs.getPropertyValue("--pcb-bg").trim();
+  const pcbBorder = cs.getPropertyValue("--pcb-border").trim();
+
+  const isOk = curBoard === "ok";
+  document.getElementById("boardTitle").textContent = isOk ? "沁恒工业通信网关" : "工业继电器控制板";
+  document.getElementById("boardChip").textContent = isOk ? "CH32V307VCT6" : "ESP32-WROOM-32";
+  document.getElementById("mcuCorner").textContent = isOk ? "CH32V307VCT6 (U1)" : "ESP32 (U1)";
+  document.getElementById("kpiScore").textContent = isOk ? "100 分" : "42 分";
+  document.getElementById("kpiScoreSub").textContent = isOk ? "0 项致命冲突 · 可直接打板编译" : "拦截 5 项致命防炸板隐患";
+  document.getElementById("kpiBus").textContent = isOk ? "5 路" : "4 路";
+  document.getElementById("kpiBusSub").textContent = isOk ? "共享 SPI · I2C 0x44 · RS485" : "双 OLED 0x3C 撞车 · 5V 误上拉";
+  document.getElementById("btnEco").style.display = isOk ? "none" : "inline-flex";
+  document.getElementById("listTitle").textContent = isOk ? "已绑定外设总线" : "拦截到的致命冲突";
+  document.getElementById("listCount").textContent = isOk ? "5 项" : "5 项高危";
+  document.getElementById("listCount").className = "badge-soft" + (isOk ? "" : " err");
+
+  // MCU SVG
+  const lp = isOk
+    ? [["PA4", "FLASH_CS", ok], ["PA5", "SPI_SCLK", ok], ["PA6", "SPI_MISO", ok], ["PA7", "SPI_MOSI", ok], ["PA9", "RS485_TX", ringA]]
+    : [["GPIO6", "FLASH_CLK!", err], ["GPIO12", "1.8V_STRAP!", err], ["GPIO34", "INPUT_ONLY!", err], ["GPIO18", "SPI_MOSI", ok], ["GPIO19", "SPI_MISO", ok]];
+  const rp = isOk
+    ? [["PB6", "I2C1_SCL", ringC], ["PB7", "I2C1_SDA", ringC], ["PA0", "RUN_LED", ringA], ["3V3", "3V3", ringB], ["GND", "GND", "#64748b"]]
+    : [["GPIO21", "I2C_5V_PU!", err], ["GPIO22", "I2C0_SCL", ok], ["GPIO0", "BOOT", ringA], ["3V3", "3V3", ringB], ["GND", "GND", "#64748b"]];
+
+  let mcu = `<rect x="108" y="28" width="124" height="190" rx="12" fill="${ringB}" opacity="0.92"/>
+    <circle cx="122" cy="42" r="3.5" fill="#ffffff" opacity="0.6"/>
+    <text x="170" y="122" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="700" class="mono">${isOk ? "CH32V307" : "ESP32"}</text>
+    <text x="170" y="138" text-anchor="middle" fill="#ffffff" opacity="0.7" font-size="9" class="mono">U1 · QFN</text>`;
+  lp.forEach(([p, n, col], i) => {
+    const y = 58 + i * 32;
+    mcu += `<rect x="96" y="${y-3.5}" width="12" height="7" rx="2" fill="${col}"/>
+      <text x="116" y="${y+3.5}" fill="#ffffff" font-size="9" class="mono">${p}</text>
+      <text x="90" y="${y+3.5}" text-anchor="end" fill="${col}" font-size="9.5" font-weight="700" class="mono">${n}</text>`;
+  });
+  rp.forEach(([p, n, col], i) => {
+    const y = 58 + i * 32;
+    mcu += `<rect x="232" y="${y-3.5}" width="12" height="7" rx="2" fill="${col}"/>
+      <text x="224" y="${y+3.5}" text-anchor="end" fill="#ffffff" font-size="9" class="mono">${p}</text>
+      <text x="250" y="${y+3.5}" text-anchor="start" fill="${col}" font-size="9.5" font-weight="700" class="mono">${n}</text>`;
+  });
+  document.getElementById("mcuSvg").innerHTML = mcu;
+
+  // PCB SVG
+  document.getElementById("pcbSvg").innerHTML = `
+    <rect x="20" y="26" width="280" height="184" rx="12" fill="${pcbBg}" stroke="${pcbBorder}" stroke-width="2"/>
+    <rect x="122" y="92" width="76" height="48" rx="6" fill="#182220" stroke="${pcbBorder}" stroke-width="1.6"/>
+    <text x="160" y="114" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="700" class="mono">U1</text>
+    <text x="160" y="128" text-anchor="middle" fill="#cbd5e1" font-size="8" class="mono">${isOk ? "CH32V307" : "ESP32"}</text>
+    <rect x="44" y="52" width="42" height="22" rx="5" fill="rgba(255,255,255,0.10)" stroke="#5eead4" stroke-width="1.2"/>
+    <text x="65" y="67" text-anchor="middle" fill="#ffffff" font-size="9" class="mono">U2</text>
+    <rect x="234" y="52" width="42" height="22" rx="5" fill="rgba(255,255,255,0.10)" stroke="#5eead4" stroke-width="1.2"/>
+    <text x="255" y="67" text-anchor="middle" fill="#ffffff" font-size="9" class="mono">U3</text>
+    <circle cx="48" cy="176" r="5.5" fill="${pcbBorder}"/>
+    <rect x="62" y="167" width="66" height="18" rx="5" fill="#ffffff"/>
+    <text x="95" y="179" text-anchor="middle" fill="#1e293b" font-size="8.5" font-weight="700" class="mono">TP1 · 3V3</text>
+    <circle cx="220" cy="176" r="5.5" fill="${pcbBorder}"/>
+    <rect x="234" y="167" width="56" height="18" rx="5" fill="#ffffff"/>
+    <text x="262" y="179" text-anchor="middle" fill="#1e293b" font-size="8.5" font-weight="700" class="mono">TP4</text>
+  `;
+
+  // Donut Ring Chart (Image 4 & Image 1 style!)
+  const r = 38, c = 2 * Math.PI * r;
+  const seg1 = isOk ? 0.55 : 0.35;
+  const seg2 = isOk ? 0.25 : 0.35;
+  const seg3 = 1 - seg1 - seg2;
+  document.getElementById("donutSvg").innerHTML = `
+    <circle cx="55" cy="55" r="${r}" fill="none" stroke="${ringA}" stroke-width="13" stroke-dasharray="${c*seg1} ${c}" transform="rotate(-90 55 55)"/>
+    <circle cx="55" cy="55" r="${r}" fill="none" stroke="${isOk ? ringC : err}" stroke-width="13" stroke-dasharray="${c*seg2} ${c}" stroke-dashoffset="${-c*seg1}" transform="rotate(-90 55 55)"/>
+    <circle cx="55" cy="55" r="${r}" fill="none" stroke="${ringB}" stroke-width="13" stroke-dasharray="${c*seg3} ${c}" stroke-dashoffset="${-c*(seg1+seg2)}" transform="rotate(-90 55 55)" opacity="0.35"/>
+    <text x="55" y="59" text-anchor="middle" fill="var(--text-main)" font-size="14" font-weight="800" class="mono">${isOk ? "100%" : "5 ERR"}</text>
+  `;
+  document.getElementById("donutLegend").innerHTML = isOk
+    ? `<div class="dl-item"><span class="dl-left"><span class="dl-dot" style="background:${ringA}"></span>外设占用</span><strong class="mono">11</strong></div>
+       <div class="dl-item"><span class="dl-left"><span class="dl-dot" style="background:${ringC}"></span>电源 / 复位</span><strong class="mono">4</strong></div>
+       <div class="dl-item"><span class="dl-left"><span class="dl-dot" style="background:${ringB};opacity:0.4"></span>空闲可用 IO</span><strong class="mono">5</strong></div>`
+    : `<div class="dl-item"><span class="dl-left"><span class="dl-dot" style="background:${err}"></span>高危冲突脚</span><strong class="mono">5</strong></div>
+       <div class="dl-item"><span class="dl-left"><span class="dl-dot" style="background:${ringA}"></span>安全已连</span><strong class="mono">7</strong></div>
+       <div class="dl-item"><span class="dl-left"><span class="dl-dot" style="background:${ringB};opacity:0.4"></span>可用备用脚</span><strong class="mono">12</strong></div>`;
+
+  // List
+  const listEl = document.getElementById("cleanList");
+  if (isOk) {
+    listEl.innerHTML = [
+      ["U2 · W25Q64 Flash", "PA4 / PA5 / PA6 / PA7", "SPI"],
+      ["U3 · ST7789 LCD", "PA1 / PA5 / PA6 / PA7", "SPI"],
+      ["U4 · SHT30 温湿度", "PB6 / PB7 · 0x44", "I2C"],
+      ["U5 · MAX485 通信", "PA9 / PA10", "UART"],
+    ].map(([t, p, b]) => `
+      <div class="clean-row">
+        <div>
+          <div style="font-size:12.5px;font-weight:700;color:var(--text-main);">${t}</div>
+          <div class="mono" style="font-size:11px;color:var(--text-sub);">${p}</div>
+        </div>
+        <span class="badge-soft mono">${b}</span>
+      </div>
+    `).join("");
+  } else {
+    listEl.innerHTML = [
+      ["GPIO6 复用内部 SPI Flash 保留脚", "PB-RSV-001"],
+      ["GPIO12 上拉导致 1.8V Flash 欠压", "PB-STRAP-002"],
+      ["GPIO34 只读脚驱动继电器输出", "PB-DIR-003"],
+      ["I2C0_SDA 误上拉至 5V 烧毁 IO", "PB-VOLT-005"],
+    ].map(([t, c]) => `
+      <div class="clean-row err-row">
+        <div style="font-size:12px;font-weight:650;color:var(--text-main);">${t}</div>
+        <span class="badge-soft err mono">${c}</span>
+      </div>
+    `).join("");
+  }
+}
+
+setTheme("pine-gold");
+</script>
+</body>
+</html>

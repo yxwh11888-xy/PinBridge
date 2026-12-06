@@ -179,11 +179,14 @@ def extract_uploaded_eprj3_zip(zip_bytes: bytes, filename: str, dest_root: Path)
             with zf.open(member, "r") as src, open(member_path, "wb") as dst:
                 shutil.copyfileobj(src, dst)
 
-    # Locate the extracted .eprj3 project folder
+    # Locate the extracted .eprj3 folder OR .epro2/.epru V3 archive
     eprj_hits = list(target_dir.rglob("*.eprj3"))
-    if not eprj_hits:
-        raise ValueError("上传的 ZIP 包中未找到 .eprj3 工程索引文件（请打包整个嘉立创EDA专业版工程文件夹）")
-    return eprj_hits[0].parent
+    if eprj_hits:
+        return eprj_hits[0].parent
+    epru_hits = list(target_dir.rglob("*.epru"))
+    if epru_hits:
+        return epru_hits[0].parent
+    raise ValueError("上传的文件中未找到 .eprj3 或 .epru (.epro2 V3格式) 工程数据，请确认导出自嘉立创EDA专业版 v4.1+")
 
 
 def browse_local_directory(dir_path: str | None = None) -> dict[str, Any]:
@@ -201,17 +204,25 @@ def browse_local_directory(dir_path: str | None = None) -> dict[str, Any]:
             raise FileNotFoundError(f"目录不存在: {dir_path}")
 
     parent = str(start.parent).replace("\\", "/") if start.parent != start else ""
-    is_eprj3_here = any(start.glob("*.eprj3"))
+    is_eprj3_here = any(start.glob("*.eprj3")) or any(start.glob("*.epru"))
     subdirs: list[dict[str, Any]] = []
     try:
-        for entry in sorted(start.iterdir(), key=lambda x: x.name.lower()):
+        for entry in sorted(start.iterdir(), key=lambda x: (x.is_file(), x.name.lower())):
             if entry.is_dir() and not entry.name.startswith("."):
-                has_eprj = any(entry.glob("*.eprj3"))
+                has_eprj = any(entry.glob("*.eprj3")) or any(entry.glob("*.epru"))
                 subdirs.append(
                     {
                         "name": entry.name,
                         "path": str(entry).replace("\\", "/"),
                         "is_eprj3": has_eprj,
+                    }
+                )
+            elif entry.is_file() and entry.suffix.lower() in (".epro2", ".epru"):
+                subdirs.append(
+                    {
+                        "name": entry.name,
+                        "path": str(entry).replace("\\", "/"),
+                        "is_eprj3": True,
                     }
                 )
     except PermissionError:

@@ -307,3 +307,53 @@ def test_security_zipslip_malformed_and_legacy_eprj2_graceful_errors(tmp_path: P
     r_nomcu = client.post("/api/analyze", json={"project_path": str(no_mcu_dir)})
     assert r_nomcu.status_code == 200
     assert r_nomcu.json()["check"]["conflicts"][0]["code"] == "PB-MCU-000"
+
+
+def test_epro2_v3_archive_short_symbol_and_shared_i2s_clocks(tmp_path: Path) -> None:
+    """Verify native .epro2 (V3 .epru) parsing, Short-Symbol net-ties, and shared I2S clocks."""
+    epru_lines = [
+        '{"type":"DOCHEAD","ticket":1}||{"docType":"DEVICE","uuid":"dev_s3"}|',
+        '{"type":"META","ticket":2,"id":"META"}||{"title":"ESP32-S3-WROOM-1-N16R8","attributes":{"Manufacturer Part":"ESP32-S3-WROOM-1-N16R8","Symbol":"sym_s3"}}|',
+        *_sym_block("sym_s3", "ESP32-S3", [("1", "IO40/MTDO", 0, 0), ("2", "IO42", 0, 20), ("3", "IO15", 0, 40), ("4", "IO41", 0, 60)]),
+        *_sym_block("sym_tie", "Short-Symbol", [("1", "Pin1", 0, 0), ("2", "Pin2", 20, 0)]),
+        *_sym_block("sym_dac", "ES8311", [("1", "SCLK", 0, 0), ("2", "MCLK", 0, 20), ("3", "DSDIN", 0, 40)]),
+        *_sym_block("sym_adc", "ES7210", [("1", "SCLK", 0, 0), ("2", "MCLK", 0, 20), ("3", "SDOUT1", 0, 40)]),
+        '{"type":"DOCHEAD","ticket":10}||{"docType":"SCH_PAGE","uuid":"p1"}|',
+        '{"type":"COMPONENT","ticket":11,"id":"u1"}||{"x":100,"y":100,"rotation":0,"isMirror":false,"attrs":{}}|',
+        '{"type":"ATTR","ticket":12,"id":"a1"}||{"parentId":"u1","key":"Device","value":"dev_s3"}|',
+        '{"type":"ATTR","ticket":13,"id":"a2"}||{"parentId":"u1","key":"Name","value":"={Manufacturer Part}"}|',
+        '{"type":"ATTR","ticket":14,"id":"a3"}||{"parentId":"u1","key":"Designator","value":"U1"}|',
+        '{"type":"COMPONENT","ticket":15,"id":"tie1"}||{"x":200,"y":100,"rotation":0,"isMirror":false,"attrs":{"DeviceName":"Short-Symbol"}}|',
+        '{"type":"ATTR","ticket":16,"id":"t1s"}||{"parentId":"tie1","key":"Symbol","value":"sym_tie"}|',
+        '{"type":"COMPONENT","ticket":20,"id":"u5"}||{"x":320,"y":100,"rotation":0,"isMirror":false,"attrs":{"DeviceName":"ES8311"}}|',
+        '{"type":"ATTR","ticket":21,"id":"u5s"}||{"parentId":"u5","key":"Symbol","value":"sym_dac"}|',
+        '{"type":"ATTR","ticket":22,"id":"u5d"}||{"parentId":"u5","key":"Designator","value":"U5"}|',
+        '{"type":"COMPONENT","ticket":23,"id":"u6"}||{"x":420,"y":100,"rotation":0,"isMirror":false,"attrs":{"DeviceName":"ES7210"}}|',
+        '{"type":"ATTR","ticket":24,"id":"u6s"}||{"parentId":"u6","key":"Symbol","value":"sym_adc"}|',
+        '{"type":"ATTR","ticket":25,"id":"u6d"}||{"parentId":"u6","key":"Designator","value":"U6"}|',
+    ]
+    t = 30
+    for x, y, net in [
+        (100, 100, "GPIO40"), (200, 100, "GPIO40"), (220, 100, "I2S_SCLK"),
+        (320, 100, "I2S_SCLK"), (420, 100, "I2S_SCLK"),
+        (100, 120, "I2S_MCLK"), (320, 120, "I2S_MCLK"), (420, 120, "I2S_MCLK"),
+        (100, 140, "I2S_DIN"), (420, 140, "I2S_DIN"),
+        (100, 160, "I2S_DOUT"), (320, 140, "I2S_DOUT"),
+    ]:
+        epru_lines.append(f'{{"type":"WIRE","ticket":{t},"id":"w{t}"}}||{{"zIndex":1}}|')
+        epru_lines.append(f'{{"type":"LINE","ticket":{t+1},"id":"l{t}"}}||{{"startX":{x},"startY":{y},"endX":{x+5},"endY":{y},"lineGroup":"w{t}"}}|')
+        epru_lines.append(f'{{"type":"ATTR","ticket":{t+2},"id":"n{t}"}}||{{"parentId":"w{t}","key":"NET","value":"{net}"}}|')
+        t += 3
+
+    epro2_path = tmp_path / "real_vocat_pattern.epro2"
+    with zipfile.ZipFile(epro2_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("project2.json", json.dumps({"title": "Real VoCat Pattern"}))
+        zf.writestr("board.epru", "\n".join(epru_lines) + "\n")
+
+    ir = parse_eprj3_project(epro2_path)
+    assert ir.project_name == "Real VoCat Pattern"
+    assert ir.mcu_chip == "ESP32-S3"
+    assert {p.designator for p in ir.peripherals} == {"U5", "U6"}
+    assert all(p.bus_type == "I2S" for p in ir.peripherals)
+    chk = check_hardware_conflicts(ir)
+    assert chk.passed is True, f"Shared I2S clocks should not trigger conflicts: {chk.conflicts}"

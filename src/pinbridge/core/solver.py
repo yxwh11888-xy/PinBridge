@@ -18,7 +18,9 @@ HIGH_VOLT_TOKENS = ("5V", "VBUS", "12V", "24V")
 
 def _is_power_net(net: str) -> bool:
     u = net.upper()
-    return any(t == u or u.startswith(t) for t in POWER_NET_TOKENS)
+    if _is_5v_net(u):
+        return False
+    return any(t == u or u.startswith(t) or u.endswith(f"_{t}") or f"_{t}_" in u for t in POWER_NET_TOKENS)
 
 
 def _is_gnd_net(net: str) -> bool:
@@ -128,13 +130,23 @@ def check_hardware_conflicts(
             pin_usage[mpin].append((pb.designator, pb.bus_type, pb.signal_to_net.get(sig, ""), sig))
 
     # Rule 1: Reserved / Flash / SWD / Input-Only pin misuse
+    comp_role_by_desig = {c.designator: c.role for c in ir.components}
+    comp_dev_by_desig = {c.designator: c.device_name for c in ir.components}
     for mpin, net in mcu_comp.pins.items():
         spec = pins_spec.get(mpin)
         if not spec:
             continue
         usages = pin_usage.get(mpin, [])
         if spec.get("direction") == "reserved" and usages:
-            desig, bus_t, unet, _ = usages[0]
+            funcs_up = {f.upper() for f in spec.get("functions", [])}
+            is_debug_pin = bool(funcs_up & {"SWDIO", "SWCLK", "JTAG", "JTMS", "JTCK"})
+            # A pin header / debug connector exposing SWDIO/SWCLK is valid programming access, not misuse!
+            non_debug_usages = [
+                u for u in usages if not (is_debug_pin and comp_role_by_desig.get(u[0]) == "connector")
+            ]
+            if not non_debug_usages:
+                continue
+            desig, bus_t, unet, _ = non_debug_usages[0]
             repl = _pick_safe_replacement_pin(chip_data, used_mcu_pins, bus_t, symbol_pins)
             if repl:
                 used_mcu_pins.add(repl)
@@ -260,12 +272,19 @@ def check_hardware_conflicts(
                 )
             )
 
-    # Rule 3: I2C Bus missing external pull-up resistors
+    # Rule 3: I2C Bus missing external pull-up resistors (ONLY check actual SDA/SCL open-drain lines!)
     checked_i2c_nets: set[str] = set()
     for pb in ir.peripherals:
         if pb.bus_type != "I2C":
             continue
         for sig, net in pb.signal_to_net.items():
+            sig_up = sig.upper()
+            net_up = net.upper()
+            is_i2c_line = any(tok in sig_up for tok in ("SDA", "SCL", "SDX", "SCX")) or any(
+                tok in net_up for tok in ("SDA", "SCL")
+            )
+            if not is_i2c_line:
+                continue
             if net in checked_i2c_nets:
                 continue
             checked_i2c_nets.add(net)
@@ -295,16 +314,32 @@ def check_hardware_conflicts(
                     )
                 )
 
-    # Rule 4: Non-shared duplicate pin assignment (I2C and SPI MOSI/MISO/SCLK are legitimately shared!)
+    # Rule 4: Non-shared duplicate pin assignment (I2C, SPI MOSI/MISO/SCLK, and I2S clocks MCLK/SCLK/LRCK are shared!)
     spi_shared_sigs = {"MOSI", "MISO", "SCLK", "SCK", "SDI", "SDO"}
+    i2s_shared_tokens = ("MCLK", "SCLK", "BCLK", "BCK", "LRCK", "WS")
     for mpin, usages in pin_usage.items():
         if len(usages) > 1:
-            bus_types = {u[1] for u in usages}
+            # Deduplicate multiple pads on the SAME component (e.g. USB Type-C DN1/DN2, DP1/DP2)
+            # and ignore passive jumpers / pin headers bridging or tapping signals
+            active_usages = [
+                u
+                for u in usages
+                if "JUMPER" not in comp_dev_by_desig.get(u[0], "").upper()
+                and "跳线" not in comp_dev_by_desig.get(u[0], "")
+            ]
+            distinct_desigs = {u[0] for u in active_usages}
+            if len(distinct_desigs) <= 1:
+                continue
+            bus_types = {u[1] for u in active_usages}
             if bus_types == {"I2C"}:
                 continue
-            if bus_types == {"SPI"} and all(u[3].upper() in spi_shared_sigs for u in usages):
+            if bus_types == {"SPI"} and all(u[3].upper() in spi_shared_sigs for u in active_usages):
                 continue
-            desigs = ", ".join(f"{u[0]}.{u[3]}" for u in usages)
+            if bus_types == {"I2S"} and all(
+                any(tok in u[3].upper() for tok in i2s_shared_tokens) for u in active_usages
+            ):
+                continue
+            desigs = ", ".join(f"{u[0]}.{u[3]}" for u in active_usages)
             conflicts.append(
                 ConflictItem(
                     code="PB-DUP-004",
@@ -312,7 +347,7 @@ def check_hardware_conflicts(
                     title=f"主控引脚 {mpin} 被多个非共享外设信号重复占用",
                     designator=desigs,
                     mcu_pin=mpin,
-                    net_name=usages[0][2],
+                    net_name=active_usages[0][2],
                     detail=f"引脚 {mpin} 同时被 {desigs} 占用（非 I2C/SPI 共享总线信号），将导致电气驱动打架或片选冲突！",
                     datasheet_ref=ds_ref,
                 )
