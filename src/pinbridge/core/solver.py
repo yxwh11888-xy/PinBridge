@@ -31,10 +31,11 @@ def _is_5v_net(net: str) -> bool:
     return any(t == u or u.startswith(t) for t in HIGH_VOLT_TOKENS)
 
 
-def _find_pull_resistors(ir: SemanticNetlistIR, net_name: str) -> tuple[list[str], list[str]]:
-    """Return (pullup_resistors, pulldown_resistors) attached to net_name."""
+def _find_pull_resistors(ir: SemanticNetlistIR, net_name: str) -> tuple[list[str], list[str], list[tuple[str, str]]]:
+    """Return (pullup_3v3_resistors, pulldown_resistors, high_volt_pullups[(res_desig, rail_net)])."""
     pullups: list[str] = []
     pulldowns: list[str] = []
+    hv_pullups: list[tuple[str, str]] = []
     for comp in ir.components:
         if comp.role != "resistor":
             continue
@@ -42,11 +43,15 @@ def _find_pull_resistors(ir: SemanticNetlistIR, net_name: str) -> tuple[list[str
         if net_name not in pin_nets:
             continue
         others = [n for n in pin_nets if n != net_name]
-        if any(_is_power_net(n) for n in others):
-            pullups.append(comp.designator)
-        if any(_is_gnd_net(n) for n in others):
-            pulldowns.append(comp.designator)
-    return pullups, pulldowns
+        for n in others:
+            if _is_5v_net(n):
+                hv_pullups.append((comp.designator, n))
+                pullups.append(comp.designator)
+            elif _is_power_net(n):
+                pullups.append(comp.designator)
+            elif _is_gnd_net(n):
+                pulldowns.append(comp.designator)
+    return pullups, pulldowns, hv_pullups
 
 
 def _pick_safe_replacement_pin(
@@ -116,11 +121,11 @@ def check_hardware_conflicts(
         if not net.startswith("NC") and (len(ir.nets.get(net, [])) > 1 or not net.startswith("NET_"))
     }
 
-    # Map mcu_pin -> peripherals using it
-    pin_usage: dict[str, list[tuple[str, str, str]]] = defaultdict(list)  # pin -> [(desig, bus_type, net)]
+    # Map mcu_pin -> peripherals using it: (desig, bus_type, net, sig_name)
+    pin_usage: dict[str, list[tuple[str, str, str, str]]] = defaultdict(list)
     for pb in ir.peripherals:
         for sig, mpin in pb.signal_to_mcu_pin.items():
-            pin_usage[mpin].append((pb.designator, pb.bus_type, pb.signal_to_net.get(sig, "")))
+            pin_usage[mpin].append((pb.designator, pb.bus_type, pb.signal_to_net.get(sig, ""), sig))
 
     # Rule 1: Reserved / Flash / SWD / Input-Only pin misuse
     for mpin, net in mcu_comp.pins.items():
@@ -129,7 +134,7 @@ def check_hardware_conflicts(
             continue
         usages = pin_usage.get(mpin, [])
         if spec.get("direction") == "reserved" and usages:
-            desig, bus_t, unet = usages[0]
+            desig, bus_t, unet, _ = usages[0]
             repl = _pick_safe_replacement_pin(chip_data, used_mcu_pins, bus_t, symbol_pins)
             if repl:
                 used_mcu_pins.add(repl)
@@ -162,7 +167,7 @@ def check_hardware_conflicts(
             # Check if driven as output (PWM / WS2812 / SPI / I2C / LED)
             output_usages = [u for u in usages if u[1] in ("PWM", "WS2812", "SPI", "I2C", "I2S", "UART")]
             if output_usages:
-                desig, bus_t, unet = output_usages[0]
+                desig, bus_t, unet, _ = output_usages[0]
                 repl = _pick_safe_replacement_pin(chip_data, used_mcu_pins, bus_t, symbol_pins)
                 if repl:
                     used_mcu_pins.add(repl)
@@ -197,7 +202,7 @@ def check_hardware_conflicts(
         if not spec or not spec.get("strapping"):
             continue
         forbidden = spec.get("strapping_forbidden_pull", "none")
-        pullups, pulldowns = _find_pull_resistors(ir, net)
+        pullups, pulldowns, _ = _find_pull_resistors(ir, net)
         if forbidden == "pull_down" and pulldowns:
             repl = _pick_safe_replacement_pin(chip_data, used_mcu_pins, "GPIO", symbol_pins)
             if repl:
@@ -264,7 +269,7 @@ def check_hardware_conflicts(
             if net in checked_i2c_nets:
                 continue
             checked_i2c_nets.add(net)
-            pullups, _ = _find_pull_resistors(ir, net)
+            pullups, _, _ = _find_pull_resistors(ir, net)
             if not pullups:
                 eco = EcoAction(
                     action_id=f"ECO-{eco_idx:03d}",
@@ -290,34 +295,40 @@ def check_hardware_conflicts(
                     )
                 )
 
-    # Rule 4: Non-I2C duplicate pin assignment
+    # Rule 4: Non-shared duplicate pin assignment (I2C and SPI MOSI/MISO/SCLK are legitimately shared!)
+    spi_shared_sigs = {"MOSI", "MISO", "SCLK", "SCK", "SDI", "SDO"}
     for mpin, usages in pin_usage.items():
         if len(usages) > 1:
-            non_i2c = [u for u in usages if u[1] != "I2C"]
-            if non_i2c:
-                desigs = ", ".join(u[0] for u in usages)
-                conflicts.append(
-                    ConflictItem(
-                        code="PB-DUP-004",
-                        severity="CRITICAL",
-                        title=f"主控引脚 {mpin} 被多个非共享外设重复占用",
-                        designator=desigs,
-                        mcu_pin=mpin,
-                        net_name=usages[0][2],
-                        detail=f"引脚 {mpin} 同时被 {desigs} 占用，将导致总线电气打架与电平短路风险。",
-                        datasheet_ref=ds_ref,
-                    )
+            bus_types = {u[1] for u in usages}
+            if bus_types == {"I2C"}:
+                continue
+            if bus_types == {"SPI"} and all(u[3].upper() in spi_shared_sigs for u in usages):
+                continue
+            desigs = ", ".join(f"{u[0]}.{u[3]}" for u in usages)
+            conflicts.append(
+                ConflictItem(
+                    code="PB-DUP-004",
+                    severity="CRITICAL",
+                    title=f"主控引脚 {mpin} 被多个非共享外设信号重复占用",
+                    designator=desigs,
+                    mcu_pin=mpin,
+                    net_name=usages[0][2],
+                    detail=f"引脚 {mpin} 同时被 {desigs} 占用（非 I2C/SPI 共享总线信号），将导致电气驱动打架或片选冲突！",
+                    datasheet_ref=ds_ref,
                 )
+            )
 
-    # Rule 5: 5V voltage domain mismatch warning
+    # Rule 5: 5V / high-voltage domain mismatch (direct OR via pull-up resistor!)
     for mpin, net in mcu_comp.pins.items():
         spec = pins_spec.get(mpin)
-        if spec and not spec.get("five_volt_tolerant", False) and _is_5v_net(net):
+        if not spec or spec.get("five_volt_tolerant", False) or spec.get("direction") == "power":
+            continue
+        if _is_5v_net(net):
             conflicts.append(
                 ConflictItem(
                     code="PB-VOLT-005",
                     severity="CRITICAL",
-                    title=f"非 5V 耐压引脚 {mpin} 直连 5V 电源/信号域（高危烧芯片）",
+                    title=f"非 5V 耐压引脚 {mpin} 直连高电压电源/信号域（高危烧芯片）",
                     designator=ir.mcu_designator,
                     mcu_pin=mpin,
                     net_name=net,
@@ -325,6 +336,51 @@ def check_hardware_conflicts(
                     datasheet_ref=ds_ref,
                 )
             )
+        else:
+            _, _, hv_pullups = _find_pull_resistors(ir, net)
+            if hv_pullups:
+                res_str = ", ".join(f"{r}→{rail}" for r, rail in hv_pullups)
+                conflicts.append(
+                    ConflictItem(
+                        code="PB-VOLT-005",
+                        severity="CRITICAL",
+                        title=f"非 5V 耐压引脚 {mpin} 被上拉至高电压轨（高危烧 IO）",
+                        designator=",".join(r for r, _ in hv_pullups),
+                        mcu_pin=mpin,
+                        net_name=net,
+                        detail=f"网络 {net} 接入 {ir.mcu_chip} 引脚 {mpin}（最大耐压 {chip_data.get('vdd_max', 3.6)}V），但检测到高电压上拉电阻 {res_str}！请改上拉至 3V3 或加电平转换芯片。",
+                        datasheet_ref=ds_ref,
+                    )
+                )
+
+    # Rule 6: Duplicate I2C 7-bit address collision on the same I2C bus
+    i2c_bus_devices: dict[tuple[str, str], list[tuple[str, str, str]]] = defaultdict(list)
+    for pb in ir.peripherals:
+        if pb.bus_type != "I2C" or not pb.i2c_address:
+            continue
+        sda_net = next((n for s, n in pb.signal_to_net.items() if "SDA" in s.upper()), "")
+        scl_net = next((n for s, n in pb.signal_to_net.items() if "SCL" in s.upper()), "")
+        if sda_net or scl_net:
+            i2c_bus_devices[(sda_net, scl_net)].append((pb.designator, pb.device_name, pb.i2c_address))
+
+    for (sda_net, scl_net), devs in i2c_bus_devices.items():
+        by_addr: dict[str, list[tuple[str, str]]] = defaultdict(list)
+        for desig, dname, addr in devs:
+            by_addr[addr.upper()].append((desig, dname))
+        for addr, colliding in by_addr.items():
+            if len(colliding) > 1:
+                names = ", ".join(f"{d}({n})" for d, n in colliding)
+                conflicts.append(
+                    ConflictItem(
+                        code="PB-I2C-ADDR-006",
+                        severity="CRITICAL",
+                        title=f"同一 I2C 总线存在重复从机地址 {addr}",
+                        designator=",".join(d for d, _ in colliding),
+                        net_name=sda_net or scl_net,
+                        detail=f"I2C 总线 ({sda_net}/{scl_net}) 上同时挂载了多个地址为 {addr} 的器件：{names}。请更改其中一个器件的 ADDR/SA0 跳线电阻或改接独立 I2C 总线/TCA9548A 多路复用器。",
+                        datasheet_ref="I2C-bus specification UM10204 (7-bit addressing uniqueness)",
+                    )
+                )
 
     crit = sum(1 for c in conflicts if c.severity == "CRITICAL")
     warn = sum(1 for c in conflicts if c.severity == "WARNING")

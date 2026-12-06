@@ -177,12 +177,25 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
     """Parse an authentic EasyEDA Pro .eprj3 folder project into a SemanticNetlistIR."""
     reg = registry or ChipRegistry()
     proj_path = Path(project_dir).resolve()
-    if proj_path.is_file() and proj_path.suffix == ".eprj3":
-        index_file = proj_path
-        proj_path = proj_path.parent
+    if proj_path.is_file():
+        if proj_path.suffix.lower() == ".eprj2":
+            raise ValueError(
+                f"检测到旧版单文件工程 `{proj_path.name}` (.eprj2 SQLite 格式)。"
+                "请在嘉立创EDA专业版 v4.1+ 中打开该工程并选择「文件 → 另存为工程文件夹 (.eprj3)」后再导入 PinBridge。"
+            )
+        if proj_path.suffix.lower() == ".eprj3":
+            index_file = proj_path
+            proj_path = proj_path.parent
+        else:
+            raise ValueError(f"不支持的文件类型 `{proj_path.suffix}`，请选择 .eprj3 工程目录或 .eprj3 索引文件。")
     else:
         eprj_files = list(proj_path.glob("*.eprj3"))
         if not eprj_files:
+            eprj2_files = list(proj_path.glob("*.eprj2"))
+            if eprj2_files:
+                raise ValueError(
+                    f"目录 `{proj_path.name}` 中只有旧版 .eprj2 文件。请在嘉立创EDA专业版 v4.1+ 中另存为 .eprj3 工程文件夹后再导入。"
+                )
             raise FileNotFoundError(f"在目录 {proj_path} 中未找到 .eprj3 工程索引文件")
         index_file = eprj_files[0]
 
@@ -190,17 +203,18 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
     project_name = index_data.get("name") or index_file.stem
     warnings: list[str] = []
 
-    # 1. Parse all schematic sheets (.esch2)
+    # 1. Parse all schematic sheets (.esch2) with strict per-sheet geometric coordinate isolation
     esch_files = sorted(proj_path.glob("sch/**/*.esch2"))
     if not esch_files:
         warnings.append("工程中未找到 sch/**/*.esch2 原理图文件")
 
     uf = _UnionFind()
-    point_to_net_names: dict[tuple[float, float], set[str]] = defaultdict(set)
-    pin_instances: list[tuple[str, str, str, str, tuple[float, float]]] = []  # (comp_id, desig, dev, pin_num, pin_name, pt)
+    point_to_net_names: dict[tuple[str, float, float], set[str]] = defaultdict(set)
+    pin_instances: list[tuple[str, str, str, str, str, tuple[str, float, float]]] = []
     components_map: dict[str, ComponentInfo] = {}
 
-    for esch in esch_files:
+    for sheet_idx, esch in enumerate(esch_files):
+        sheet_key = f"S{sheet_idx}:{esch.stem}"
         docs = parse_record_stream(esch.read_text(encoding="utf-8"))
         # Index embedded SYMBOL & DEVICE docs by uuid
         symbol_pins: dict[str, list[dict[str, Any]]] = {}
@@ -291,34 +305,52 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
                 elif k == "NET" and v and abody.get("x") is not None and abody.get("y") is not None:
                     standalone_net_labels.append(((round(float(abody["x"]), 2), round(float(abody["y"]), 2)), str(v)))
 
-            wire_lines: dict[str, list[tuple[tuple[float, float], tuple[float, float]]]] = defaultdict(list)
+            wire_lines: dict[str, list[tuple[tuple[str, float, float], tuple[str, float, float]]]] = defaultdict(list)
+            horiz_segs: dict[float, list[tuple[float, float, tuple[str, float, float]]]] = defaultdict(list)
+            vert_segs: dict[float, list[tuple[float, float, tuple[str, float, float]]]] = defaultdict(list)
+
             for lbody in raw_lines.values():
                 wg = lbody.get("lineGroup")
                 if wg and (not raw_wires or wg in raw_wires):
-                    p1 = (round(float(lbody["startX"]), 2), round(float(lbody["startY"]), 2))
-                    p2 = (round(float(lbody["endX"]), 2), round(float(lbody["endY"]), 2))
+                    x1, y1 = round(float(lbody["startX"]), 2), round(float(lbody["startY"]), 2)
+                    x2, y2 = round(float(lbody["endX"]), 2), round(float(lbody["endY"]), 2)
+                    p1 = (sheet_key, x1, y1)
+                    p2 = (sheet_key, x2, y2)
                     wire_lines[wg].append((p1, p2))
+                    if y1 == y2 and x1 != x2:
+                        horiz_segs[y1].append((min(x1, x2), max(x1, x2), p1))
+                    elif x1 == x2 and y1 != y2:
+                        vert_segs[x1].append((min(y1, y2), max(y1, y2), p1))
 
-            # Connect wire segments and apply wire NET labels
+            def _stitch_point_to_wires(
+                pt: tuple[str, float, float],
+                h_map: dict[float, list[tuple[float, float, tuple[str, float, float]]]] = horiz_segs,
+                v_map: dict[float, list[tuple[float, float, tuple[str, float, float]]]] = vert_segs,
+            ) -> None:
+                _, px, py = pt
+                for lo_x, hi_x, anchor in h_map.get(py, ()):
+                    if lo_x <= px <= hi_x:
+                        uf.union(pt, anchor)
+                for lo_y, hi_y, anchor in v_map.get(px, ()):
+                    if lo_y <= py <= hi_y:
+                        uf.union(pt, anchor)
+
+            # Connect wire segments, stitch T-junctions, and apply wire NET labels
             for wg_id, segs in wire_lines.items():
                 net_label = page_attrs.get(wg_id, {}).get("NET")
                 for p1, p2 in segs:
                     uf.union(p1, p2)
+                    _stitch_point_to_wires(p1)
+                    _stitch_point_to_wires(p2)
                     if net_label:
                         point_to_net_names[p1].add(str(net_label))
                         point_to_net_names[p2].add(str(net_label))
 
             # Apply standalone net labels (e.g., created via SCH_SourcePrimitiveAttribute.addNetLabel)
-            for pt, nval in standalone_net_labels:
-                point_to_net_names[pt].add(nval)
-                # Also attach if label sits directly on an existing wire segment
-                for segs in wire_lines.values():
-                    for p1, p2 in segs:
-                        if (
-                            (p1[0] == p2[0] == pt[0] and min(p1[1], p2[1]) <= pt[1] <= max(p1[1], p2[1]))
-                            or (p1[1] == p2[1] == pt[1] and min(p1[0], p2[0]) <= pt[0] <= max(p1[0], p2[0]))
-                        ):
-                            uf.union(pt, p1)
+            for (lx, ly), nval in standalone_net_labels:
+                lpt = (sheet_key, lx, ly)
+                point_to_net_names[lpt].add(nval)
+                _stitch_point_to_wires(lpt)
 
             # Process components (regular + power/port symbols)
             for cid, cbody in raw_comps.items():
@@ -351,11 +383,14 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
                 if global_net or symbol_is_special.get(sym_uuid, False):
                     gname = str(global_net or cattrs.get("Name") or "")
                     if gname:
-                        pt = (round(cx, 2), round(cy, 2))
+                        pt = (sheet_key, round(cx, 2), round(cy, 2))
                         point_to_net_names[pt].add(gname)
+                        _stitch_point_to_wires(pt)
                         for pdef in symbol_pins.get(sym_uuid, []):
-                            ppt = _transform_pin(cx, cy, rot, mir, pdef["dotX"], pdef["dotY"])
+                            px, py = _transform_pin(cx, cy, rot, mir, pdef["dotX"], pdef["dotY"])
+                            ppt = (sheet_key, px, py)
                             uf.union(pt, ppt)
+                            _stitch_point_to_wires(ppt)
                             point_to_net_names[ppt].add(gname)
                     continue
 
@@ -365,17 +400,20 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
                 if not dev_name:
                     dev_name = val or desig
                 role = _classify_role(desig, dev_name, reg)
-                components_map[cid] = ComponentInfo(
-                    id=cid,
+                comp_key = f"{sheet_key}:{cid}" if cid in components_map else cid
+                components_map[comp_key] = ComponentInfo(
+                    id=comp_key,
                     designator=desig,
                     device_name=dev_name,
                     value=val,
                     role=role,  # type: ignore[arg-type]
                 )
                 for pdef in symbol_pins.get(sym_uuid, []):
-                    ppt = _transform_pin(cx, cy, rot, mir, pdef["dotX"], pdef["dotY"])
+                    px, py = _transform_pin(cx, cy, rot, mir, pdef["dotX"], pdef["dotY"])
+                    ppt = (sheet_key, px, py)
                     uf.find(ppt)
-                    pin_instances.append((cid, desig, dev_name, pdef["num"], pdef["name"], ppt))
+                    _stitch_point_to_wires(ppt)
+                    pin_instances.append((comp_key, desig, dev_name, pdef["num"], pdef["name"], ppt))
 
     # Resolve canonical net name per connected component (plus merge same-named global nets!)
     root_to_names: dict[Any, set[str]] = defaultdict(set)

@@ -177,7 +177,10 @@ def api_overview() -> dict[str, Any]:
 @app.post("/api/analyze")
 def api_analyze(req: ProjectReq) -> dict[str, Any]:
     proj = _resolve_project(req.project_path)
-    ir = parse_eprj3_project(proj)
+    try:
+        ir = parse_eprj3_project(proj)
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     check = check_hardware_conflicts(ir)
     pinout = _build_mcu_pinout_view(ir, check)
     return {
