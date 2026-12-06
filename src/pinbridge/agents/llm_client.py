@@ -200,6 +200,53 @@ def call_llm_hardware_advisor(
                 raise
         raise last_exc  # type: ignore[misc]
 
+    def _post_openai_stream(url: str, headers: dict[str, str], body: dict[str, Any]) -> str:
+        """Use SSE streaming to prevent reverse-proxy 60s read timeouts on long-thinking models (e.g. Kimi K3)."""
+        req_body = {**body, "stream": True}
+        req_headers = {"User-Agent": "PinBridge/0.1.0", "Connection": "close", **headers}
+        m_low = str(req_body.get("model", "")).lower()
+        if any(tok in m_low for tok in ("kimi", "o1", "o3", "o4", "deepseek-r1")):
+            req_body.pop("temperature", None)
+        last_exc: Exception | None = None
+        for attempt in range(4):
+            try:
+                content_parts: list[str] = []
+                reasoning_parts: list[str] = []
+                with (
+                    httpx.Client(trust_env=True, timeout=120.0) as client,
+                    client.stream("POST", url, headers=req_headers, json=req_body) as resp,
+                ):
+                        if resp.status_code == 400 and "temperature" in req_body:
+                            req_body.pop("temperature", None)
+                            continue
+                        if resp.status_code in (429, 500, 502, 503, 504) and attempt < 3:
+                            _time.sleep(2.0 * (attempt + 1))
+                            continue
+                        resp.raise_for_status()
+                        for line in resp.iter_lines():
+                            if not line or not line.startswith("data:"):
+                                continue
+                            payload = line[5:].strip()
+                            if payload == "[DONE]":
+                                break
+                            try:
+                                obj = json.loads(payload)
+                            except json.JSONDecodeError:
+                                continue
+                            delta = (obj.get("choices") or [{}])[0].get("delta") or {}
+                            if delta.get("content"):
+                                content_parts.append(str(delta["content"]))
+                            elif delta.get("reasoning_content"):
+                                reasoning_parts.append(str(delta["reasoning_content"]))
+                return ("".join(content_parts) or "".join(reasoning_parts)).strip()
+            except (httpx.ConnectError, httpx.RemoteProtocolError, httpx.ReadTimeout, OSError) as exc:
+                last_exc = exc
+                if attempt < 3:
+                    _time.sleep(2.0 * (attempt + 1))
+                    continue
+                raise
+        raise last_exc  # type: ignore[misc]
+
     try:
         if p.get("protocol") == "anthropic":
             clean_base = base_url.rstrip("/")
@@ -237,10 +284,16 @@ def call_llm_hardware_advisor(
                     {"role": "user", "content": user_payload},
                 ],
             }
-            resp = _post_with_retry(url, headers, body)
-            data = resp.json()
-            msg = data["choices"][0]["message"]
-            text = (msg.get("content") or msg.get("reasoning_content") or "").strip()
+            if any(tok in model.lower() for tok in ("kimi", "deepseek-r1", "o1", "o3", "o4")):
+                text = _post_openai_stream(url, headers, body)
+            else:
+                try:
+                    resp = _post_with_retry(url, headers, body)
+                    data = resp.json()
+                    msg = data["choices"][0]["message"]
+                    text = (msg.get("content") or msg.get("reasoning_content") or "").strip()
+                except httpx.RemoteProtocolError:
+                    text = _post_openai_stream(url, headers, body)
         return {
             "ok": bool(text),
             "mode": "live_llm",

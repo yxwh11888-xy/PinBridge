@@ -1,0 +1,47 @@
+{
+  "provider_id": "deepseek",
+  "vendor": "DeepSeek（深度求索）",
+  "model": "deepseek-v4-pro",
+  "compliance": "cn_registered",
+  "tested_at": "2026-12-06T20:34:39",
+  "elapsed_sec": 147.84,
+  "all_pass": true,
+  "cases": [
+    {
+      "case": "esp32s3_ai_badge",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 26.18,
+      "advice_preview": "### 1. 首板上电安全结论\n\n该工程已通过确定性检查（0 致命冲突 / 0 提示），引脚分配无复用与网络冲突，**可在限流供电、外设逐路使能的前提下安全上电**；但风险主要在电源和功放，总线本身的风险较小，因此首次上电务必从限流、空载开始。\n\n### 2. 已识别主控与外设总线核对摘要\n\n| 位号 | 器件 | 总线 | MCU 引脚 | 网络名 | 地址/备注 |\n|---|---|---|---|---|---|\n| U2 | SSD1306_OLED_096 | I2C | SCL→GPIO9, SDA→GPIO8 | I2C0_SCL / I2C0_SDA | 0x3C |\n| U3 | INMP441_MIC | I2"
+    },
+    {
+      "case": "esp32s3_fault_strapping_i2c",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 78.05,
+      "advice_preview": "### 1. 首板上电风险一句话预警\n当前网表存在 4 个 CRITICAL：GPIO46 被 LED1 的 `RGB_LED_DIN` 误作输出、GPIO0 被 `R_BAD1` 强下拉、`I2C0_SCL`/`I2C0_SDA` 缺 4.7kΩ 上拉；未执行 ECO-001～ECO-004 前禁止首板上电与固件编译。\n\n### 2. 逐条硬件冲突原理与安全改脚说明\n\n1. **PB-DIR-003：GPIO46 被误接为 WS2812 输出**\n   - **原理**：`LED1` 的 `DIN` 网络 `RGB_LED_DIN` 需要 MCU 输出驱动，但 GPIO46 在手册中定义为 input_only/受限 Strapp"
+    },
+    {
+      "case": "esp32s3_ai_badge_rev2",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 19.97,
+      "advice_preview": "### 1. 首板上电安全结论\n\n**通过**：`esp32s3_ai_badge_rev2` 确定性体检结果为 0 致命冲突、0 警告，IR 中 5 个外设的总线分配与 MCU 引脚无重叠，可安全生成固件并进入首板上电冒烟流程。\n\n### 2. 主控与外设总线核对摘要\n\n| 位号 | 器件 | 总线 | MCU 引脚 | 网络名 | 核对结论 |\n|---|---|---|---|---|---|\n| U2 | SSD1306_OLED_096 | I2C | SCL=GPIO18 / SDA=GPIO17 | I2C0_SCL / I2C0_SDA | 地址 0x3C，I2C 总线上唯一地址 |\n| U3 | INMP441_M"
+    },
+    {
+      "case": "stm32f103_sensor_node",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 23.14,
+      "advice_preview": "### 1. 首板上电安全结论\n\n确定性体检结果为 0 致命冲突、0 提示，`passed=true`，因此首板可按“分域限流、先静态后动态”的顺序上电，并可同步进入固件编译闭环。\n\n### 2. 主控与外设总线核对摘要\n\n主控：STM32F103C8T6；已识别外设 2 个（U2、LED1）。\n\n| 外设位号 | 器件 | 总线类型 | MCU 引脚 | 网络名 | 关键核对点 |\n|---|---|---|---|---|---|\n| U2 | SHT30_TEMP_HUM | I2C | PB6 / PB7 | I2C1_SCL / I2C1_SDA | PB6/PB7 即 STM32F103 的 I2C1_SCL/I2C1_"
+    }
+  ]
+}

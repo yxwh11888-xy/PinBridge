@@ -4,6 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-1f7f5c.svg)](./LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-2c4645.svg)](./pyproject.toml)
 [![MCU Rules: 12 Chips](https://img.shields.io/badge/MCU%20Rules-12%20Chips-c9972e.svg)](./chips)
+[![LLM Matrix: 10/10 PASS](https://img.shields.io/badge/LLM%20Matrix-10%2F10%20PASS-1f7f5c.svg)](./eval_reports/summary.md)
 [![MCP Server: 8 Tools](https://img.shields.io/badge/MCP%20Server-8%20Tools-1c7d8c.svg)](./src/pinbridge/mcp_server.py)
 
 > **参赛话题**：`#嘉立创EDA AI生态热身赛` `#嘉立创EDA CLI API AI硬件开发工具生态热身赛`
@@ -50,7 +51,7 @@
 | G2 | 冲突拦截与真机 `SCH_Source*` 写回 | 25% | `pinbridge check examples/esp32s3_fault_strapping_i2c --fix` | 真机 v4.1.126 自动改线 + 放置立创 `C23162` 上拉电阻，4 冲突 → 0 冲突 | [`live_cli_eco_v4_1_126.json`](./acceptance_evidence/live_cli_eco_v4_1_126.json) | ✅ 真机已通过 |
 | G3 | BSP + 自检固件 PlatformIO 真编译 | 25% | `pinbridge build examples/esp32s3_ai_badge --compile` | ESP32-S3 / ESP32-C3 / STM32F103 三板卡 Ubuntu CI 实编退出码 `0` | [`platformio_ci_compile_verified.json`](./acceptance_evidence/platformio_ci_compile_verified.json) | ✅ 三板卡全绿 |
 | G4 | 挪脚增量 Sync 与跨主控迁移 | 15% | `pinbridge sync` / `pinbridge migrate` | 业务代码零覆盖 + 跨主控（含国产 CH32V307 / RP2040）共享总线完整保留 | [`tests/test_pinbridge_e2e.py`](./tests/test_pinbridge_e2e.py) | ✅ 19/19 全通过 |
-| G5 | ≥ 10 家全球+国内大模型厂商评测 | 15% | `pinbridge eval --vendors openai,anthropic,google,grok,zhipu,siliconflow,volcengine,hunyuan` | ≥ 10 家独立厂商同版本同测试集自动化评测 | [`eval_reports/summary.md`](./eval_reports/summary.md) | 🔄 已实测 **8 / 10 家**（4 全球 + 4 国内，32/32 用例 PASS），差最后 2 家 |
+| G5 | ≥ 10 家全球+国内大模型厂商评测 | 15% | `pinbridge eval --vendors openai,anthropic,google,grok,deepseek,moonshot,zhipu,siliconflow,volcengine,hunyuan` | ≥ 10 家独立厂商同版本同测试集自动化评测（含 SSE 流式与推理模型兼容） | [`eval_reports/summary.md`](./eval_reports/summary.md) | ✅ **10 / 10 全绿通过（40/40 用例 PASS）** |
 
 ---
 

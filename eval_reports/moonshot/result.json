@@ -1,0 +1,47 @@
+{
+  "provider_id": "moonshot",
+  "vendor": "月之暗面（Kimi）",
+  "model": "kimi-k3",
+  "compliance": "cn_registered",
+  "tested_at": "2026-12-06T20:52:14",
+  "elapsed_sec": 247.46,
+  "all_pass": true,
+  "cases": [
+    {
+      "case": "esp32s3_ai_badge",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 61.87,
+      "advice_preview": "### 1. 首板上电安全结论（一句话）\n\n确定性体检结果 `passed=true`、致命冲突 0、警告 0，本设计在引脚分配与总线占用层面无已识别安全隐患，**首板上电风险判定为低**，可按限流上电流程直接进入冒烟与固件编译闭环。\n\n### 2. 已识别主控与外设总线核对摘要\n\n主控：**ESP32-S3**。四类外设共占用 GPIO4/5/6/7/8/9/15/16/48，无引脚复用冲突。\n\n| 位号 | 器件 | 总线 | 信号 → MCU 引脚（网络） | 核对要点 |\n|---|---|---|---|---|\n| U2 | SSD1306_OLED_096 | I2C | SCL→GPIO9（I2C0_SCL）；SDA"
+    },
+    {
+      "case": "esp32s3_fault_strapping_i2c",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 51.09,
+      "advice_preview": "# PinBridge 硬件评审报告 — esp32s3_fault_strapping_i2c\n\n**结论：检查未通过（4 项 CRITICAL / 0 警告），固件生成已阻断，必须完成 ECO-001~004 后方可制板/上电。**\n\n---\n\n### 1. 首板上电风险一句话预警\n\n若按当前设计直接上电：**GPIO0 被 R_BAD1 强下拉导致每次复位都落入下载模式（固件永远跑不起来，表现为\"变砖\"），GPIO46 无输出驱动能力带不动 WS2812，I2C 双线上浮空使 OLED 扫描超时**——板子将处于\"不启动 + 两路外设全无响应\"的死局，禁止上电烧录。\n\n---\n\n### 2. 逐条硬件冲突原理与安全改脚说明\n\n"
+    },
+    {
+      "case": "esp32s3_ai_badge_rev2",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 86.12,
+      "advice_preview": "### 1. 首板上电安全结论（一句话）\n本版设计全部引脚与总线分配通过确定性防炸板体检（0 致命冲突 / 0 提示），无任何电气冲突，可按标准限流流程安全进行首板上电冒烟。\n\n### 2. 已识别主控与外设总线核对摘要\n\n| 位号 | 器件 | 总线 | 引脚分配 | 核对结论 |\n|---|---|---|---|---|\n| U2 | SSD1306 OLED | I2C0 | SCL=GPIO18，SDA=GPIO17，地址 0x3C | 总线上唯一设备，无地址冲突 |\n| U3 | INMP441 麦克风 | I2S（RX） | SCK=GPIO4，WS=GPIO5，SD=GPIO6 | 独立引脚组，与其他外设无重叠 |\n"
+    },
+    {
+      "case": "stm32f103_sensor_node",
+      "det_ok": true,
+      "llm_ok": true,
+      "fw_ok": true,
+      "passed": true,
+      "llm_latency_sec": 47.91,
+      "advice_preview": "### 1. 首板上电安全结论（一句话）\n\n体检 0 致命冲突、0 提示，SHT30（I2C1）与 LED1（PWM）两条通路与 STM32F103C8T6 引脚功能一一匹配、无复用冲突，首板可在限流供电下按冒烟流程安全上电。\n\n### 2. 已识别主控与外设总线核对摘要\n\n| 外设 | 总线/模式 | 信号 → MCU 引脚 | 网络 | 核对结论 |\n|---|---|---|---|---|\n| U2 SHT30 | I2C1 | SCL→PB6，SDA→PB7 | I2C1_SCL / I2C1_SDA | PB6/PB7 为 STM32F103 的 I2C1 默认引脚，信号-网络-引脚对应一致；7 位地址 0x44 为 S"
+    }
+  ]
+}
