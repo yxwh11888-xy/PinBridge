@@ -735,6 +735,7 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
         pcomps: dict[str, dict[str, Any]] = {}
         pad_nets: dict[str, list[str]] = defaultdict(list)
         outline_pts: list[tuple[float, float]] = []
+        rect_outlines: list[tuple[float, float, float, float]] = []
         for rec in pdoc["records"]:
             if rec.get("deleted"):
                 continue
@@ -746,7 +747,7 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
                 if len(path) >= 5 and path[0] == "R":
                     ox, oy = float(path[1]), float(path[2])
                     w_mil, h_mil = float(path[3]), float(path[4])
-                    outline_pts.extend([(ox, oy), (ox + w_mil, oy + h_mil)])
+                    rect_outlines.append((ox, oy, w_mil, h_mil))
                     board_size_mm = (round(abs(w_mil) * MIL_TO_MM, 2), round(abs(h_mil) * MIL_TO_MM, 2))
             elif rtype == "LINE" and body.get("layerId") == 11:
                 outline_pts.append((float(body.get("startX", 0)), float(body.get("startY", 0))))
@@ -764,6 +765,22 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
                         pad_nets[pid_arr[1]].append(str(body.get("padNet") or ""))
                 except (json.JSONDecodeError, TypeError, ValueError):
                     continue
+
+        # Resolve JLCEDA Pro POLY ["R", ox, oy, w, h] direction:
+        # In JLCEDA Pro Cartesian Y-up coords, ["R", ox, oy, w, h] uses (ox, oy) as top-left
+        # and spans Y in [oy - h, oy]; cross-check against component Y positions to handle both conventions.
+        if rect_outlines:
+            comp_ys = [float(c.get("y", 0)) for c in pcomps.values()]
+            for ox, oy, w_mil, h_mil in rect_outlines:
+                lo_down, hi_down = min(oy, oy - h_mil), max(oy, oy - h_mil)
+                lo_up, hi_up = min(oy, oy + h_mil), max(oy, oy + h_mil)
+                if comp_ys:
+                    cnt_down = sum(1 for y in comp_ys if lo_down - 60 <= y <= hi_down + 60)
+                    cnt_up = sum(1 for y in comp_ys if lo_up - 60 <= y <= hi_up + 60)
+                    y_a, y_b = (lo_down, hi_down) if cnt_down >= cnt_up else (lo_up, hi_up)
+                else:
+                    y_a, y_b = (lo_down, hi_down)
+                outline_pts.extend([(ox, y_a), (ox + w_mil, y_b)])
 
         # Normalize PCB coordinates relative to board origin (handles negative/offset real-world origins!)
         if outline_pts:

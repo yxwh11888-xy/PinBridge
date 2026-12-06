@@ -276,3 +276,21 @@ def test_expanded_6_mcu_hardware_corpus(tmp_path: Path) -> None:
     assert chk_c3.passed is True
     fw_c3 = generate_firmware_project(ir_c3, tmp_path / "fw_c3", run_compile=False)
     assert fw_c3.board == "esp32-c3-devkitm-1"
+
+
+def test_all_example_boards_have_normalized_positive_pcb_coordinates() -> None:
+    """Guard against JLCEDA Pro Y-up BOARD_OUTLINE rect sign flip compressing PCB components to bottom edge."""
+    for proj_dir in sorted(EXAMPLES.iterdir()):
+        if not proj_dir.is_dir():
+            continue
+        ir = parse_eprj3_project(proj_dir)
+        assert ir.pcb_board_size_mm is not None, f"{proj_dir.name} missing pcb_board_size_mm"
+        bw, bh = ir.pcb_board_size_mm
+        placed = [c for c in ir.components if c.pcb_x_mm is not None and c.pcb_y_mm is not None]
+        assert len(placed) >= 5, f"{proj_dir.name} expected >=5 placed PCB components"
+        xs = [c.pcb_x_mm for c in placed]
+        ys = [c.pcb_y_mm for c in placed]
+        assert min(xs) > 0 and max(xs) < bw, f"{proj_dir.name} X out of [0, {bw}]: [{min(xs)}, {max(xs)}]"
+        assert min(ys) > 0 and max(ys) < bh, f"{proj_dir.name} Y out of [0, {bh}]: [{min(ys)}, {max(ys)}]"
+        assert (max(ys) - min(ys)) > bh * 0.35, f"{proj_dir.name} Y span collapsed: [{min(ys)}, {max(ys)}]"
+

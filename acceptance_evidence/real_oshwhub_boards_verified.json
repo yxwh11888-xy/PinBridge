@@ -3,7 +3,7 @@
     {
       "project_name": "ESP-VoCat 喵伴：会听、会动、会陪伴的 AI 萌宠",
       "format": ".epro2 (V3 .epru)",
-      "parse_ms": 250.3,
+      "parse_ms": 350.1,
       "mcu_chip": "ESP32-S3",
       "mcu_designator": "U1",
       "components_count": 87,
@@ -13,39 +13,42 @@
         44.1,
         30.32
       ],
-      "check_passed": false,
-      "critical_count": 1,
+      "check_passed": true,
+      "critical_count": 0,
+      "warning_count": 1,
       "conflicts": [
         {
-          "code": "PB-DIR-003",
+          "code": "PB-STRAP-WARN",
+          "severity": "WARNING",
           "pin": "GPIO46",
-          "title": "输入受限/只读引脚 GPIO46 被误接为输出驱动"
+          "title": "Strapping 引脚 GPIO46 复用为 SPI 输出（需确认上电电平）"
         }
       ],
-      "firmware_files_generated": 0
+      "firmware_files_generated": 8
     },
     {
       "project_name": "ESP32S3 86盒开发板 带触摸",
       "format": ".epro2 (V3 .epru)",
-      "parse_ms": 372.5,
+      "parse_ms": 415.9,
       "mcu_chip": "ESP32-S3",
       "mcu_designator": "U2",
       "components_count": 82,
       "nets_count": 96,
-      "peripherals_count": 3,
+      "peripherals_count": 4,
       "pcb_size_mm": [
         84.74,
         57.81
       ],
       "check_passed": true,
       "critical_count": 0,
+      "warning_count": 0,
       "conflicts": [],
       "firmware_files_generated": 8
     },
     {
       "project_name": "立创·地阔星STM32F103C8T6开发板",
       "format": ".epro2 (V3 .epru)",
-      "parse_ms": 77.6,
+      "parse_ms": 84.5,
       "mcu_chip": "STM32F103C8T6",
       "mcu_designator": "U1",
       "components_count": 35,
@@ -57,24 +60,26 @@
       ],
       "check_passed": true,
       "critical_count": 0,
+      "warning_count": 0,
       "conflicts": [],
       "firmware_files_generated": 8
     },
     {
       "project_name": "高速无线DAP调试器",
       "format": ".epro2 (V3 .epru)",
-      "parse_ms": 105.2,
+      "parse_ms": 116.4,
       "mcu_chip": "CH32V307VCT6",
       "mcu_designator": "U2",
       "components_count": 47,
       "nets_count": 84,
-      "peripherals_count": 3,
+      "peripherals_count": 5,
       "pcb_size_mm": [
         38.23,
         27.39
       ],
       "check_passed": true,
       "critical_count": 0,
+      "warning_count": 0,
       "conflicts": [],
       "firmware_files_generated": 8
     }

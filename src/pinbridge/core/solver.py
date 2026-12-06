@@ -176,37 +176,54 @@ def check_hardware_conflicts(
             )
 
         if spec.get("direction") == "input_only" and usages:
-            # Check if driven as output (PWM / WS2812 / SPI / I2C / LED)
+            # Check if driven as output (PWM / WS2812 / SPI / I2C / I2S / UART)
             output_usages = [u for u in usages if u[1] in ("PWM", "WS2812", "SPI", "I2C", "I2S", "UART")]
             if output_usages:
                 desig, bus_t, unet, _ = output_usages[0]
-                repl = _pick_safe_replacement_pin(chip_data, used_mcu_pins, bus_t, symbol_pins)
-                if repl:
-                    used_mcu_pins.add(repl)
-                eco = EcoAction(
-                    action_id=f"ECO-{eco_idx:03d}",
-                    action_type="remap_mcu_pin",
-                    target_designator=ir.mcu_designator,
-                    net_name=unet or net,
-                    from_pin=mpin,
-                    to_pin=repl,
-                    rationale=f"将需要输出驱动的 {unet or net} 从仅输入/受限脚 {mpin} 改接到 {repl}",
-                )
-                eco_idx += 1
-                eco_plan.append(eco)
-                conflicts.append(
-                    ConflictItem(
-                        code="PB-DIR-003",
-                        severity="CRITICAL",
-                        title=f"输入受限/只读引脚 {mpin} 被误接为输出驱动",
-                        designator=desig,
-                        mcu_pin=mpin,
-                        net_name=unet or net,
-                        detail=f"外设 {desig} 需要 {bus_t} 输出能力，但 {mpin} 在手册中定义为 input_only（{spec.get('strapping_rule', '不支持推挽输出')}）。",
-                        datasheet_ref=ds_ref,
-                        suggested_eco=eco,
+                # Distinguish true silicon input-only pins (e.g. ESP32 GPIO34-39, strapping=False)
+                # from Strapping pins that support digital output after boot (e.g. ESP32-S3 GPIO46 on QSPI/SPI/I2S).
+                is_strapping_soft_warn = bool(spec.get("strapping")) and bus_t in ("SPI", "I2S", "UART")
+                if is_strapping_soft_warn:
+                    conflicts.append(
+                        ConflictItem(
+                            code="PB-STRAP-WARN",
+                            severity="WARNING",
+                            title=f"Strapping 引脚 {mpin} 复用为 {bus_t} 输出（需确认上电电平）",
+                            designator=desig,
+                            mcu_pin=mpin,
+                            net_name=unet or net,
+                            detail=f"外设 {desig}({bus_t}) 使用了启动 Strapping 引脚 {mpin}（{spec.get('strapping_rule', '')}）。芯片支持上电后输出，但请确保外部器件在复位瞬间不将该脚拉高。",
+                            datasheet_ref=ds_ref,
+                        )
                     )
-                )
+                else:
+                    repl = _pick_safe_replacement_pin(chip_data, used_mcu_pins, bus_t, symbol_pins)
+                    if repl:
+                        used_mcu_pins.add(repl)
+                    eco = EcoAction(
+                        action_id=f"ECO-{eco_idx:03d}",
+                        action_type="remap_mcu_pin",
+                        target_designator=ir.mcu_designator,
+                        net_name=unet or net,
+                        from_pin=mpin,
+                        to_pin=repl,
+                        rationale=f"将需要输出驱动的 {unet or net} 从仅输入/受限脚 {mpin} 改接到 {repl}",
+                    )
+                    eco_idx += 1
+                    eco_plan.append(eco)
+                    conflicts.append(
+                        ConflictItem(
+                            code="PB-DIR-003",
+                            severity="CRITICAL",
+                            title=f"输入受限/只读引脚 {mpin} 被误接为输出驱动",
+                            designator=desig,
+                            mcu_pin=mpin,
+                            net_name=unet or net,
+                            detail=f"外设 {desig} 需要 {bus_t} 输出能力，但 {mpin} 在手册中定义为 input_only（{spec.get('strapping_rule', '不支持推挽输出')}）。",
+                            datasheet_ref=ds_ref,
+                            suggested_eco=eco,
+                        )
+                    )
 
     # Rule 2: Strapping pin pull-up / pull-down conflict
     for mpin, net in mcu_comp.pins.items():
@@ -332,6 +349,11 @@ def check_hardware_conflicts(
                 continue
             bus_types = {u[1] for u in active_usages}
             if bus_types == {"I2C"}:
+                continue
+            # A shared I2C net (e.g. BAT_SCL / BAT_SDA) connecting an IMU + combo LCD-Touch FPC is valid multi-drop I2C
+            net_up = (active_usages[0][2] or "").upper()
+            is_qspi_lane = any(f"SDA{d}" in net_up for d in ("0", "1", "2", "3"))
+            if not is_qspi_lane and any(tok in net_up for tok in ("SCL", "SDA", "I2C")):
                 continue
             if bus_types == {"SPI"} and all(u[3].upper() in spi_shared_sigs for u in active_usages):
                 continue

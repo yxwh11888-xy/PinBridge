@@ -251,16 +251,24 @@
       margin-bottom: 2px;
       transition: color 0.12s, background 0.12s;
     }
-    .nav-item:hover { color: var(--rail-hover); }
+    .nav-item:not(.active):hover { color: var(--rail-hover); }
     [data-theme="airy"] .nav-item {
       border-radius: 12px;
       padding-right: 10px;
     }
-    [data-theme="airy"] .nav-item:hover { background: var(--card-sub); }
+    [data-theme="airy"] .nav-item:not(.active):hover { background: var(--card-sub); color: var(--rail-hover); }
     .nav-item.active {
       background: var(--rail-active-bg);
       color: var(--rail-active-text);
       font-weight: 700;
+    }
+    [data-theme="airy"] .nav-item.active:hover {
+      background: #273449;
+      color: #ffffff;
+    }
+    [data-theme="pine"] .nav-item.active:hover {
+      background: var(--rail-active-bg);
+      color: var(--rail-active-text);
     }
     [data-theme="pine"] .nav-item.active::before {
       content: "";
@@ -336,32 +344,34 @@
     .ws-title-group {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 7px;
       min-width: 0;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
+      overflow: hidden;
     }
     .ws-title {
-      font-size: 18px;
+      font-size: 16.5px;
       font-weight: 750;
       letter-spacing: -0.3px;
       color: var(--text);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      max-width: 300px;
+      max-width: 240px;
     }
     .meta-pill {
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      padding: 4px 10px;
+      padding: 4px 9px;
       border-radius: 99px;
       background: var(--card);
       color: var(--text-2);
-      font-size: 11.5px;
+      font-size: 11px;
       font-weight: 600;
       box-shadow: var(--shadow);
       white-space: nowrap;
+      flex-shrink: 0;
     }
     .gate-pill {
       display: inline-flex;
@@ -511,6 +521,11 @@
       border-radius: 99px;
       box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
       pointer-events: none;
+    }
+    .cad-pcb .cad-corner {
+      top: auto;
+      bottom: 10px;
+      left: 12px;
     }
     .pcb-filter-bar {
       position: absolute;
@@ -1678,9 +1693,20 @@ function renderPcbSvg() {
     return true;
   });
 
+  // Defensive coordinate mapper: if a third-party PCB still has shifted negative coords, auto-offset cleanly
+  const allPts = [
+    ...comps.map(c => ({ x: c.pcb_x_mm, y: c.pcb_y_mm })),
+    ...(ir.test_points || []).map(tp => ({ x: tp.x_mm, y: tp.y_mm })),
+  ];
+  const minY = allPts.length ? Math.min(...allPts.map(p => p.y)) : 0;
+  const maxY = allPts.length ? Math.max(...allPts.map(p => p.y)) : bh;
+  const yOffset = (maxY <= 0.5 && minY < -0.5) ? bh : 0;
+  const mapX = (x) => pad + Math.min(bw - 3, Math.max(3, x)) * scale;
+  const mapY = (y) => pad + (bh - Math.min(bh - 3, Math.max(3, y + yOffset))) * scale;
+
   comps.forEach(c => {
-    const cx = pad + Math.min(bw - 3, Math.max(3, c.pcb_x_mm)) * scale;
-    const cy = pad + (bh - Math.min(bh - 3, Math.max(3, c.pcb_y_mm))) * scale;
+    const cx = mapX(c.pcb_x_mm);
+    const cy = mapY(c.pcb_y_mm);
     const isMcu = c.role === "mcu";
     const isRes = c.role === "resistor" || c.role === "capacitor";
     const w = isMcu ? 78 : (isRes ? Math.max(28, c.designator.length * 6.2 + 8) : Math.max(36, c.designator.length * 6.5 + 12));
@@ -1702,14 +1728,14 @@ function renderPcbSvg() {
 
   if (filter !== "comp") {
     (ir.test_points || []).forEach(tp => {
-      const cx = pad + Math.min(bw - 2, Math.max(2, tp.x_mm)) * scale;
-      const cy = pad + (bh - Math.min(bh - 2, Math.max(2, tp.y_mm))) * scale;
+      const cx = mapX(tp.x_mm);
+      const cy = mapY(tp.y_mm);
       occupied.push({ x1: cx - 9, y1: cy - 9, x2: cx + 9, y2: cy + 9 });
     });
 
     (ir.test_points || []).forEach(tp => {
-      const cx = pad + Math.min(bw - 2, Math.max(2, tp.x_mm)) * scale;
-      const cy = pad + (bh - Math.min(bh - 2, Math.max(2, tp.y_mm))) * scale;
+      const cx = mapX(tp.x_mm);
+      const cy = mapY(tp.y_mm);
       const lbl = tp.net ? `${tp.designator}·${tp.net}` : tp.designator;
       const shownLbl = lbl.length > 20 ? lbl.slice(0, 19) + "…" : lbl;
       const lw = Math.min(130, Math.max(46, shownLbl.length * 5.6 + 12));
@@ -1720,12 +1746,18 @@ function renderPcbSvg() {
         [cx - 13 - lw, cy - lh / 2],
         [cx - lw / 2, cy - 13 - lh],
         [cx - lw / 2, cy + 13],
-        [cx + 15, cy - 24],
-        [cx + 15, cy + 11],
-        [cx - 15 - lw, cy - 24],
-        [cx - 15 - lw, cy + 11],
+        [cx + 14, cy - 26],
+        [cx + 14, cy + 12],
+        [cx - 14 - lw, cy - 26],
+        [cx - 14 - lw, cy + 12],
+        [cx + 14, cy - 42],
+        [cx + 14, cy + 28],
+        [cx - 14 - lw, cy - 42],
+        [cx - 14 - lw, cy + 28],
+        [cx - lw / 2, cy - 30 - lh],
+        [cx - lw / 2, cy + 30],
       ];
-      let chosen = candidates[0];
+      let chosen = null;
       for (const [lx, ly] of candidates) {
         const clampedX = Math.max(pad + 4, Math.min(pad + bw * scale - lw - 4, lx));
         const clampedY = Math.max(pad + 4, Math.min(pad + bh * scale - lh - 4, ly));
@@ -1735,6 +1767,12 @@ function renderPcbSvg() {
           occupied.push(box);
           break;
         }
+      }
+      if (!chosen) {
+        const clampedX = Math.max(pad + 4, Math.min(pad + bw * scale - lw - 4, candidates[0][0]));
+        const clampedY = Math.max(pad + 4, Math.min(pad + bh * scale - lh - 4, candidates[0][1] + 22));
+        chosen = [clampedX, clampedY];
+        occupied.push({ x1: clampedX - 2, y1: clampedY - 2, x2: clampedX + lw + 2, y2: clampedY + lh + 2 });
       }
       const [bx, by] = chosen;
       const safeDes = escapeHtml(tp.designator);
@@ -1769,15 +1807,32 @@ function toggleIssueCard(el, pinName) {
 function renderInspector() {
   const { ir, check } = state;
   const rulesBox = document.getElementById("inspPane_rules");
+  const warnCards = (check.conflicts || []).filter(c => c.severity === "WARNING").map(c => `
+    <div class="issue-card" style="border-left:3px solid var(--warn);">
+      <div class="issue-sum" onclick="toggleIssueCard(this, '${escapeHtml(c.mcu_pin || "")}')">
+        <div class="issue-top">
+          <span class="code-tag" style="background:var(--warn-soft);color:var(--warn);">${escapeHtml(c.code)}</span>
+          <span class="pin-chip" title="主控芯片引脚编号">${escapeHtml(c.mcu_pin || c.designator)}</span>
+        </div>
+        <div class="issue-title">${escapeHtml(c.title)}</div>
+      </div>
+      <div class="issue-more">
+        <div>${escapeHtml(c.detail)}</div>
+      </div>
+    </div>
+  `).join("");
+
   if (check.passed) {
+    const warnNote = check.warning_count > 0 ? ` · ${check.warning_count} 条设计提醒` : "";
     rulesBox.innerHTML = `
       <div class="ok-card">
         <div class="ok-icon">${SVG_CHECK}</div>
         <div>
           <div style="font-size:13px;font-weight:700;color:var(--ok);">全部电气规则通过</div>
-          <div style="font-size:11.5px;color:var(--text-2);margin-top:2px;">0 冲突 · 可安全生成固件与交接文档</div>
+          <div style="font-size:11.5px;color:var(--text-2);margin-top:2px;">0 冲突${warnNote} · 可安全生成固件与交接文档</div>
         </div>
       </div>
+      ${warnCards}
     `;
   } else {
     rulesBox.innerHTML = check.conflicts.map((c, idx) => `
@@ -1785,7 +1840,7 @@ function renderInspector() {
         <div class="issue-sum" onclick="toggleIssueCard(this, '${escapeHtml(c.mcu_pin || "")}')">
           <div class="issue-top">
             <span class="code-tag">${escapeHtml(c.code)}</span>
-            <span class="pin-chip">${escapeHtml(c.mcu_pin || c.designator)}</span>
+            <span class="pin-chip" title="主控芯片引脚编号">${escapeHtml(c.mcu_pin || c.designator)}</span>
           </div>
           <div class="issue-title">${escapeHtml(c.title)}</div>
         </div>
@@ -1803,16 +1858,16 @@ function renderInspector() {
     const pinsStr = Object.entries(p.signal_to_mcu_pin).slice(0, 5).map(([s, m]) => `${s}:${m}`).join("  ");
     const col = BUS_COLORS[p.bus_type] || "var(--accent)";
     return `
-      <div class="bus-card" style="--bus-col:${col};" onclick="${firstPin ? `inspectPin('${escapeHtml(firstPin)}')` : ""}">
+      <div class="bus-card" style="--bus-col:${col};" onclick="${firstPin ? `inspectPin('${escapeHtml(firstPin)}')` : ""}" title="点击高亮主控对应引脚">
         <div style="min-width:0;">
           <div style="font-size:12px;">
-            <strong class="mono">${escapeHtml(p.designator)}</strong>
+            <strong class="mono" title="原理图元器件位号">${escapeHtml(p.designator)}</strong>
             <span style="color:var(--text-2);margin-left:5px;">${escapeHtml(p.device_name)}</span>
-            ${p.i2c_address ? `<span class="mono" style="font-size:10.5px;color:${col};margin-left:5px;">${escapeHtml(p.i2c_address)}</span>` : ""}
+            ${p.i2c_address ? `<span class="mono" style="font-size:10.5px;color:${col};margin-left:5px;" title="I2C 7位从机地址">${escapeHtml(p.i2c_address)}</span>` : ""}
           </div>
           <div class="mono" style="font-size:10.5px;color:var(--text-3);margin-top:3px;">${escapeHtml(pinsStr)}</div>
         </div>
-        <span class="bus-tag">${escapeHtml(p.bus_type)}</span>
+        <span class="bus-tag" title="通信总线协议">${escapeHtml(p.bus_type)}</span>
       </div>
     `;
   }).join("") || `<div style="color:var(--text-3);font-size:12px;padding:10px;">暂无外设总线</div>`;
