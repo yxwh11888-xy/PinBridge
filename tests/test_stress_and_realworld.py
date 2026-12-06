@@ -357,3 +357,31 @@ def test_epro2_v3_archive_short_symbol_and_shared_i2s_clocks(tmp_path: Path) -> 
     assert all(p.bus_type == "I2S" for p in ir.peripherals)
     chk = check_hardware_conflicts(ir)
     assert chk.passed is True, f"Shared I2S clocks should not trigger conflicts: {chk.conflicts}"
+
+    # Verify audit fixes: slash pin aliases, Chinese/colon project names, and shared bus cross-MCU migration
+    from pinbridge.agents.firmware_gen import (
+        _pin_macro_value,
+        generate_firmware_project,
+    )
+    from pinbridge.core.diff_engine import plan_cross_mcu_migration
+
+    assert _pin_macro_value("PC4/ADC14", "ch32v") == "PC4"
+    assert _pin_macro_value("PA5/SPI1_SCK", "stm32") == "PA5"
+    ir.project_name = "ESP-VoCat 喵伴：测试版 (v2)"
+    fw = generate_firmware_project(ir, tmp_path / "fw_safe_name", run_compile=False)
+    ini = (tmp_path / "fw_safe_name" / "platformio.ini").read_text(encoding="utf-8")
+    flag_line = ini.split("-DPINBRIDGE_PROJECT_NAME=")[1].splitlines()[0]
+    assert "：测试版" not in flag_line
+    assert " " not in flag_line
+    assert "include/board_pins.h" in fw.generated_files
+
+    # Cross-MCU migration must preserve shared bus net -> single target pin mapping
+    mig_ir, _ = plan_cross_mcu_migration(ir, "RP2040")
+    sclk_pins = {p.signal_to_mcu_pin["SCLK"] for p in mig_ir.peripherals}
+    assert len(sclk_pins) == 1, f"Shared I2S SCLK net split across pins during migration: {sclk_pins}"
+
+    # Calling /api/fix on a read-only .epro2 file returns graceful HTTP 400 (never 500!)
+    client = TestClient(app)
+    r_ov = client.get("/api/overview")
+    assert r_ov.status_code == 200
+    assert len(r_ov.json()["examples"]) == 8

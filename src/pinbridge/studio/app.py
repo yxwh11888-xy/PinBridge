@@ -42,6 +42,42 @@ from pinbridge.mcp_server import TOOLS as MCP_TOOLS
 
 app = FastAPI(title="PinBridge Studio", version=__version__)
 STATIC_DIR = Path(__file__).resolve().parent
+_CHIP_REGISTRY = ChipRegistry()
+_IR_CACHE: dict[str, tuple[tuple[int, int], Any]] = {}
+_IR_CACHE_MAX = 16
+
+
+def _safe_dir_slug(name: str) -> str:
+    slug = "".join(ch if ch.isalnum() or ch in ("_", "-") else "_" for ch in name).strip("_")
+    return slug[:64] or "pinbridge_board"
+
+
+def _project_mtime_sig(proj: Path) -> tuple[int, int]:
+    """Compute a fast (file_count, max_mtime_ns) signature for cache invalidation."""
+    if proj.is_file():
+        st = proj.stat()
+        return (1, st.st_mtime_ns)
+    mtimes: list[int] = []
+    for pat in ("*.eprj3", "*.epru", "sch/**/*.esch2", "pcb/**/*.epcb2"):
+        for f in proj.glob(pat):
+            try:
+                mtimes.append(f.stat().st_mtime_ns)
+            except OSError:
+                pass
+    return (len(mtimes), max(mtimes) if mtimes else 0)
+
+
+def _parse_cached(proj: Path) -> Any:
+    key = str(proj.resolve())
+    sig = _project_mtime_sig(proj)
+    hit = _IR_CACHE.get(key)
+    if hit is not None and hit[0] == sig:
+        return hit[1]
+    ir = parse_eprj3_project(proj, registry=_CHIP_REGISTRY)
+    if len(_IR_CACHE) >= _IR_CACHE_MAX:
+        _IR_CACHE.pop(next(iter(_IR_CACHE)))
+    _IR_CACHE[key] = (sig, ir)
+    return ir
 
 
 class ProjectReq(BaseModel):
@@ -91,8 +127,7 @@ def _resolve_project(path_str: str) -> Path:
 
 def _build_mcu_pinout_view(ir: Any, check: Any) -> list[dict[str, Any]]:
     """Build structured pinout data for the interactive SVG MCU chip visualizer."""
-    reg = ChipRegistry()
-    chip = reg.resolve(ir.mcu_chip)
+    chip = _CHIP_REGISTRY.resolve(ir.mcu_chip)
     mcu_comp = next((c for c in ir.components if c.designator == ir.mcu_designator), None)
     if not chip or not mcu_comp:
         return []
@@ -197,14 +232,24 @@ def api_overview() -> dict[str, Any]:
                     "path": str(d).replace("\\", "/"),
                 }
             )
-    env = detect_environment(check_doctor=True)
     return {
         "version": __version__,
-        "env": env.to_dict(),
-        "chips": ChipRegistry().list_chips(),
+        "env": None,
+        "chips": _CHIP_REGISTRY.list_chips(),
         "examples": examples,
-        "discovered": discover_local_projects(root, eda_env=env),
+        "discovered": None,
         "providers": list_provider_status(),
+    }
+
+
+@app.get("/api/env")
+def api_env(refresh: bool = False) -> dict[str, Any]:
+    """Asynchronous environment probe & local JLCEDA project discovery (cached 30s)."""
+    root = get_project_root()
+    env = detect_environment(check_doctor=True, force_refresh=refresh)
+    return {
+        "env": env.to_dict(),
+        "discovered": discover_local_projects(root, eda_env=env),
     }
 
 
@@ -212,10 +257,10 @@ def api_overview() -> dict[str, Any]:
 def api_analyze(req: ProjectReq) -> dict[str, Any]:
     proj = _resolve_project(req.project_path)
     try:
-        ir = parse_eprj3_project(proj)
+        ir = _parse_cached(proj)
     except (ValueError, FileNotFoundError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    check = check_hardware_conflicts(ir)
+    check = check_hardware_conflicts(ir, registry=_CHIP_REGISTRY)
     pinout = _build_mcu_pinout_view(ir, check)
     return {
         "ir": ir.model_dump(),
@@ -227,12 +272,17 @@ def api_analyze(req: ProjectReq) -> dict[str, Any]:
 @app.post("/api/fix")
 def api_fix(req: ProjectReq) -> dict[str, Any]:
     proj = _resolve_project(req.project_path)
-    ir = parse_eprj3_project(proj)
-    check = check_hardware_conflicts(ir)
+    ir = _parse_cached(proj)
+    check = check_hardware_conflicts(ir, registry=_CHIP_REGISTRY)
     if check.passed:
         return {"already_clean": True, "check": check.model_dump(), "pinout": _build_mcu_pinout_view(ir, check)}
+    if proj.is_file() or not list(proj.glob("*.eprj3")):
+        raise HTTPException(
+            status_code=400,
+            detail="单文件 .epro2 / .epru 工程为只读归档格式，无法直接原地写回；请在嘉立创EDA专业版另存为 .eprj3 工程文件夹后再执行受控 ECO 写回。",
+        )
     env = detect_environment(check_doctor=True)
-    out_copy = get_project_root() / ".pinbridge_tmp" / f"{proj.name}_eco_fixed"
+    out_copy = get_project_root() / ".pinbridge_tmp" / f"{_safe_dir_slug(proj.name)}_eco_fixed"
     use_live = bool(req.prefer_live_cli and env.ok and env.editor_connected)
     eco_res = apply_eco_to_project_copy(
         proj,
@@ -249,8 +299,8 @@ def api_fix(req: ProjectReq) -> dict[str, Any]:
             eda_env=env,
             prefer_live_cli=False,
         )
-    fixed_ir = parse_eprj3_project(eco_res["output_project_dir"])
-    recheck = check_hardware_conflicts(fixed_ir)
+    fixed_ir = parse_eprj3_project(eco_res["output_project_dir"], registry=_CHIP_REGISTRY)
+    recheck = check_hardware_conflicts(fixed_ir, registry=_CHIP_REGISTRY)
     cli_js = Path(eco_res["cli_script_path"]).read_text(encoding="utf-8")
     return {
         "already_clean": False,
@@ -265,12 +315,12 @@ def api_fix(req: ProjectReq) -> dict[str, Any]:
 @app.post("/api/build")
 def api_build(req: ProjectReq) -> dict[str, Any]:
     proj = _resolve_project(req.project_path)
-    ir = parse_eprj3_project(proj)
-    check = check_hardware_conflicts(ir)
+    ir = _parse_cached(proj)
+    check = check_hardware_conflicts(ir, registry=_CHIP_REGISTRY)
     if not check.passed:
         raise HTTPException(status_code=400, detail=f"存在 {check.critical_count} 个致命冲突，请先执行受控 ECO 修复后再生成固件！")
-    out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{ir.project_name}"
-    res = generate_firmware_project(ir, out_dir, run_compile=req.run_compile)
+    out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{_safe_dir_slug(ir.project_name)}"
+    res = generate_firmware_project(ir, out_dir, registry=_CHIP_REGISTRY, run_compile=req.run_compile)
     previews: dict[str, str] = {}
     for rel in [
         "include/board_pins.h",
@@ -290,20 +340,20 @@ def api_build(req: ProjectReq) -> dict[str, Any]:
 def api_build_download_zip(req: ProjectReq) -> StreamingResponse:
     """Package the full buildable PlatformIO firmware + handoff docs as a downloadable ZIP."""
     proj = _resolve_project(req.project_path)
-    ir = parse_eprj3_project(proj)
-    check = check_hardware_conflicts(ir)
+    ir = _parse_cached(proj)
+    check = check_hardware_conflicts(ir, registry=_CHIP_REGISTRY)
     if not check.passed:
         raise HTTPException(status_code=400, detail=f"存在 {check.critical_count} 个致命冲突，请先修复后再导出固件包！")
-    out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{ir.project_name}"
-    generate_firmware_project(ir, out_dir, run_compile=False)
+    safe_name = _safe_dir_slug(ir.project_name)
+    out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{safe_name}"
+    generate_firmware_project(ir, out_dir, registry=_CHIP_REGISTRY, run_compile=False)
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         for f in sorted(out_dir.rglob("*")):
             if f.is_file() and ".pio" not in f.parts:
-                zf.write(f, arcname=f"{ir.project_name}_firmware/{f.relative_to(out_dir).as_posix()}")
+                zf.write(f, arcname=f"{safe_name}_firmware/{f.relative_to(out_dir).as_posix()}")
     buf.seek(0)
-    safe_name = "".join(ch if ch.isalnum() or ch in ("_", "-") else "_" for ch in ir.project_name) or "pinbridge"
     headers = {"Content-Disposition": f'attachment; filename="{safe_name}_firmware.zip"'}
     return StreamingResponse(buf, media_type="application/zip", headers=headers)
 

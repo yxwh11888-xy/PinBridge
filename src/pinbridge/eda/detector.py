@@ -7,9 +7,14 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
+
+_ENV_CACHE: dict[bool, tuple[float, EdaDetectionResult]] = {}
+_PIO_CACHE: tuple[float, tuple[bool, str, str]] | None = None
+_ENV_TTL_SECONDS = 30.0
 
 MIN_CLI_VERSION = (4, 1, 70)
 SOURCE_API_VERSION = (4, 1, 83)
@@ -135,7 +140,11 @@ def _scan_windows_registry_for_eda() -> list[tuple[str, str, str]]:
     return found
 
 
-def find_pio_executable() -> tuple[bool, str, str]:
+def find_pio_executable(force_refresh: bool = False) -> tuple[bool, str, str]:
+    global _PIO_CACHE
+    now = time.monotonic()
+    if not force_refresh and _PIO_CACHE is not None and (now - _PIO_CACHE[0]) < _ENV_TTL_SECONDS:
+        return _PIO_CACHE[1]
     candidates = [
         shutil.which("pio"),
         str(Path.home() / ".local" / "bin" / ("pio.exe" if platform.system() == "Windows" else "pio")),
@@ -146,15 +155,24 @@ def find_pio_executable() -> tuple[bool, str, str]:
             try:
                 r = subprocess.run([c, "--version"], check=False, capture_output=True, text=True, timeout=8)
                 if r.returncode == 0:
-                    return True, c.replace("\\", "/"), (r.stdout or "").strip()
+                    res = (True, c.replace("\\", "/"), (r.stdout or "").strip())
+                    _PIO_CACHE = (now, res)
+                    return res
             except OSError:
                 continue
-    return False, "", ""
+    res_none = (False, "", "")
+    _PIO_CACHE = (now, res_none)
+    return res_none
 
 
-def detect_environment(check_doctor: bool = True) -> EdaDetectionResult:
+def detect_environment(check_doctor: bool = True, force_refresh: bool = False) -> EdaDetectionResult:
+    now = time.monotonic()
+    if not force_refresh:
+        cached = _ENV_CACHE.get(check_doctor)
+        if cached is not None and (now - cached[0]) < _ENV_TTL_SECONDS:
+            return cached[1]
     warnings: list[str] = []
-    pio_ok, pio_exe, pio_ver = find_pio_executable()
+    pio_ok, pio_exe, pio_ver = find_pio_executable(force_refresh=force_refresh)
     if not pio_ok:
         warnings.append("未检测到 PlatformIO (pio)，固件将生成源码但跳过本地交叉编译。")
 
@@ -217,13 +235,15 @@ def detect_environment(check_doctor: bool = True) -> EdaDetectionResult:
         warnings.append(
             "未检测到嘉立创EDA专业版桌面客户端 (v4.1.70+)。当前可正常使用离线 .eprj3 解析、冲突检测、固件生成与本地编译。"
         )
-        return EdaDetectionResult(
+        res_missing = EdaDetectionResult(
             ok=False,
             pio_ok=pio_ok,
             pio_executable=pio_exe,
             pio_version=pio_ver,
             warnings=warnings,
         )
+        _ENV_CACHE[check_doctor] = (time.monotonic(), res_missing)
+        return res_missing
 
     found_exe_posix = found_exe.replace("\\", "/")
     rc, out, _ = run_cli_raw(found_exe, ["--help"], timeout=15)
@@ -268,7 +288,7 @@ def detect_environment(check_doctor: bool = True) -> EdaDetectionResult:
                 except json.JSONDecodeError:
                     pass
 
-    return EdaDetectionResult(
+    result = EdaDetectionResult(
         ok=True,
         distribution=dist,
         product=product,
@@ -287,6 +307,8 @@ def detect_environment(check_doctor: bool = True) -> EdaDetectionResult:
         pio_version=pio_ver,
         warnings=warnings,
     )
+    _ENV_CACHE[check_doctor] = (time.monotonic(), result)
+    return result
 
 
 def open_eda_session(executable: str, project_eprj3_path: str | None = None, headless: bool = False) -> dict[str, Any]:

@@ -107,10 +107,18 @@ def plan_cross_mcu_migration(
                 return pname
         raise RuntimeError(f"目标芯片 {target_chip['chip_id']} 可用安全 IO 引脚不足以承载外设 {bus_type}")
 
+    net_to_new_pin: dict[str, str] = {}
     for pb in migrated.peripherals:
         new_map: dict[str, str] = {}
         for sig in pb.signal_to_mcu_pin:
-            new_map[sig] = alloc_pin(pb.bus_type)
+            net_name = pb.signal_to_net.get(sig, "")
+            if net_name and net_name in net_to_new_pin:
+                new_map[sig] = net_to_new_pin[net_name]
+            else:
+                allocated = alloc_pin(pb.bus_type)
+                new_map[sig] = allocated
+                if net_name:
+                    net_to_new_pin[net_name] = allocated
         pb.signal_to_mcu_pin = new_map
 
     # Also update MCU component pins map

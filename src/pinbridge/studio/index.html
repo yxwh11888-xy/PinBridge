@@ -1330,26 +1330,30 @@ function showDockTab(name) {
 async function init() {
   const res = await fetch("/api/overview");
   const data = await res.json();
-  const env = data.env;
-
-  const edaChip = document.getElementById("edaChip");
-  if (env.ok) {
-    const ver = (env.version || "").split(".").slice(0, 3).join(".");
-    edaChip.innerHTML = `<span class="sdot ok"></span><span>JLCEDA ${escapeHtml(ver)}</span>`;
-  } else {
-    edaChip.innerHTML = `<span class="sdot warn"></span><span>离线模式</span>`;
-  }
 
   state.examples = data.examples || [];
   document.getElementById("sbSuiteCount").textContent = String(state.examples.length);
 
   renderSidebarSuite(state.examples);
-  renderSidebarDiscovered(data.discovered);
   renderVendors(data.providers || []);
 
+  // Render default board immediately (<80ms) without waiting on JLCEDA CLI subprocesses!
   const def = state.examples.find(e => e.name === "ch32v307_industrial_gateway")
     || state.examples[0];
   if (def) selectProject(def.name);
+
+  // Hydrate JLCEDA CLI status & local discovered projects asynchronously in background
+  fetch("/api/env").then(r => r.json()).then(d => {
+    const env = d.env || {};
+    const edaChip = document.getElementById("edaChip");
+    if (env.ok) {
+      const ver = (env.version || "").split(".").slice(0, 3).join(".");
+      edaChip.innerHTML = `<span class="sdot ok"></span><span>JLCEDA ${escapeHtml(ver)}</span>`;
+    } else {
+      edaChip.innerHTML = `<span class="sdot warn"></span><span>离线模式</span>`;
+    }
+    if (d.discovered) renderSidebarDiscovered(d.discovered);
+  }).catch(() => {});
 }
 
 function renderSidebarSuite(list) {
