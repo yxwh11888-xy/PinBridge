@@ -912,7 +912,7 @@
     <div class="rail-scroll">
       <div class="rail-sec">
         <span>验证套件 (<span id="sbSuiteCount">0</span>)</span>
-        <span class="mono">6 MCU</span>
+        <span class="mono" id="sbChipBadge">12 MCU</span>
       </div>
       <div id="sbSuiteList"></div>
 
@@ -1006,6 +1006,9 @@
               <button class="pf-btn active" id="pf_all" onclick="setPcbFilter('all')">全部</button>
               <button class="pf-btn" id="pf_comp" onclick="setPcbFilter('comp')">器件</button>
               <button class="pf-btn" id="pf_tp" onclick="setPcbFilter('tp')">测试点</button>
+              <button class="pf-btn" onclick="zoomPcb(1.25)" title="放大">+</button>
+              <button class="pf-btn" onclick="zoomPcb(0.8)" title="缩小">-</button>
+              <button class="pf-btn" onclick="resetPcbView()" title="重置 1:1 视图">1:1</button>
             </div>
             <div id="pcbCanvas" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;"></div>
             <div class="probe-hud" id="pcbHud">
@@ -1333,6 +1336,8 @@ async function init() {
 
   state.examples = data.examples || [];
   document.getElementById("sbSuiteCount").textContent = String(state.examples.length);
+  const chipBadge = document.getElementById("sbChipBadge");
+  if (chipBadge && Array.isArray(data.chips)) chipBadge.textContent = `${data.chips.length} MCU`;
 
   renderSidebarSuite(state.examples);
   renderVendors(data.providers || []);
@@ -1586,7 +1591,55 @@ function setPcbFilter(mode) {
   if (state.ir) renderPcbSvg();
 }
 
+let pcbView = { scale: 1, tx: 0, ty: 0, dragging: false, sx: 0, sy: 0 };
+
+function applyPcbTransform() {
+  const svgEl = document.querySelector("#pcbCanvas svg");
+  if (!svgEl) return;
+  svgEl.style.transformOrigin = "center center";
+  svgEl.style.transform = `translate(${pcbView.tx}px, ${pcbView.ty}px) scale(${pcbView.scale})`;
+}
+
+function zoomPcb(factor) {
+  pcbView.scale = Math.max(0.7, Math.min(3.8, pcbView.scale * factor));
+  applyPcbTransform();
+}
+
+function resetPcbView() {
+  pcbView = { scale: 1, tx: 0, ty: 0, dragging: false, sx: 0, sy: 0 };
+  applyPcbTransform();
+}
+
+(function initPcbPanZoom() {
+  const host = document.getElementById("pcbCanvas");
+  if (!host) return;
+  host.style.cursor = "grab";
+  host.addEventListener("wheel", e => {
+    e.preventDefault();
+    zoomPcb(e.deltaY < 0 ? 1.15 : 0.87);
+  }, { passive: false });
+  host.addEventListener("mousedown", e => {
+    if (e.button !== 0) return;
+    pcbView.dragging = true;
+    pcbView.sx = e.clientX - pcbView.tx;
+    pcbView.sy = e.clientY - pcbView.ty;
+    host.style.cursor = "grabbing";
+  });
+  window.addEventListener("mousemove", e => {
+    if (!pcbView.dragging) return;
+    pcbView.tx = e.clientX - pcbView.sx;
+    pcbView.ty = e.clientY - pcbView.sy;
+    applyPcbTransform();
+  });
+  window.addEventListener("mouseup", () => {
+    if (!pcbView.dragging) return;
+    pcbView.dragging = false;
+    host.style.cursor = "grab";
+  });
+})();
+
 function renderPcbSvg() {
+  pcbView = { scale: 1, tx: 0, ty: 0, dragging: false, sx: 0, sy: 0 };
   const cs = getComputedStyle(document.documentElement);
   const pcbBoard = cs.getPropertyValue("--pcb-board").trim();
   const pcbBorder = cs.getPropertyValue("--pcb-border").trim();

@@ -1,0 +1,39 @@
+{
+  "chip_id": "nRF52840",
+  "aliases": ["NRF52840", "NRF52840-QIAA", "NRF52840-CKAA", "E73-2G4M08S1C", "PROMICRO-NRF52840"],
+  "family": "nrf52",
+  "datasheet_ref": "Nordic nRF52840 Product Specification v1.8 (Pin Assignments & Low-Frequency IO)",
+  "vdd_nominal": 3.3,
+  "vdd_max": 3.6,
+  "platformio": {
+    "platform": "nordicnrf52",
+    "board": "adafruit_feather_nrf52840",
+    "framework": "arduino"
+  },
+  "pins": {
+    "P0.02": { "pin_num": "A12", "functions": ["GPIO", "ADC", "I2C", "SPI", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "P0.04": { "pin_num": "J1", "functions": ["GPIO", "ADC", "I2C", "SPI", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "P0.05": { "pin_num": "K2", "functions": ["GPIO", "ADC", "I2C", "SPI", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "P0.06": { "pin_num": "L1", "functions": ["GPIO", "UART", "I2C", "SPI", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "P0.08": { "pin_num": "N1", "functions": ["GPIO", "UART", "I2C", "SPI", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "P0.11": { "pin_num": "T2", "functions": ["GPIO", "I2C", "SPI", "PWM", "I2S"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "P0.12": { "pin_num": "U1", "functions": ["GPIO", "I2C", "SPI", "PWM", "I2S"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "P0.13": { "pin_num": "AD8", "functions": ["GPIO", "I2C", "SPI", "PWM", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "P0.14": { "pin_num": "AC9", "functions": ["GPIO", "I2C", "SPI", "PWM", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "P0.15": { "pin_num": "AD10", "functions": ["GPIO", "I2C", "SPI", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "P0.17": { "pin_num": "AD12", "functions": ["GPIO", "I2C", "SPI", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "P0.18": {
+      "pin_num": "AC13", "functions": ["RESET", "GPIO"], "direction": "io",
+      "strapping": true, "strapping_rule": "默认配置为硬件复位脚 nRESET，外接下拉会导致芯片持续复位。",
+      "strapping_forbidden_pull": "pull_down", "five_volt_tolerant": false
+    },
+    "P0.20": { "pin_num": "AD16", "functions": ["GPIO", "I2C", "SPI", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "P0.22": { "pin_num": "AD18", "functions": ["GPIO", "I2C", "SPI", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "P0.24": { "pin_num": "AD20", "functions": ["GPIO", "I2C", "SPI", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "P1.00": { "pin_num": "AD22", "functions": ["GPIO", "I2C", "SPI", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "SWDIO": { "pin_num": "AC24", "functions": ["SWDIO"], "direction": "reserved", "reserved_reason": "SWD 调试口 SWDIO。", "five_volt_tolerant": false },
+    "SWDCLK": { "pin_num": "AA24", "functions": ["SWCLK"], "direction": "reserved", "reserved_reason": "SWD 调试口 SWCLK。", "five_volt_tolerant": false },
+    "3V3": { "pin_num": "B1", "functions": ["POWER"], "direction": "power", "five_volt_tolerant": false },
+    "GND": { "pin_num": "A1", "functions": ["GND"], "direction": "power", "five_volt_tolerant": false }
+  }
+}

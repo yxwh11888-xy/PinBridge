@@ -1,0 +1,61 @@
+{
+  "chip_id": "ESP32-C6",
+  "aliases": ["ESP32-C6", "ESP32-C6-WROOM-1", "ESP32-C6-MINI-1", "ESP32C6"],
+  "family": "esp32",
+  "datasheet_ref": "ESP32-C6 Series Datasheet v1.5 (Section 2.4 Strapping Pins)",
+  "vdd_nominal": 3.3,
+  "vdd_max": 3.6,
+  "platformio": {
+    "platform": "espressif32@6.10.0",
+    "board": "esp32-c6-devkitc-1",
+    "framework": "arduino"
+  },
+  "pins": {
+    "GPIO0": { "pin_num": "4", "functions": ["GPIO", "ADC1", "PWM", "I2C", "SPI"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO1": { "pin_num": "5", "functions": ["GPIO", "ADC1", "PWM", "I2C", "SPI"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO2": { "pin_num": "6", "functions": ["GPIO", "ADC1", "PWM", "I2C", "SPI"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO3": { "pin_num": "7", "functions": ["GPIO", "ADC1", "PWM", "I2C", "SPI"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO4": {
+      "pin_num": "8", "functions": ["GPIO", "ADC1", "PWM", "I2C", "SPI"], "direction": "io",
+      "strapping": true, "strapping_rule": "JTAG 信号源 Strapping 脚，上电电平影响调试口选择。",
+      "strapping_forbidden_pull": "none", "five_volt_tolerant": false
+    },
+    "GPIO5": {
+      "pin_num": "9", "functions": ["GPIO", "ADC1", "PWM", "I2C", "SPI"], "direction": "io",
+      "strapping": true, "strapping_rule": "JTAG 信号源 Strapping 脚，避免强上拉干扰调试启动。",
+      "strapping_forbidden_pull": "none", "five_volt_tolerant": false
+    },
+    "GPIO6": { "pin_num": "10", "functions": ["GPIO", "ADC1", "PWM", "I2C", "SPI", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO7": { "pin_num": "11", "functions": ["GPIO", "PWM", "I2C", "SPI", "I2S", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO8": {
+      "pin_num": "12", "functions": ["GPIO", "PWM", "I2C", "SPI", "WS2812"], "direction": "io",
+      "strapping": true, "strapping_rule": "启动模式 Strapping 脚：进入串口下载须保持高电平，禁止外部强下拉。",
+      "strapping_forbidden_pull": "pull_down", "five_volt_tolerant": false
+    },
+    "GPIO9": {
+      "pin_num": "13", "functions": ["GPIO", "BOOT", "PWM", "I2C"], "direction": "io",
+      "strapping": true, "strapping_rule": "BOOT 启动脚：正常 SPI 启动须为高电平，强下拉会锁死在下载模式。",
+      "strapping_forbidden_pull": "pull_down", "five_volt_tolerant": false
+    },
+    "GPIO10": { "pin_num": "14", "functions": ["GPIO", "PWM", "I2C", "SPI", "I2S"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO11": { "pin_num": "15", "functions": ["GPIO", "PWM", "I2C", "SPI", "I2S"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO12": { "pin_num": "16", "functions": ["USB_DN", "GPIO"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO13": { "pin_num": "17", "functions": ["USB_DP", "GPIO"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO15": {
+      "pin_num": "19", "functions": ["GPIO", "PWM", "I2C", "SPI"], "direction": "io",
+      "strapping": true, "strapping_rule": "ROM 日志打印 Strapping 脚，复位采样期间注意电平。",
+      "strapping_forbidden_pull": "none", "five_volt_tolerant": false
+    },
+    "GPIO16": { "pin_num": "20", "functions": ["UART0_TX", "GPIO", "I2C"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO17": { "pin_num": "21", "functions": ["UART0_RX", "GPIO", "I2C"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO18": { "pin_num": "22", "functions": ["GPIO", "SPI", "I2C", "PWM", "I2S"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO19": { "pin_num": "23", "functions": ["GPIO", "SPI", "I2C", "PWM", "I2S"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO20": { "pin_num": "24", "functions": ["GPIO", "SPI", "I2C", "PWM", "I2S"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO21": { "pin_num": "25", "functions": ["GPIO", "SPI", "I2C", "PWM", "I2S"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO22": { "pin_num": "26", "functions": ["GPIO", "SPI", "I2C", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "GPIO23": { "pin_num": "27", "functions": ["GPIO", "SPI", "I2C", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "EN": { "pin_num": "3", "functions": ["RESET"], "direction": "reset", "five_volt_tolerant": false },
+    "3V3": { "pin_num": "2", "functions": ["POWER"], "direction": "power", "five_volt_tolerant": false },
+    "GND": { "pin_num": "1", "functions": ["GND"], "direction": "power", "five_volt_tolerant": false }
+  }
+}

@@ -120,7 +120,11 @@ def _detect_peripheral_bus(comp: ComponentInfo, mcu_pins_by_net: dict[str, list[
         w in dev_up for w in ("INMP441", "MAX98357", "I2S", "ES8311", "ES7210", "MIC", "AMP", "CODEC")
     ):
         bus = "I2S"
-    elif any(k in ("MOSI", "MISO", "SCLK", "CS", "NSS") for k in keys_up) or any("SPI" in n for n in nets_up):
+    elif (
+        any(k in ("MOSI", "MISO", "SCLK", "CS", "NSS") for k in keys_up)
+        or any("SPI" in n or "SDA0" in n or "SDA1" in n or "SDA2" in n or "SDA3" in n for n in nets_up)
+        or any("SDA0" in k or "SDA1" in k for k in keys_up)
+    ):
         bus = "SPI"
     elif any(k in ("SDA", "SCL") or k.endswith(("_SDA", "_SCL")) for k in keys_up) or any(
         "I2C" in n or n.endswith(("_SDA", "_SCL")) for n in nets_up
@@ -203,6 +207,49 @@ def _normalize_mcu_pin_name(raw_name: str, chip_pins: dict[str, Any]) -> str:
         if m_port and m_port.group(1) in chip_pins:
             return m_port.group(1)
     return name
+
+
+def _pick_canonical_net_label(cand_names: list[str]) -> str:
+    """Choose the most informative canonical net label when a wire carries multiple aliases."""
+    pwr = [n for n in cand_names if n.upper() in ("GND", "3V3", "5V", "VCC", "VBUS", "VDD")]
+    if pwr:
+        return pwr[0]
+    bus_tokens = (
+        "I2C", "SDA", "SCL", "SPI", "MOSI", "MISO", "SCLK", "CS", "I2S",
+        "MCLK", "BCLK", "LRCK", "UART", "TX", "RX", "PWM", "WS2812", "ADC", "CAN", "USB",
+    )
+    semantic = [n for n in cand_names if any(tok in n.upper() for tok in bus_tokens)]
+    if semantic:
+        return semantic[0]
+    generic_re = re.compile(r"^(GPIO|IO|GP)\d+$|^P[A-G]\d+$")
+    non_generic = [n for n in cand_names if not generic_re.match(n.upper())]
+    if non_generic:
+        return non_generic[0]
+    return cand_names[0]
+
+
+def _is_low_ohm_series_resistor(comp: ComponentInfo) -> bool:
+    """Detect <=100 ohm series damping / 0-ohm jumper resistors (never k/M pull-ups)."""
+    for raw in (comp.value, comp.device_name):
+        s = (raw or "").strip().upper()
+        if not s:
+            continue
+        # Match explicit ohm values like 0R, 0Ω, 22R, 33R, 47R, 100R, 22_OHM, 0R0
+        m = re.search(r"(?<![0-9.])(\d+(?:\.\d+)?)\s*(?:R\b|R0\b|Ω|OHM)", s)
+        if m:
+            try:
+                if float(m.group(1)) <= 100.0:
+                    return True
+            except ValueError:
+                pass
+        # Match bare "0" or "22" or "33" in Value field (not part numbers)
+        if raw == comp.value and re.fullmatch(r"\d+(?:\.\d+)?", s):
+            try:
+                if float(s) <= 100.0:
+                    return True
+            except ValueError:
+                pass
+    return False
 
 
 def _normalize_power_net_name(raw_name: str) -> str:
@@ -648,9 +695,7 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
         if r not in root_final_label:
             cand_names = sorted(final_root_names.get(r, set()))
             if cand_names:
-                # Prefer power rail name if present
-                pwr = [n for n in cand_names if n.upper() in ("GND", "3V3", "5V", "VCC", "VBUS", "VDD")]
-                root_final_label[r] = pwr[0] if pwr else cand_names[0]
+                root_final_label[r] = _pick_canonical_net_label(cand_names)
             else:
                 root_final_label[r] = f"NET_{unnamed_counter}"
                 unnamed_counter += 1
@@ -760,14 +805,29 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
                     {"designator": desig, "net": net_n, "x_mm": x_mm, "y_mm": y_mm, "layer": layer}
                 )
 
-    # 3. Identify MCU, power rails, and peripherals
-    mcu_comp = next((c for c in components_map.values() if c.role == "mcu"), None)
+    # 3. Identify primary MCU (with multi-MCU awareness), power rails, and peripherals
+    _pwr_pin_re = re.compile(r"^(GND|VSS|VSSA|VSSD|VDD|VDDA|VDDD|VBAT|VCC|3V3|5V|VBUS|AGND|PGND|EN|NRST|RESET|CHIP_PU)(?:[_0-9].*)?$")
+    _pwr_net_re = re.compile(r"^(GND|AGND|PGND|VSS|3V3|5V|VBUS|VCC|VDD|VBAT|.*_3V3|.*_5V|.*_GND|.*_VCC|.*_VDD)$")
+
+    mcu_candidates = [c for c in components_map.values() if c.role == "mcu"]
+    mcu_comp: ComponentInfo | None = None
+    if mcu_candidates:
+        # Select the MCU with the largest number of connected pins as the primary host MCU
+        mcu_candidates.sort(key=lambda c: len(c.pins), reverse=True)
+        mcu_comp = mcu_candidates[0]
+        if len(mcu_candidates) > 1:
+            co_desc = ", ".join(
+                f"{c.designator}({(reg.resolve(c.device_name) or {}).get('chip_id', c.device_name)})"
+                for c in mcu_candidates[1:]
+            )
+            warnings.append(
+                f"检测到多主控架构（共 {len(mcu_candidates)} 颗 MCU）：已选定主控 {mcu_comp.designator}，协处理器：{co_desc}。"
+            )
+
     mcu_chip_data = reg.resolve(mcu_comp.device_name) if mcu_comp else None
     mcu_chip_id = mcu_chip_data["chip_id"] if mcu_chip_data else (mcu_comp.device_name if mcu_comp else None)
 
     mcu_pins_by_net: dict[str, list[str]] = defaultdict(list)
-    _pwr_pin_re = re.compile(r"^(GND|VSS|VSSA|VSSD|VDD|VDDA|VDDD|VBAT|VCC|3V3|5V|VBUS|AGND|PGND|EN|NRST|RESET|CHIP_PU)(?:[_0-9].*)?$")
-    _pwr_net_re = re.compile(r"^(GND|AGND|PGND|VSS|3V3|5V|VBUS|VCC|VDD|VBAT|.*_3V3|.*_5V|.*_GND|.*_VCC|.*_VDD)$")
     if mcu_comp:
         for pname, nname in mcu_comp.pins.items():
             pup = pname.upper()
@@ -775,6 +835,27 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
             if _pwr_pin_re.match(pup) or _pwr_net_re.match(nup):
                 continue
             mcu_pins_by_net[nname].append(pname)
+
+    # Trace 1-hop low-ohm series damping / 0R jumper resistors (<=100R) between MCU and peripherals
+    if mcu_pins_by_net:
+        bridged_additions: list[tuple[str, list[str]]] = []
+        for c in components_map.values():
+            if c.role != "resistor" or not _is_low_ohm_series_resistor(c):
+                continue
+            p_nets = list(dict.fromkeys(c.pins.values()))
+            if len(p_nets) != 2:
+                continue
+            na, nb = p_nets[0], p_nets[1]
+            if _pwr_net_re.match(na.upper()) or _pwr_net_re.match(nb.upper()):
+                continue
+            if na in mcu_pins_by_net and nb not in mcu_pins_by_net:
+                bridged_additions.append((nb, list(mcu_pins_by_net[na])))
+            elif nb in mcu_pins_by_net and na not in mcu_pins_by_net:
+                bridged_additions.append((na, list(mcu_pins_by_net[nb])))
+        for target_net, pins_list in bridged_additions:
+            for p in pins_list:
+                if p not in mcu_pins_by_net[target_net]:
+                    mcu_pins_by_net[target_net].append(p)
 
     peripherals: list[PeripheralBinding] = []
     for c in components_map.values():

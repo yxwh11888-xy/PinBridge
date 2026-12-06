@@ -385,3 +385,67 @@ def test_epro2_v3_archive_short_symbol_and_shared_i2s_clocks(tmp_path: Path) -> 
     r_ov = client.get("/api/overview")
     assert r_ov.status_code == 200
     assert len(r_ov.json()["examples"]) == 8
+
+
+def test_proactive_defenses_12_mcus_series_resistor_net_priority_and_dual_mcu(tmp_path: Path) -> None:
+    """Verify all 5 proactive risk mitigations: 12 MCUs, <=100R series bridging, semantic net priority, dual-MCU awareness."""
+    from pinbridge.core.chips import ChipRegistry
+
+    # 1. All 12 MCUs registered & resolvable
+    reg = ChipRegistry()
+    chip_ids = {c["chip_id"] for c in reg.list_chips()}
+    assert len(chip_ids) >= 12
+    assert {
+        "ESP32-S3", "ESP32-C3", "ESP32-C6", "ESP32",
+        "STM32F103C8T6", "STM32F407VET6", "STM32G431CBU6", "GD32F103C8T6",
+        "CH32V307VCT6", "CH32V003F4P6", "RP2040", "nRF52840",
+    }.issubset(chip_ids)
+
+    # 2. Dual-MCU board + 22R series damping resistor + multi-alias wire ("GPIO8" + "I2C0_SDA")
+    p1 = [
+        *_sym_block("s_host", "ESP32-S3", [("1", "GPIO11", 0, 0), ("2", "GPIO12", 0, 20), ("3", "GPIO8", 0, 40), ("4", "GPIO9", 0, 60)]),
+        *_sym_block("s_co", "CH32V003F4P6", [("1", "PC1", 0, 0), ("2", "PC2", 0, 20)]),
+        *_sym_block("s_res", "RES", [("1", "1", 0, 0), ("2", "2", 20, 0)]),
+        *_sym_block("s_flash", "W25Q64", [("1", "MOSI", 0, 0), ("2", "SCLK", 0, 20)]),
+        '{"type":"DOCHEAD","ticket":1}||{"docType":"SCH_PAGE","uuid":"p1"}|',
+        '{"type":"COMPONENT","ticket":2,"id":"u1"}||{"x":100,"y":100,"rotation":0,"isMirror":false,"attrs":{"DeviceName":"ESP32-S3"}}|',
+        '{"type":"ATTR","ticket":3,"id":"a1"}||{"parentId":"u1","key":"Symbol","value":"s_host"}|',
+        '{"type":"ATTR","ticket":4,"id":"a2"}||{"parentId":"u1","key":"Designator","value":"U1"}|',
+        '{"type":"COMPONENT","ticket":5,"id":"u_co"}||{"x":100,"y":300,"rotation":0,"isMirror":false,"attrs":{"DeviceName":"CH32V003F4P6"}}|',
+        '{"type":"ATTR","ticket":6,"id":"a3"}||{"parentId":"u_co","key":"Symbol","value":"s_co"}|',
+        '{"type":"ATTR","ticket":7,"id":"a4"}||{"parentId":"u_co","key":"Designator","value":"U2"}|',
+        # 22R series damping resistor bridging MCU_MOSI_RAW <-> FLASH_SPI_MOSI
+        '{"type":"COMPONENT","ticket":8,"id":"r_ser"}||{"x":220,"y":100,"rotation":0,"isMirror":false,"attrs":{"DeviceName":"R0402_22R"}}|',
+        '{"type":"ATTR","ticket":9,"id":"a5"}||{"parentId":"r_ser","key":"Symbol","value":"s_res"}|',
+        '{"type":"ATTR","ticket":10,"id":"a6"}||{"parentId":"r_ser","key":"Designator","value":"R1"}|',
+        '{"type":"ATTR","ticket":11,"id":"a7"}||{"parentId":"r_ser","key":"Value","value":"22R"}|',
+        '{"type":"COMPONENT","ticket":12,"id":"u_fl"}||{"x":340,"y":100,"rotation":0,"isMirror":false,"attrs":{"DeviceName":"W25Q64_FLASH"}}|',
+        '{"type":"ATTR","ticket":13,"id":"a8"}||{"parentId":"u_fl","key":"Symbol","value":"s_flash"}|',
+        '{"type":"ATTR","ticket":14,"id":"a9"}||{"parentId":"u_fl","key":"Designator","value":"U3"}|',
+        # Wire with BOTH "GPIO8" and "I2C0_SDA" aliases -> must prefer semantic "I2C0_SDA"
+        '{"type":"WIRE","ticket":20,"id":"w_alias1"}||{"zIndex":1}|',
+        '{"type":"LINE","ticket":21,"id":"l_a1"}||{"startX":100,"startY":140,"endX":140,"endY":140,"lineGroup":"w_alias1"}|',
+        '{"type":"ATTR","ticket":22,"id":"n_a1"}||{"parentId":"w_alias1","key":"NET","value":"GPIO8"}|',
+        '{"type":"WIRE","ticket":23,"id":"w_alias2"}||{"zIndex":1}|',
+        '{"type":"LINE","ticket":24,"id":"l_a2"}||{"startX":140,"startY":140,"endX":160,"endY":140,"lineGroup":"w_alias2"}|',
+        '{"type":"ATTR","ticket":25,"id":"n_a2"}||{"parentId":"w_alias2","key":"NET","value":"I2C0_SDA"}|',
+    ]
+    t = 30
+    for x, y, net in [
+        (100, 100, "MCU_MOSI_RAW"), (220, 100, "MCU_MOSI_RAW"),
+        (240, 100, "FLASH_SPI_MOSI"), (340, 100, "FLASH_SPI_MOSI"),
+        (100, 120, "FLASH_SPI_SCLK"), (340, 120, "FLASH_SPI_SCLK"),
+    ]:
+        p1.append(f'{{"type":"WIRE","ticket":{t},"id":"w{t}"}}||{{"zIndex":1}}|')
+        p1.append(f'{{"type":"LINE","ticket":{t+1},"id":"l{t}"}}||{{"startX":{x},"startY":{y},"endX":{x+5},"endY":{y},"lineGroup":"w{t}"}}|')
+        p1.append(f'{{"type":"ATTR","ticket":{t+2},"id":"n{t}"}}||{{"parentId":"w{t}","key":"NET","value":"{net}"}}|')
+        t += 3
+
+    ir = parse_eprj3_project(_write_minimal_eprj3(tmp_path / "proactive_board", "proactive_board", {"P1": p1}))
+    assert ir.mcu_chip == "ESP32-S3"
+    assert any("多主控架构" in w and "CH32V003F4P6" in w for w in ir.parse_warnings)
+    u1 = next(c for c in ir.components if c.designator == "U1")
+    assert u1.pins["GPIO8"] == "I2C0_SDA"
+    u3_pb = next(p for p in ir.peripherals if p.designator == "U3")
+    assert u3_pb.bus_type == "SPI"
+    assert u3_pb.signal_to_mcu_pin["MOSI"] == "GPIO11"  # Traced transparently through 22R R1!
