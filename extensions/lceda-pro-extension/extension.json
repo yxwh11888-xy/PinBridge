@@ -1,0 +1,111 @@
+{
+  "name": "pinbridge-lceda-extension",
+  "uuid": "7a4b9c2e8f1d4a309e6b5c1d2e3f4a88",
+  "displayName": "PinBridge 软硬协同防炸板助手",
+  "description": "一键直连 PinBridge Studio：原理图防炸板硬约束体检、真机 SCH_Source* ECO 自动改线、固件代码反向审计与可打印 A4 打样前评审报告。",
+  "version": "0.1.0",
+  "publisher": "PinBridge Team",
+  "engines": {
+    "eda": "^2.2.0"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "extension-store",
+    "url": "https://github.com/yxwh11888-xy/PinBridge"
+  },
+  "categories": "Schematic",
+  "keywords": [
+    "PinBridge",
+    "AI",
+    "DRC",
+    "Firmware",
+    "MCP",
+    "ESP32",
+    "STM32",
+    "CH32V307"
+  ],
+  "images": {
+    "logo": "./images/logo.png"
+  },
+  "homepage": "https://github.com/yxwh11888-xy/PinBridge",
+  "bugs": "https://github.com/yxwh11888-xy/PinBridge/issues",
+  "activationEvents": {},
+  "entry": "./dist/index",
+  "dependentExtensions": {},
+  "headerMenus": {
+    "home": [
+      {
+        "id": "pinbridge_home_menu",
+        "title": "PinBridge",
+        "menuItems": [
+          {
+            "id": "pb_open_studio_home",
+            "title": "打开 PinBridge Studio 工作台",
+            "registerFn": "openStudioHome"
+          },
+          {
+            "id": "pb_about_home",
+            "title": "关于 PinBridge (v0.1.0)",
+            "registerFn": "showAbout"
+          }
+        ]
+      }
+    ],
+    "sch": [
+      {
+        "id": "pinbridge_sch_menu",
+        "title": "PinBridge",
+        "menuItems": [
+          {
+            "id": "pb_inspect_current_sch",
+            "title": "体检当前工程并生成固件",
+            "registerFn": "inspectCurrentProject"
+          },
+          {
+            "id": "pb_audit_fw_sch",
+            "title": "反向审计已有固件代码",
+            "registerFn": "openFirmwareAudit"
+          },
+          {
+            "id": "pb_review_report_sch",
+            "title": "导出打样前软硬评审报告 (PDF)",
+            "registerFn": "openReviewReport"
+          },
+          {
+            "id": "pb_open_studio_sch",
+            "title": "打开 PinBridge Studio 主工作台",
+            "registerFn": "openStudioHome"
+          },
+          {
+            "id": "pb_about_sch",
+            "title": "关于 PinBridge (v0.1.0)",
+            "registerFn": "showAbout"
+          }
+        ]
+      }
+    ],
+    "pcb": [
+      {
+        "id": "pinbridge_pcb_menu",
+        "title": "PinBridge",
+        "menuItems": [
+          {
+            "id": "pb_inspect_current_pcb",
+            "title": "体检当前工程并查看测试点",
+            "registerFn": "inspectCurrentProject"
+          },
+          {
+            "id": "pb_review_report_pcb",
+            "title": "导出打样前软硬评审报告 (PDF)",
+            "registerFn": "openReviewReport"
+          },
+          {
+            "id": "pb_open_studio_pcb",
+            "title": "打开 PinBridge Studio 主工作台",
+            "registerFn": "openStudioHome"
+          }
+        ]
+      }
+    ]
+  }
+}

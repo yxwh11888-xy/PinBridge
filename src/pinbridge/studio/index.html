@@ -1546,10 +1546,23 @@ async function init() {
   renderVendors(data.providers || []);
   initCustomSelects();
 
-  // Render default board immediately (<80ms) without waiting on JLCEDA CLI subprocesses!
+  // Support deep-link query params from JLCEDA Pro Extension (?project=...&tab=audit|code|mcp)
+  const qs = new URLSearchParams(window.location.search);
+  const qProj = (qs.get("project") || "").trim();
+  const qTab = (qs.get("tab") || "").trim();
   const def = state.examples.find(e => e.name === "ch32v307_industrial_gateway")
     || state.examples[0];
-  if (def) selectProject(def.name);
+  if (qProj) {
+    selectProject(qProj);
+  } else if (def) {
+    selectProject(def.name);
+  }
+  if (qTab && ["checklist", "code", "audit", "diff", "cli", "mcp", "ai"].includes(qTab)) {
+    setTimeout(() => {
+      showDockTab(qTab);
+      if (qTab === "mcp") loadMcpInfo();
+    }, 180);
+  }
 
   // Hydrate JLCEDA CLI status & local discovered projects asynchronously in background
   fetch("/api/env").then(r => r.json()).then(d => {

@@ -76,7 +76,12 @@
 
 ## 快速开始
 
-### 1. 安装依赖
+### 方式一：Windows 零门槛一键启动（推荐硬件工程师）
+1. 下载或克隆本仓库后，直接双击根目录的 **[`PinBridge-一键启动.bat`](./PinBridge-一键启动.bat)**（首次运行自动建虚拟环境并安装依赖，之后秒开 `http://127.0.0.1:8765`）；
+2. 如需在 **嘉立创EDA专业版** 顶部菜单一键唤起 PinBridge：打开嘉立创EDA专业版 → **设置 → 扩展 → 扩展管理器 → 导入** → 选择 **[`extensions/pinbridge-lceda-extension-v0.1.0.eext`](./extensions/pinbridge-lceda-extension-v0.1.0.eext)**；
+3. 如需重新打包分发 ZIP 与 `.eext`：`python scripts/build_release_bundle.py`。
+
+### 方式二：命令行安装（开发者）
 ```bash
 git clone https://github.com/yxwh11888-xy/PinBridge.git
 cd PinBridge
@@ -116,8 +121,10 @@ pinbridge audit-fw examples/esp32s3_ai_badge ./out_fw/include/board_pins.h
 pinbridge report examples/esp32s3_ai_badge --out review_report.html
 ```
 
-### 4. 作为 MCP Server 接入 Antigravity (Gemini) / 嘉立创 Agent
-在 Antigravity（Gemini）或其他支持标准 stdio MCP 的 AI 客户端配置中加入（内置 **9 个**确定性硬件工具）：
+### 4. 作为 MCP Server 接入全主流 AI 客户端（9 大确定性硬件工具）
+完整覆盖 **Google Antigravity (Gemini)、Cursor、Claude Code、OpenAI Codex、字节 Trae/豆包、腾讯 WorkBuddy/CodeBuddy、DeepSeek 通用 Harness（Cherry Studio / Cline）与嘉立创官方 Agent** 的复制即用配置与实战提问范例，详见：
+👉 **[全主流客户端 MCP 接入指南 (`docs/MCP_INTEGRATION_GUIDE.md`)](./docs/MCP_INTEGRATION_GUIDE.md)** · [本机真实 stdio 联调实测证据](./acceptance_evidence/mcp_stdio_live_verified.json)
+
 ```json
 {
   "mcpServers": {

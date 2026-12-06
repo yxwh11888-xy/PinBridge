@@ -1,0 +1,53 @@
+@echo off
+chcp 65001 >nul
+setlocal EnableDelayedExpansion
+title PinBridge Studio — 软硬协同硬件开发工作台
+cd /d "%~dp0"
+
+echo ============================================================
+echo   PinBridge Studio v0.1.0  (JLCEDA Pro 软硬双向闭环工作台)
+echo ============================================================
+echo.
+
+REM 1. Choose Python runtime (.venv preferred, else system python / py)
+set "PY_EXE=%~dp0.venv\Scripts\python.exe"
+if exist "%PY_EXE%" goto :LAUNCH
+
+echo [1/3] 首次运行：正在检测本机 Python 环境...
+where python >nul 2>nul
+if %errorlevel%==0 (
+    set "SYS_PY=python"
+) else (
+    where py >nul 2>nul
+    if %errorlevel%==0 (
+        set "SYS_PY=py -3"
+    ) else (
+        echo [错误] 未检测到 Python 3.10+，请先从 https://www.python.org/downloads/ 安装 Python 并勾选 Add to PATH。
+        pause
+        exit /b 1
+    )
+)
+
+echo [2/3] 正在自动创建独立运行环境 (.venv) 并安装依赖（仅首次需要约 30 秒）...
+%SYS_PY% -m venv "%~dp0.venv"
+if not exist "%PY_EXE%" (
+    echo [错误] 创建 .venv 虚拟环境失败，请检查 Python 安装。
+    pause
+    exit /b 1
+)
+"%PY_EXE%" -m pip install --upgrade pip >nul 2>nul
+"%PY_EXE%" -m pip install -e "%~dp0."
+if %errorlevel% neq 0 (
+    echo [错误] 依赖安装失败，请检查网络连接或切换国内镜像重试。
+    pause
+    exit /b 1
+)
+
+:LAUNCH
+echo [3/3] 正在启动 PinBridge Studio（http://127.0.0.1:8765）并自动打开浏览器...
+"%PY_EXE%" "%~dp0scripts\pinbridge_launcher.py"
+if %errorlevel% neq 0 (
+    echo.
+    echo [提示] PinBridge Studio 已退出。按任意键关闭此窗口...
+    pause >nul
+)
