@@ -59,5 +59,33 @@
     ],
     "post_eco_format_validate_errors": 0,
     "post_eco_format_validate_warnings": 0
+  },
+  "mass_public_github_epro2_stress_corpus": {
+    "verified_at": "2026-12-07T19:22:00+08:00",
+    "rules_count": 20,
+    "mcu_chips_count": 17,
+    "pytest_passed": "29/29",
+    "wild_bug_caught": {
+      "repo": "MC-XiaoHei/KyberLink",
+      "file": "hardware/KyberLinkPCB.epro2",
+      "mcu": "CH32V208GBU6 (U4)",
+      "components_count": 132,
+      "nets_count": 188,
+      "peripherals_count": 5,
+      "caught_rule": "PB-USBC-CC-009",
+      "forensic_confirmation": "USB1 (TYPE C-14P XUBF-0314-0910) CC1(e13) & CC2(e41) literally carry NO_CONNECT attributes in KyberLink.epru (0 errors in native DRC, 0V on C-to-C cable).",
+      "false_positives": 0
+    },
+    "commercial_and_community_boards_passed_zero_fp": [
+      {"repo": "dsdtech-official/can-adapters", "file": "SH-C30A-V1.21.epro2", "mcu": "STM32F072C8T6", "comps": 33, "nets": 53, "crit": 0, "warn": 0},
+      {"repo": "dsdtech-official/can-adapters", "file": "SH-C30G-V1.5.epro2", "mcu": "STM32F072C8T6", "comps": 38, "nets": 61, "crit": 0, "warn": 0},
+      {"repo": "dsdtech-official/can-adapters", "file": "SH-C30L-V1.0.epro2", "mcu": "STM32F072C8T6", "comps": 33, "nets": 53, "crit": 0, "warn": 0},
+      {"repo": "pStrikeZ/RhythKeyPro", "file": "RhythKey_Pro_A0.epro2", "mode": "BOARD_MODE (Arduino Pro Micro)", "comps": 39, "nets": 47, "crit": 0, "warn": 0},
+      {"repo": "pStrikeZ/RhythKeyPro", "file": "RhythKey_Pro_A1.epro2", "mode": "BOARD_MODE (Arduino Pro Micro)", "comps": 39, "nets": 47, "crit": 0, "warn": 0}
+    ],
+    "graceful_edge_guards": {
+      "git_lfs_pointer_files_handled_cleanly": 3,
+      "empty_pcb_only_template_handled_cleanly": 1
+    }
   }
 }

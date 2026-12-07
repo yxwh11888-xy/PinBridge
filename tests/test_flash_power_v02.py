@@ -245,3 +245,58 @@ def test_engineering_feasibility_ldo_led_autodl_cap_derating_and_expansion_mode(
     assert sum(1 for c in rep_bad.conflicts if c.code == "PB-LED-CUR-014" and c.severity == "CRITICAL") == 2
     assert any(c.code == "PB-CAP-DERATE-016" and c.severity == "CRITICAL" for c in rep_bad.conflicts)
     assert any(c.code == "PB-CAP-DERATE-016" and c.severity == "WARNING" for c in rep_bad.conflicts)
+
+
+def test_rules_17_to_20_rf_ldo_ch340_v3_usb_dpdm_boot0_and_lfs_guard(tmp_path: Path):
+    """Verify Rules 17-20 (ESP32 weak LDO, CH340 V3 trap, USB D+/D- swap across 22R, STM32 BOOT0 floating) + Git LFS error."""
+    import pytest
+
+    # 1. Git LFS pointer .epro2 raises friendly ValueError (never raw BadZipFile)
+    lfs_file = tmp_path / "fake_lfs.epro2"
+    lfs_file.write_text("version https://git-lfs.github.com/spec/v1\noid sha256:0000\nsize 12345\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Git LFS"):
+        parse_eprj3_project(lfs_file)
+
+    # 2. ESP32-S3 with XC6206 (200mA) + CH340C V3 shorted to 5V + USB D+/D- swapped across 22Ω resistors
+    ir_esp = SemanticNetlistIR(
+        project_name="rf_ldo_ch340_dpdm_traps",
+        project_path="mem",
+        mcu_designator="U1",
+        mcu_chip="ESP32-S3",
+        components=[
+            ComponentInfo(id="1", designator="U1", device_name="ESP32-S3", role="mcu", pins={"3V3": "3V3", "GND": "GND"}),
+            ComponentInfo(id="2", designator="U2", device_name="XC6206P332MR", role="power", pins={"VIN": "5V", "VOUT": "3V3", "GND": "GND"}),
+            ComponentInfo(id="3", designator="U3", device_name="CH340C", role="peripheral", pins={"VCC": "5V", "V3": "5V", "GND": "GND", "UD+": "USB_D_A", "UD-": "USB_D_B"}),
+            ComponentInfo(id="4", designator="USB1", device_name="TYPE-C-16P", role="connector", pins={"VBUS": "5V", "GND": "GND", "D+": "CONN_DP", "D-": "CONN_DM", "CC1": "CC1", "CC2": "CC2"}),
+            ComponentInfo(id="5", designator="R1", device_name="R0402", value="5.1kΩ", role="resistor", pins={"1": "CC1", "2": "GND"}),
+            ComponentInfo(id="6", designator="R2", device_name="R0402", value="5.1kΩ", role="resistor", pins={"1": "CC2", "2": "GND"}),
+            # Swapped across 22Ω damping resistors: CONN_DP -> USB_D_B (UD-) and CONN_DM -> USB_D_A (UD+)!
+            ComponentInfo(id="7", designator="R3", device_name="R0402", value="22Ω", role="resistor", pins={"1": "CONN_DP", "2": "USB_D_B"}),
+            ComponentInfo(id="8", designator="R4", device_name="R0402", value="22Ω", role="resistor", pins={"1": "CONN_DM", "2": "USB_D_A"}),
+        ],
+    )
+    rep_esp = check_hardware_conflicts(ir_esp)
+    codes_esp = {c.code for c in rep_esp.conflicts}
+    assert "PB-LDO-CUR-017" in codes_esp
+    assert "PB-CH340-V3-018" in codes_esp
+    assert "PB-USB-DPDM-019" in codes_esp
+    assert rep_esp.passed is False
+
+    # 3. STM32F072 (newly added MCU #16) with floating BOOT0 on a 16-part board -> catches PB-BOOT0-FLOAT-020
+    extra_parts = [
+        ComponentInfo(id=f"p{i}", designator=f"R{i+10}", device_name="R0402", value="10k", role="resistor", pins={"1": f"N{i}", "2": "GND"})
+        for i in range(15)
+    ]
+    ir_stm = SemanticNetlistIR(
+        project_name="stm32f072_boot0_float",
+        project_path="mem",
+        mcu_designator="U1",
+        mcu_chip="STM32F072C8T6",
+        components=[
+            ComponentInfo(id="1", designator="U1", device_name="STM32F072C8T6", role="mcu", pins={"VDD": "3V3", "VSS": "GND", "BOOT0": "NET_FLOAT_BOOT0"}),
+            ComponentInfo(id="2", designator="C1", device_name="C0402", value="100nF", role="capacitor", pins={"1": "3V3", "2": "GND"}),
+            *extra_parts,
+        ],
+    )
+    rep_stm = check_hardware_conflicts(ir_stm)
+    assert any(c.code == "PB-BOOT0-FLOAT-020" for c in rep_stm.conflicts)

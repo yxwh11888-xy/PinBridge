@@ -431,6 +431,151 @@ def _audit_board_level_feasibility(
                 )
             )
 
+    # Rule 17: Wi-Fi / RF High-Peak MCU paired with Low-Current LDO (Brownout Reboot Trap!)
+    _LOW_CUR_LDO_MA: dict[str, int] = {
+        "XC6206": 200,
+        "ME6206": 250,
+        "HT7333": 250,
+        "LP2985": 150,
+        "ME6209": 250,
+        "ME6211": 300,
+    }
+    _HIGH_CUR_REG_TOKENS = ("AMS1117", "LM1117", "AP2112", "ME6217", "ME6231", "SY8089", "SY8088", "MP1584", "MP2315", "TPS54", "TPS62", "ETA34", "RT9080", "JW50", "SGM2036", "TMI32", "ETA14", "AXP")
+    if chip_family in ("esp32", "esp8266"):
+        has_high_cur_reg = any(
+            any(tok in comp.device_name.upper() for tok in _HIGH_CUR_REG_TOKENS)
+            for comp in ir.components
+        )
+        if not has_high_cur_reg:
+            for comp in ir.components:
+                dev_u = comp.device_name.upper()
+                low_ma = next((ma for k, ma in _LOW_CUR_LDO_MA.items() if k in dev_u), None)
+                if low_ma is None:
+                    continue
+                if any(_is_power_net(n, vdd_nets) and (_parse_rail_voltage(n) or 3.3) <= 3.6 for n in comp.pins.values()):
+                    conflicts.append(
+                        ConflictItem(
+                            code="PB-LDO-CUR-017",
+                            severity="WARNING",
+                            title=f"射频主控供电裕量不足：{comp.designator}({comp.device_name}) 最大仅 {low_ma}mA，Wi-Fi 发射易触发 Brownout 重启",
+                            designator=comp.designator,
+                            detail=f"ESP32/ESP8266 在 Wi-Fi/BLE 射频瞬态发射时峰值电流可达 350–500mA，而 {comp.designator}({comp.device_name}) 额定输出仅 {low_ma}mA，回板后极易反复触发 `Brownout detector was triggered`。建议更换为 ≥500mA LDO（如 AP2112K-3.3 / AMS1117-3.3 / ME6217C33）或同步降压 DC-DC（SY8089）。",
+                            datasheet_ref="Espressif Hardware Design Guidelines (3.3V Power Supply >= 500mA)",
+                        )
+                    )
+                    break
+
+    # Rule 18: CH340 / CH343 V3 Pin Power Trap (V3 shorted to 5V fries chip; 3.3V VCC with floating V3 fails USB!)
+    for comp in ir.components:
+        dev_u = comp.device_name.upper()
+        if not any(tok in dev_u for tok in ("CH340", "CH341", "CH343")):
+            continue
+        v3_net = next((n for p, n in comp.pins.items() if p.upper().strip() == "V3"), None)
+        vcc_net = next((n for p, n in comp.pins.items() if p.upper().strip() in ("VCC", "VDD", "VDD5")), None)
+        if not v3_net:
+            continue
+        v3_v = _parse_rail_voltage(v3_net)
+        vcc_v = _parse_rail_voltage(vcc_net) if vcc_net else None
+        if v3_v is not None and v3_v >= 4.5:
+            conflicts.append(
+                ConflictItem(
+                    code="PB-CH340-V3-018",
+                    severity="CRITICAL",
+                    title=f"串口芯片 {comp.designator}({comp.device_name}) 的 V3 引脚误接 5V（通电必烧芯片！）",
+                    designator=comp.designator,
+                    net_name=v3_net,
+                    detail=f"CH340/CH343 的 V3 引脚为内部 3.3V 稳压输出端，当 VCC=5V 时 V3 必须仅通过 0.1uF 电容接地，严禁直接接到 {v3_net}（≈{v3_v:g}V）电源轨！否则上电瞬间击穿内部稳压器。",
+                    datasheet_ref="WCH CH340/CH343 Datasheet (V3 Pin: 0.1uF to GND at 5V, tie to 3V3 at 3.3V)",
+                )
+            )
+        elif vcc_v is not None and 2.8 <= vcc_v <= 3.6:
+            # At 3.3V VCC, V3 MUST be tied to 3.3V rail (not floating single-pin net)
+            is_v3_floating = v3_net.upper().startswith("NC") or (len(ir.nets.get(v3_net, [])) <= 1 and not _is_power_net(v3_net, vdd_nets))
+            if is_v3_floating:
+                conflicts.append(
+                    ConflictItem(
+                        code="PB-CH340-V3-018",
+                        severity="CRITICAL",
+                        title=f"串口芯片 {comp.designator}({comp.device_name}) 3.3V 供电时 V3 引脚悬空（USB 无法枚举！）",
+                        designator=comp.designator,
+                        net_name=v3_net,
+                        detail=f"检测到 {comp.designator} 的电源脚接在 {vcc_net}（3.3V），但 V3 引脚（{v3_net}）未与 3.3V 短接。WCH 数据手册规定 3.3V 供电时 V3 必须直连 3.3V，否则插电脑无法识别串口。",
+                        datasheet_ref="WCH CH340/CH343 Datasheet (3.3V Operation requires V3 tied to VCC)",
+                    )
+                )
+
+    # Rule 19: USB D+ / D- Differential Pair Swap Detection (even across 22Ω/33Ω series damping resistors!)
+    def _expand_1hop_resistor_nets(start_net: str) -> set[str]:
+        out = {start_net}
+        for r_comp in ir.components:
+            if r_comp.role != "resistor":
+                continue
+            vals = list(r_comp.pins.values())
+            if start_net in vals:
+                ohms = _parse_ohms(r_comp.value)
+                if ohms is None or ohms <= 100.0:
+                    for other in vals:
+                        if other and not _is_gnd_net(other) and not _is_power_net(other, vdd_nets):
+                            out.add(other)
+        return out
+
+    usb_dp_nets: dict[str, str] = {}  # expanded_net -> usb_designator
+    usb_dm_nets: dict[str, str] = {}
+    for comp in ir.components:
+        is_usb_conn = comp.role == "connector" or comp.designator.upper().startswith("USB")
+        if not is_usb_conn:
+            continue
+        for p, n in comp.pins.items():
+            if not n or n.upper().startswith("NC") or _is_gnd_net(n) or _is_power_net(n, vdd_nets):
+                continue
+            pu = p.upper().strip()
+            if pu in ("D+", "DP", "D1+", "D2+", "DP1", "DP2", "USB_DP", "UD+"):
+                for en in _expand_1hop_resistor_nets(n):
+                    usb_dp_nets[en] = comp.designator
+            elif pu in ("D-", "DM", "DN", "D1-", "D2-", "DM1", "DM2", "DN1", "DN2", "USB_DM", "USB_DN", "UD-"):
+                for en in _expand_1hop_resistor_nets(n):
+                    usb_dm_nets[en] = comp.designator
+
+    if usb_dp_nets or usb_dm_nets:
+        swapped_reported: set[str] = set()
+        for comp in ir.components:
+            if comp.role == "connector" or comp.designator.upper().startswith("USB"):
+                continue
+            if comp.role not in ("mcu", "peripheral", "other"):
+                continue
+            for p, n in comp.pins.items():
+                if not n or n.upper().startswith("NC"):
+                    continue
+                pu = p.upper()
+                is_ic_dp = bool(re.search(r"(?:^|[/_\s])(UD\+|USB\d*_?DP|USB\d*_?D\+|DP|D\+)(?:$|[/_\s])", pu))
+                is_ic_dm = bool(re.search(r"(?:^|[/_\s])(UD-|USB\d*_?DM|USB\d*_?DN|USB\d*_?D-|DM|DN|D-)(?:$|[/_\s])", pu))
+                if is_ic_dp and n in usb_dm_nets and comp.designator not in swapped_reported:
+                    swapped_reported.add(comp.designator)
+                    conflicts.append(
+                        ConflictItem(
+                            code="PB-USB-DPDM-019",
+                            severity="CRITICAL",
+                            title=f"USB 差分线 D+/D- 接反：{usb_dm_nets[n]} 的 D- 误连至 {comp.designator}.{p}（电脑必报未知 USB 设备！）",
+                            designator=comp.designator,
+                            net_name=n,
+                            detail=f"检测到 USB 接口 {usb_dm_nets[n]} 的 D- 网络跨接到了芯片 {comp.designator} 的正差分脚 {p}（网络 {n}），D+ 与 D- 交叉接反会导致电脑完全无法识别 USB 烧录口或串口！请改为 D+→D+、D-→D-。",
+                            datasheet_ref="USB 2.0 Specification (D+ / D- Polarity Integrity)",
+                        )
+                    )
+                elif is_ic_dm and n in usb_dp_nets and comp.designator not in swapped_reported:
+                    swapped_reported.add(comp.designator)
+                    conflicts.append(
+                        ConflictItem(
+                            code="PB-USB-DPDM-019",
+                            severity="CRITICAL",
+                            title=f"USB 差分线 D+/D- 接反：{usb_dp_nets[n]} 的 D+ 误连至 {comp.designator}.{p}（电脑必报未知 USB 设备！）",
+                            designator=comp.designator,
+                            net_name=n,
+                            detail=f"检测到 USB 接口 {usb_dp_nets[n]} 的 D+ 网络跨接到了芯片 {comp.designator} 的负差分脚 {p}（网络 {n}），D+ 与 D- 交叉接反会导致电脑完全无法识别 USB 烧录口或串口！请改为 D+→D+、D-→D-。",
+                            datasheet_ref="USB 2.0 Specification (D+ / D- Polarity Integrity)",
+                        )
+                    )
+
     return eco_idx, {
         "usbc_connectors": usbc_connectors,
         "usbc_cc_status": usbc_cc_status,
@@ -444,7 +589,7 @@ def check_hardware_conflicts(
     ir: SemanticNetlistIR,
     registry: ChipRegistry | None = None,
 ) -> CheckReport:
-    """Deterministic hardware-software electrical, flashing & engineering feasibility checker (16 rules)."""
+    """Deterministic hardware-software electrical, flashing & engineering feasibility checker (20 rules)."""
     reg = registry or ChipRegistry()
     conflicts: list[ConflictItem] = []
     eco_plan: list[EcoAction] = []
@@ -452,9 +597,9 @@ def check_hardware_conflicts(
 
     chip_data = reg.resolve(ir.mcu_chip)
     if not ir.mcu_designator or not chip_data:
-        # Support standalone expansion / USB-UART / power boards cleanly while preserving PB-MCU-000 compatibility!
-        has_board_circuitry = any(
-            c.role in ("connector", "led", "power")
+        # Support standalone expansion / USB-UART / power / external-module boards cleanly while preserving PB-MCU-000!
+        has_board_circuitry = len(ir.components) > 0 and any(
+            c.role in ("connector", "led", "power", "resistor", "capacitor", "peripheral")
             or any(k in c.device_name.upper() for k in ("TYPE-C", "USB", "CH340", "CP210", "AMS1117", "ME6211", "XC6206"))
             for c in ir.components
         )
@@ -463,9 +608,9 @@ def check_hardware_conflicts(
                 ConflictItem(
                     code="PB-MCU-000",
                     severity="INFO",
-                    title="独立扩展板 / 接口子板模式（未含主控芯片，已自动执行板级电源/Type-C/LDO/LED 体检）",
+                    title="独立扩展板 / 外部模块板模式（未含库内主控，已自动执行板级电源/Type-C/LDO/LED/USB 体检）",
                     designator="BOARD",
-                    detail="当前图纸未包含主控 MCU，PinBridge 已自动切换为板级工程可行性体检模式（核查 Type-C CC 5.1kΩ、LDO 耐压、LED 限流电阻、CH340 自动下载可行性与电容耐压降额）。",
+                    detail="当前图纸未包含 PinBridge 芯片库内主控 MCU（如纯接口扩展板、电源子板或第三方模块底板），已自动切换为板级工程可行性体检模式（核查 Type-C CC 5.1kΩ、LDO 耐压、LED 限流、CH340 V3/自动下载、USB D+/D- 与电容降额）。",
                 )
             )
         else:
@@ -767,6 +912,10 @@ def check_hardware_conflicts(
                 any(tok in u[3].upper() for tok in i2s_shared_tokens) for u in active_usages
             ):
                 continue
+            # Shared multi-drop management buses (Ethernet SMI MDC/MDIO), shared active-low RESET/EN lines, or shared open-drain IRQ/CLK
+            shared_ctrl_tokens = ("MDC", "MDIO", "RESET", "RST", "NRST", "EN", "IRQ", "INT", "CLK", "SYNC", "CAN")
+            if all(any(tok in u[3].upper() for tok in shared_ctrl_tokens) for u in active_usages):
+                continue
             desigs = ", ".join(f"{u[0]}.{u[3]}" for u in active_usages)
             conflicts.append(
                 ConflictItem(
@@ -1005,6 +1154,36 @@ def check_hardware_conflicts(
                         )
                     )
         break
+
+    # Rule 20: STM32 / GD32 / CH32V BOOT0 Floating Pin Trap (random ISP boot failure!)
+    if (chip_data.get("family") or "").lower() in ("stm32", "gd32", "ch32v") and len(ir.components) >= 15:
+        for mpin, net in mcu_comp.pins.items():
+            mp_parts = {tok.strip() for tok in mpin.upper().split("/")}
+            if "BOOT0" not in mp_parts:
+                continue
+            is_floating = (
+                not net
+                or net.upper().startswith("NC")
+                or (
+                    not _is_gnd_net(net)
+                    and not _is_power_net(net, vdd_nets_on_mcu)
+                    and len(ir.nets.get(net, [])) <= 1
+                )
+            )
+            if is_floating:
+                conflicts.append(
+                    ConflictItem(
+                        code="PB-BOOT0-FLOAT-020",
+                        severity="WARNING",
+                        title=f"主控启动脚 {mpin} 完全悬空（上电可能随机误入 ISP 模式导致程序无法运行）",
+                        designator=ir.mcu_designator,
+                        mcu_pin=mpin,
+                        net_name=net,
+                        detail=f"STM32/GD32/CH32 主控 {ir.mcu_designator} 的 {mpin} 引脚当前悬空（{net or 'NC'}），未接下拉电阻或启动跳线。高阻态下容易受干扰误判为高电平导致烧录后不跑用户程序，建议通过 10kΩ 下拉至 GND。",
+                        datasheet_ref=ds_ref,
+                    )
+                )
+            break
 
     # Rule 11: USB-to-UART Bridge (CH340 / CP2102 / CH9102 / CH343 / FT232) TX/RX Crossover Check
     uart_bridge_tokens = ("CH340", "CH341", "CH343", "CH9102", "CP2102", "CP2104", "FT232", "PL2303")

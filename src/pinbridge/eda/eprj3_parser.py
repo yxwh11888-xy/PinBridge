@@ -344,7 +344,19 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
             project_name = index_data.get("name") or proj_path.stem
             proj_path = proj_path.parent
         elif suf == ".epro2":
-            with zipfile.ZipFile(proj_path, "r") as zf:
+            head = proj_path.read_bytes()[:64]
+            if head.startswith(b"version https://git-lfs"):
+                raise ValueError(
+                    f"`{proj_path.name}` 是 Git LFS 文本指针文件（仅约 130 字节），并非真实的嘉立创 `.epro2` 压缩工程。"
+                    "请先执行 `git lfs pull` 或在网页端下载 Raw/LFS 完整文件后再导入。"
+                )
+            try:
+                zf_ctx = zipfile.ZipFile(proj_path, "r")
+            except zipfile.BadZipFile as exc:
+                raise ValueError(
+                    f"`{proj_path.name}` 不是有效的 `.epro2` ZIP 工程包（文件可能已损坏或下载不完整），请在嘉立创EDA专业版重新导出后再试。"
+                ) from exc
+            with zf_ctx as zf:
                 epru_names = [n for n in zf.namelist() if n.lower().endswith(".epru")]
                 if not epru_names:
                     raise ValueError(f"压缩包 `{proj_path.name}` 中未找到 V3 `.epru` 工程数据流。")
