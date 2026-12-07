@@ -108,6 +108,13 @@
     await _openUrl(target, 'PinBridge 代码反审');
   }
 
+  async function openFlashBringup() {
+    var projPath = await _resolveActiveProjectPath();
+    var target = STUDIO_BASE + '/?tab=flash' + (projPath ? '&project=' + encodeURIComponent(projPath) : '');
+    _notify('正在打开 PinBridge 通电与烧录闭环面板...');
+    await _openUrl(target, 'PinBridge 烧录与串口验收');
+  }
+
   async function openReviewReport() {
     var projPath = await _resolveActiveProjectPath();
     var target = projPath
@@ -119,12 +126,13 @@
 
   function showAbout() {
     var text =
-      'PinBridge v0.1.0 — 面向嘉立创EDA专业版的软硬双向闭环 AI 助手\n\n' +
-      '• 14 款主流 MCU 硬约束体检 + 电源去耦健康审计\n' +
+      'PinBridge v0.2.0 — 面向嘉立创EDA专业版的软硬双向闭环 AI 助手\n\n' +
+      '• 14 款主流 MCU 硬约束体检 + 电源去耦 + Type-C CC 5.1kΩ / 复位 / CH340 烧录通道审计\n' +
       '• 真机 SCH_Source* ECO 自动改线写回\n' +
+      '• 本机串口自动探测 + 一键烧录 + 115200bps 冒烟日志根因诊断\n' +
       '• 反向固件代码 → 原理图一致性审计（支持 CubeMX / ESP-IDF / Arduino）\n' +
       '• 一键导出可打印 A4 打样前软硬评审报告\n' +
-      '• 9 工具标准 MCP Server（支持 Antigravity / Cursor / Claude Code / Codex 等）\n\n' +
+      '• 10 工具标准 MCP Server（支持 Antigravity / Cursor / Claude Code / Codex 等）\n\n' +
       '使用前请先双击「PinBridge-一键启动.bat」启动本地工作台（http://127.0.0.1:8765）。\n' +
       '开源仓库：https://github.com/yxwh11888-xy/PinBridge';
     try {
@@ -133,7 +141,7 @@
         return;
       }
     } catch (_) {}
-    _notify('PinBridge v0.1.0 — https://github.com/yxwh11888-xy/PinBridge');
+    _notify('PinBridge v0.2.0 — https://github.com/yxwh11888-xy/PinBridge');
   }
 
   return {
@@ -141,6 +149,7 @@
     openStudioHome: openStudioHome,
     inspectCurrentProject: inspectCurrentProject,
     openFirmwareAudit: openFirmwareAudit,
+    openFlashBringup: openFlashBringup,
     openReviewReport: openReviewReport,
     showAbout: showAbout,
   };

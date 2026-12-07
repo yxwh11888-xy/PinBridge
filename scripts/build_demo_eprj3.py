@@ -763,9 +763,79 @@ def build_all_demos(examples_root: Path) -> list[str]:
         ],
     )
 
+    # Case 9: ESP32-S3 Power-On & Flashing Fault Board (Type-C CC missing 5.1k + CH340C TX/RX swapped + EN shorted GND!)
+    esp32s3_flash_pins = [
+        "3V3", "GND", "EN", "GPIO0", "GPIO1", "GPIO2", "GPIO4", "GPIO5", "GPIO8", "GPIO9",
+        "GPIO10", "GPIO11", "GPIO19", "GPIO20", "GPIO43", "GPIO44",
+    ]
+    case9_comps = [
+        {
+            "designator": "U1", "device": "ESP32-S3-WROOM-1", "symbol_key": "ESP32-S3-FL",
+            "symbol_pins": esp32s3_flash_pins, "footprint": {"auto": "QFN", "pins": 16, "pitch": 20},
+            "sch_x": 420, "sch_y": 540, "pcb_x_mil": 1100, "pcb_y_mil": 720,
+            "pin_nets": {
+                "3V3": "3V3", "GND": "GND",
+                "EN": "GND",  # Fault #1: Reset pin shorted directly to GND!
+                "GPIO43": "UART0_TX_BAD",  # Fault #2: Wired TXD->TXD instead of crossover!
+                "GPIO44": "UART0_RX_BAD",
+                "GPIO8": "I2C0_SDA", "GPIO9": "I2C0_SCL",
+            },
+        },
+        {
+            "designator": "J1", "device": "USB_TYPE_C_16P", "symbol_key": "TYPEC_16P",
+            "symbol_pins": ["VBUS", "GND", "CC1", "CC2", "DP", "DN"], "footprint": {"auto": "HDR", "pins": 6},
+            "sch_x": 160, "sch_y": 640, "pcb_x_mil": 280, "pcb_y_mil": 740,
+            "pin_nets": {
+                "VBUS": "5V_VBUS", "GND": "GND",
+                "CC1": "USBC_CC1", "CC2": "USBC_CC2",  # Fault #3: Missing 5.1k pull-down resistors to GND!
+                "DP": "USB_DP", "DN": "USB_DN",
+            },
+        },
+        {
+            "designator": "U2", "device": "CH340C_USB_UART", "symbol_key": "CH340C",
+            "symbol_pins": ["VCC", "GND", "UD+", "UD-", "TXD", "RXD"], "footprint": {"auto": "SOP", "pins": 6},
+            "sch_x": 180, "sch_y": 420, "pcb_x_mil": 640, "pcb_y_mil": 480,
+            "pin_nets": {
+                "VCC": "3V3", "GND": "GND",
+                "UD+": "USB_DP", "UD-": "USB_DN",
+                "TXD": "UART0_TX_BAD",  # TXD wired to MCU GPIO43 (UART0_TX) - backwards!
+                "RXD": "UART0_RX_BAD",  # RXD wired to MCU GPIO44 (UART0_RX) - backwards!
+            },
+        },
+        {
+            "designator": "U3", "device": "SSD1306_OLED_096", "symbol_key": "OLED_I2C",
+            "symbol_pins": ["VCC", "GND", "SCL", "SDA"], "footprint": {"auto": "HDR", "pins": 4},
+            "sch_x": 780, "sch_y": 620, "pcb_x_mil": 1620, "pcb_y_mil": 980,
+            "pin_nets": {"VCC": "3V3", "GND": "GND", "SCL": "I2C0_SCL", "SDA": "I2C0_SDA"},
+        },
+        {
+            "designator": "R1", "device": "R0603_4.7k", "value": "4.7k", "preset": "RES",
+            "sch_x": 620, "sch_y": 680, "pcb_x_mil": 1340, "pcb_y_mil": 920,
+            "pin_nets": {"1": "I2C0_SDA", "2": "3V3"},
+        },
+        {
+            "designator": "R2", "device": "R0603_4.7k", "value": "4.7k", "preset": "RES",
+            "sch_x": 620, "sch_y": 600, "pcb_x_mil": 1340, "pcb_y_mil": 800,
+            "pin_nets": {"1": "I2C0_SCL", "2": "3V3"},
+        },
+    ]
+    _build_via_official_skill(
+        examples_root,
+        "esp32s3_flash_power_fault",
+        case9_comps,
+        board_w_mil=2060,
+        board_h_mil=1420,
+        test_points=[
+            {"designator": "TP1", "net": "5V_VBUS", "x_mil": 260, "y_mil": 1160},
+            {"designator": "TP2", "net": "USBC_CC1", "x_mil": 480, "y_mil": 1160},
+            {"designator": "TP3", "net": "UART0_TX_BAD", "x_mil": 840, "y_mil": 460},
+        ],
+    )
+
     return [
         "esp32s3_ai_badge",
         "esp32s3_fault_strapping_i2c",
+        "esp32s3_flash_power_fault",
         "esp32s3_ai_badge_rev2",
         "stm32f103_sensor_node",
         "esp32_classic_smart_relay",

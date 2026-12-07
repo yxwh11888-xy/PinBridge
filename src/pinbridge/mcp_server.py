@@ -148,6 +148,20 @@ TOOLS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "pinbridge_flash_bringup",
+        "description": "通电与烧录全闭环工具：体检 USB Type-C CC 5.1kΩ 下拉、复位电路、串口桥 TX/RX 交叉与烧录口就绪状态，自动扫描本机 COM 串口与烧录工具链，并可对照原理图验收 115200bps 串口冒烟日志。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_path": {"type": "string", "description": ".eprj3 / .epro2 工程路径或内置示例名"},
+                "port": {"type": "string", "description": "可选：指定串口号（如 COM3）"},
+                "serial_log": {"type": "string", "description": "可选：粘贴实体板串口冒烟输出日志，自动与原理图外设交叉核验"},
+            },
+            "required": ["project_path"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -256,6 +270,21 @@ def call_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[str, A
             filename=str(args.get("filename") or "board_pins.h"),
         )
         return rep.model_dump()
+
+    if name == "pinbridge_flash_bringup":
+        from pinbridge.core.flash_bringup import (
+            build_flash_plan,
+            parse_bringup_serial_log,
+        )
+
+        proj = _resolve_project_path(str(args["project_path"]))
+        ir = parse_eprj3_project(proj)
+        chk = check_hardware_conflicts(ir)
+        plan = build_flash_plan(ir, check_report=chk, port=args.get("port"))
+        out_res: dict[str, Any] = {"plan": plan, "flash_health": chk.flash_health}
+        if args.get("serial_log"):
+            out_res["log_verification"] = parse_bringup_serial_log(ir, str(args["serial_log"]))
+        return out_res
 
     raise ValueError(f"Unknown tool: {name}")
 

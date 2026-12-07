@@ -192,6 +192,78 @@ for (const action of ecoPlan) {{
       mode: 'live_cli_sch_source',
       status: placedRes && placedRes.primitiveId ? 'applied' : 'queued_bom_pullup',
     }});
+  }} else if (action.action_type === 'add_pulldown_resistor') {{
+    const pdIdx = applied.filter(a => a.action_type === 'add_pulldown_resistor').length + 1;
+    const desig = `R_CC${{pdIdx}}`;
+    const rx = 280;
+    const ry = 760 - (pdIdx - 1) * 90;
+    let placedRes = null;
+    try {{
+      const sysLib = await eda.lib_LibrariesList.getSystemLibraryUuid();
+      let items = await eda.lib_Device.searchByProperties({{ supplierId: 'C23186' }}, sysLib, undefined, undefined, 3, 1);
+      if (!items || !items.length) {{
+        items = await eda.lib_Device.search('5.1k 0603', sysLib, undefined, undefined, 3, 1);
+      }}
+      if (items && items.length) {{
+        const dev = items[0];
+        const addRes = await eda.sch_SourcePrimitiveComponent.add({{
+          ...identity,
+          libraryUuid: sysLib,
+          name: dev.name,
+          x: rx,
+          y: ry,
+          designator: desig,
+          rotation: 0,
+        }});
+        if (addRes && addRes.ok && addRes.value) {{
+          const pid = addRes.value.primitiveId || addRes.value;
+          const rGeom = await eda.sch_SourcePin.getGeometry({{ ...identity, primitiveId: pid }});
+          if (rGeom && rGeom.ok && Array.isArray(rGeom.value) && rGeom.value.length >= 2) {{
+            const [pinA, pinB] = rGeom.value;
+            const [ax, ay] = outwardStub(pinA, 25);
+            const [bx, by] = outwardStub(pinB, 25);
+            await eda.sch_SourcePrimitiveWire.add({{ ...identity, line: [[pinA.x, pinA.y], [ax, ay]], net: action.net_name }});
+            await eda.sch_SourcePrimitiveAttribute.addNetLabel({{ ...identity, x: ax, y: ay, net: action.net_name }});
+            await eda.sch_SourcePrimitiveWire.add({{ ...identity, line: [[pinB.x, pinB.y], [bx, by]], net: 'GND' }});
+            await eda.sch_SourcePrimitiveAttribute.addNetLabel({{ ...identity, x: bx, y: by, net: 'GND' }});
+            placedRes = {{ designator: desig, device: dev.name, lcsc: 'C23186', primitiveId: pid }};
+          }}
+        }}
+      }}
+    }} catch (e) {{
+      placedRes = {{ error: String(e) }};
+    }}
+    applied.push({{
+      action_id: action.action_id,
+      action_type: action.action_type,
+      net_name: action.net_name,
+      resistor_value: action.resistor_value || '5.1k',
+      placed: placedRes,
+      mode: 'live_cli_sch_source',
+      status: placedRes && placedRes.primitiveId ? 'applied' : 'queued_bom_pulldown',
+    }});
+  }} else if (action.action_type === 'swap_uart_tx_rx' && action.from_pin && action.to_pin) {{
+    const {{ comp, pins }} = await getComponentAndGeom(action.target_designator);
+    const txPin = pins.find(p => /^TXD?$/i.test(p.pinName));
+    const rxPin = pins.find(p => /^RXD?$/i.test(p.pinName));
+    if (txPin && rxPin) {{
+      await eda.sch_SourcePrimitiveWire.removePinWires({{ ...identity, primitiveId: comp.primitiveId, pinId: txPin.pinId }});
+      await eda.sch_SourcePrimitiveWire.removePinWires({{ ...identity, primitiveId: comp.primitiveId, pinId: rxPin.pinId }});
+      const [txX, txY] = outwardStub(txPin, 30);
+      const [rxX, rxY] = outwardStub(rxPin, 30);
+      await eda.sch_SourcePrimitiveWire.add({{ ...identity, line: [[txPin.x, txPin.y], [txX, txY]], net: action.to_pin }});
+      await eda.sch_SourcePrimitiveAttribute.addNetLabel({{ ...identity, x: txX, y: txY, net: action.to_pin }});
+      await eda.sch_SourcePrimitiveWire.add({{ ...identity, line: [[rxPin.x, rxPin.y], [rxX, rxY]], net: action.from_pin }});
+      await eda.sch_SourcePrimitiveAttribute.addNetLabel({{ ...identity, x: rxX, y: rxY, net: action.from_pin }});
+      applied.push({{
+        action_id: action.action_id,
+        action_type: action.action_type,
+        target: action.target_designator,
+        swapped: [action.from_pin, action.to_pin],
+        mode: 'live_cli_sch_source',
+        status: 'applied',
+      }});
+    }}
   }}
 }}
 

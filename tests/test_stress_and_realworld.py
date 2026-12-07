@@ -384,7 +384,7 @@ def test_epro2_v3_archive_short_symbol_and_shared_i2s_clocks(tmp_path: Path) -> 
     client = TestClient(app)
     r_ov = client.get("/api/overview")
     assert r_ov.status_code == 200
-    assert len(r_ov.json()["examples"]) == 8
+    assert len(r_ov.json()["examples"]) == 9
 
 
 def test_proactive_defenses_12_mcus_series_resistor_net_priority_and_dual_mcu(tmp_path: Path) -> None:

@@ -1212,9 +1212,10 @@
           <button class="dock-tab active" data-tab="checklist" onclick="openDockTab('checklist', this)">上电清单</button>
           <button class="dock-tab" data-tab="code" onclick="openDockTab('code', this)">代码与交接表</button>
           <button class="dock-tab" data-tab="audit" onclick="openDockTab('audit', this)">代码反审</button>
+          <button class="dock-tab" data-tab="flash" onclick="openDockTab('flash', this); loadFlashPlan();">烧录与串口</button>
           <button class="dock-tab" data-tab="diff" onclick="openDockTab('diff', this)">改版迁移</button>
           <button class="dock-tab" data-tab="cli" onclick="openDockTab('cli', this)">嘉立创 CLI</button>
-          <button class="dock-tab" data-tab="mcp" onclick="openDockTab('mcp', this); loadMcpInfo();">MCP (9)</button>
+          <button class="dock-tab" data-tab="mcp" onclick="openDockTab('mcp', this); loadMcpInfo();">MCP (10)</button>
           <button class="dock-tab" data-tab="ai" onclick="openDockTab('ai', this)">AI 评审</button>
         </div>
         <button class="btn btn-soft" style="height:28px;padding:0 12px;font-size:11.5px;" onclick="toggleDock()">
@@ -1251,6 +1252,34 @@
             <textarea id="auditCodeInput" class="code-box mono" style="width:100%;height:190px;resize:none;border:none;outline:none;" placeholder="#define PIN_U2_I2C_SDA 8&#10;#define PIN_U2_I2C_SCL 9&#10;Wire.begin(8, 9);"></textarea>
             <div id="auditResultArea" style="height:190px;overflow-y:auto;padding:10px 12px;border-radius:14px;background:var(--card-sub);font-size:12px;">
               点击【注入漂移固件演示】或粘贴已有固件头文件后点击【开始反向审计】，即时拦截软硬引脚漂移与保留脚硬编码。
+            </div>
+          </div>
+        </div>
+
+        <div id="pane_flash" style="display:none;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <select id="flashPortSelect" class="inp" style="width:230px;height:28px;">
+                <option value="">自动探测串口 (COM)</option>
+              </select>
+              <button class="btn btn-soft" style="height:28px;" onclick="loadFlashPlan()">刷新串口</button>
+              <button class="btn btn-accent" style="height:28px;" onclick="runOneClickFlash()">一键烧录固件</button>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-soft" style="height:28px;" onclick="fillDemoSerialLog(false)">模拟正常串口</button>
+              <button class="btn btn-soft" style="height:28px;" onclick="fillDemoSerialLog(true)">模拟欠压/掉线</button>
+              <button class="btn btn-accent" style="height:28px;" onclick="verifySerialBringupLog()">核验串口日志</button>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1.15fr;gap:10px;">
+            <div id="flashPlanBox" style="height:190px;overflow-y:auto;padding:10px 12px;border-radius:14px;background:var(--card-sub);font-size:12px;">
+              正在扫描本机串口与通电/烧录通道...
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <textarea id="serialLogInput" class="code-box mono" style="width:100%;height:190px;resize:none;border:none;outline:none;font-size:11px;" placeholder="粘贴 115200bps 串口冒烟输出，或点上方【模拟正常串口 / 模拟欠压掉线】立即体验自动根因诊断..."></textarea>
+              <div id="serialVerifyResult" style="height:190px;overflow-y:auto;padding:10px 12px;border-radius:14px;background:var(--card-sub);font-size:11.5px;">
+                烧录自检固件后，将串口输出粘贴至左侧或点击演示按钮，PinBridge 会对照当前原理图逐项核验 I2C 应答、电源欠压与启动模式。
+              </div>
             </div>
           </div>
         </div>
@@ -1514,7 +1543,7 @@ function openDockTab(name, el) {
   document.querySelectorAll(".dock-tab").forEach(t => t.classList.remove("active"));
   if (el) el.classList.add("active");
   else document.querySelector(`.dock-tab[data-tab="${name}"]`)?.classList.add("active");
-  ["checklist", "code", "audit", "diff", "cli", "mcp", "ai"].forEach(k => {
+  ["checklist", "code", "audit", "flash", "diff", "cli", "mcp", "ai"].forEach(k => {
     const pane = document.getElementById("pane_" + k);
     if (pane) pane.style.display = (k === name) ? "block" : "none";
   });
@@ -1526,7 +1555,7 @@ function showDockTab(name) {
   state.activeDockTab = name;
   document.querySelectorAll(".dock-tab").forEach(t => t.classList.remove("active"));
   document.querySelector(`.dock-tab[data-tab="${name}"]`)?.classList.add("active");
-  ["checklist", "code", "audit", "diff", "cli", "mcp", "ai"].forEach(k => {
+  ["checklist", "code", "audit", "flash", "diff", "cli", "mcp", "ai"].forEach(k => {
     const pane = document.getElementById("pane_" + k);
     if (pane) pane.style.display = (k === name) ? "block" : "none";
   });
@@ -1557,10 +1586,11 @@ async function init() {
   } else if (def) {
     selectProject(def.name);
   }
-  if (qTab && ["checklist", "code", "audit", "diff", "cli", "mcp", "ai"].includes(qTab)) {
+  if (qTab && ["checklist", "code", "audit", "flash", "diff", "cli", "mcp", "ai"].includes(qTab)) {
     setTimeout(() => {
       showDockTab(qTab);
       if (qTab === "mcp") loadMcpInfo();
+      if (qTab === "flash") loadFlashPlan();
     }, 180);
   }
 
@@ -1738,7 +1768,7 @@ function syncCustomSelect(selectId) {
 }
 
 function initCustomSelects() {
-  ["migTarget", "aiProviderSelect", "relayProviderId"].forEach(syncCustomSelect);
+  ["migTarget", "aiProviderSelect", "relayProviderId", "flashPortSelect"].forEach(syncCustomSelect);
 }
 
 document.addEventListener("click", () => { if (_activeDdId) _closeAllDropdowns(); });
@@ -2153,6 +2183,20 @@ function renderInspector() {
     </div>
   `;
 
+  const fh = check.flash_health || {};
+  const fhCh = (fh.channels || []).join(" / ") || "模块最小系统";
+  const fhBlocked = fh.status === "blocked";
+  const fhBadge = fhBlocked ? "已阻断" : (fh.status === "ready" ? "就绪" : "精简");
+  const flashCard = `
+    <div onclick="showDockTab('flash'); loadFlashPlan();" style="cursor:pointer;padding:10px 12px;border-radius:14px;background:var(--card-sub);font-size:11.5px;display:flex;justify-content:space-between;align-items:center;gap:8px;" title="点击打开底部【烧录与串口】闭环验收面板">
+      <div style="min-width:0;">
+        <div style="font-weight:700;color:var(--text);">通电与烧录通道</div>
+        <div class="mono" style="font-size:10.5px;color:var(--text-2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(fhCh)}</div>
+      </div>
+      <span class="eprj-pill" style="${fhBlocked ? "background:var(--err-soft);color:var(--err);" : ""}">${fhBadge}</span>
+    </div>
+  `;
+
   if (check.passed) {
     const warnNote = check.warning_count > 0 ? ` · ${check.warning_count} 条设计提醒` : "";
     rulesBox.innerHTML = `
@@ -2160,14 +2204,15 @@ function renderInspector() {
         <div class="ok-icon">${SVG_CHECK}</div>
         <div>
           <div style="font-size:13px;font-weight:700;color:var(--ok);">全部电气规则通过</div>
-          <div style="font-size:11.5px;color:var(--text-2);margin-top:2px;">0 冲突${warnNote} · 可安全生成固件与交接文档</div>
+          <div style="font-size:11.5px;color:var(--text-2);margin-top:2px;">0 冲突${warnNote} · 可安全生成固件与烧录</div>
         </div>
       </div>
       ${pwrCard}
+      ${flashCard}
       ${warnCards}
     `;
   } else {
-    rulesBox.innerHTML = pwrCard + check.conflicts.map((c, idx) => `
+    rulesBox.innerHTML = pwrCard + flashCard + check.conflicts.map((c, idx) => `
       <div class="issue-card ${idx === 0 ? "expanded" : ""}">
         <div class="issue-sum" onclick="toggleIssueCard(this, '${escapeHtml(c.mcu_pin || "")}')">
           <div class="issue-top">
@@ -2605,6 +2650,107 @@ if (dz) {
     e.preventDefault(); dz.classList.remove("dragover");
     if (e.dataTransfer?.files?.[0]) handleZipFile(e.dataTransfer.files[0]);
   });
+}
+
+async function loadFlashPlan() {
+  if (!state.currentProject) return;
+  const box = document.getElementById("flashPlanBox");
+  const portSel = document.getElementById("flashPortSelect");
+  const curPort = portSel ? portSel.value : "";
+  try {
+    const res = await fetch(`/api/flash/plan?project_path=${encodeURIComponent(state.currentProject)}&port=${encodeURIComponent(curPort)}`);
+    const d = await res.json();
+    const ports = d.detected_ports || [];
+    if (portSel) {
+      const opts = [`<option value="">自动探测串口 (${ports.length} 个在线)</option>`].concat(
+        ports.map(p => `<option value="${escapeHtml(p.port)}" ${p.port === curPort ? "selected" : ""}>${escapeHtml(p.port)}${p.recognized_chip ? " · " + escapeHtml(p.recognized_chip) : ""}</option>`)
+      );
+      portSel.innerHTML = opts.join("");
+      syncCustomSelect("flashPortSelect");
+    }
+    const fh = d.flash_health || {};
+    const tools = d.detected_tools || {};
+    const availTools = Object.entries(tools).filter(([, v]) => Boolean(v)).map(([k]) => k);
+    const ccBadge = fh.usbc_cc_status === "missing_5k1" ? `<span style="color:var(--err);font-weight:700;">缺 5.1kΩ 下拉 (0V 风险)</span>` : (fh.usbc_cc_status === "ok" ? `<span style="color:var(--ok);font-weight:700;">正常 (5.1kΩ)</span>` : "无 Type-C");
+    const rstBadge = fh.reset_circuit_status === "shorted_gnd" ? `<span style="color:var(--err);font-weight:700;">复位脚短地锁死</span>` : (fh.reset_circuit_status === "ok" ? `<span style="color:var(--ok);font-weight:700;">正常 (RC/上拉)</span>` : "默认/精简");
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <strong>通电与烧录就绪度 (${escapeHtml(d.mcu_chip || "MCU")})</strong>
+        <span class="eprj-pill" style="${d.gate_blocked ? "background:var(--err-soft);color:var(--err);" : ""}">${d.gate_blocked ? "门禁阻断" : "可安全烧录"}</span>
+      </div>
+      <div style="line-height:1.65;color:var(--text-2);font-size:11.5px;">
+        <div><strong>烧录通道：</strong>${escapeHtml((fh.channels || []).join(" · ") || "模块最小系统（请确认板边烧录焊盘）")}</div>
+        <div><strong>Type-C CC 供电：</strong>${ccBadge} &nbsp;|&nbsp; <strong>复位电路：</strong>${rstBadge}</div>
+        <div><strong>本机工具链：</strong><span class="mono">${escapeHtml(availTools.join(", ") || "未安装 pio（导出 ZIP 内含一键 flash_board.bat）")}</span></div>
+        <div style="margin-top:5px;"><strong>精确烧录命令：</strong></div>
+        <div class="mono" style="margin-top:2px;padding:6px 8px;border-radius:8px;background:var(--bg);font-size:11px;color:var(--text);word-break:break-all;">${escapeHtml(d.native_flash_cmd || d.pio_upload_cmd || "")}</div>
+        <div style="margin-top:5px;color:var(--text-3);">提示：${escapeHtml(d.boot_entry_tip || "")}</div>
+      </div>
+    `;
+  } catch (e) {
+    box.textContent = "加载烧录计划失败：" + e;
+  }
+}
+
+async function runOneClickFlash() {
+  if (!state.currentProject) return;
+  const port = document.getElementById("flashPortSelect")?.value || "";
+  showToast("正在校验门禁并准备烧录...");
+  const res = await fetch("/api/flash/upload", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ project_path: state.currentProject, port, dry_run: false }),
+  });
+  const d = await res.json();
+  const box = document.getElementById("flashPlanBox");
+  const statusCol = d.ok ? "var(--ok)" : (d.blocked ? "var(--err)" : "var(--warn)");
+  box.innerHTML = `
+    <div style="padding:8px 10px;border-radius:10px;background:var(--bg);margin-bottom:6px;">
+      <div style="font-weight:700;color:${statusCol};">${escapeHtml(d.message || "执行完成")}</div>
+      ${d.command ? `<div class="mono" style="font-size:11px;margin-top:4px;color:var(--text-2);word-break:break-all;">$ ${escapeHtml(d.command)}</div>` : ""}
+      ${d.stdout_tail ? `<pre class="mono" style="font-size:10.5px;margin-top:6px;white-space:pre-wrap;max-height:95px;overflow:auto;">${escapeHtml(d.stdout_tail)}</pre>` : ""}
+    </div>
+  ` + box.innerHTML;
+  showToast(d.ok ? "烧录完成！" : (d.blocked ? "已由安全门禁拦截" : "已输出烧录命令"));
+}
+
+async function fillDemoSerialLog(injectFault) {
+  if (!state.currentProject) return;
+  const res = await fetch(`/api/flash/demo-log?project_path=${encodeURIComponent(state.currentProject)}&fault=${injectFault ? "true" : "false"}`);
+  const d = await res.json();
+  document.getElementById("serialLogInput").value = d.serial_log || "";
+  await verifySerialBringupLog();
+}
+
+async function verifySerialBringupLog() {
+  if (!state.currentProject) return;
+  const raw = document.getElementById("serialLogInput")?.value || "";
+  const res = await fetch("/api/flash/verify-log", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ project_path: state.currentProject, serial_log: raw }),
+  });
+  const d = await res.json();
+  const out = document.getElementById("serialVerifyResult");
+  const bannerCol = d.passed ? "var(--ok)" : "var(--err)";
+  const bannerBg = d.passed ? "var(--ok-soft)" : "var(--err-soft)";
+  const diagHtml = (d.diagnostics || []).map(x => `
+    <div style="margin-top:6px;padding:7px 9px;border-radius:10px;background:var(--err-soft);border-left:3px solid var(--err);">
+      <div style="font-weight:700;color:var(--err);">${escapeHtml(x.code)} · ${escapeHtml(x.title)}</div>
+      <div style="margin-top:2px;color:var(--text-2);">${escapeHtml(x.root_cause)}</div>
+    </div>
+  `).join("");
+  const periphHtml = (d.peripheral_checks || []).map(p => `
+    <div style="margin-top:5px;padding:6px 8px;border-radius:8px;background:var(--bg);display:flex;justify-content:space-between;align-items:center;gap:6px;">
+      <span class="mono"><strong>${escapeHtml(p.designator)}</strong> ${escapeHtml(p.device)} (${escapeHtml(p.expected)})</span>
+      <span class="eprj-pill" style="${p.status === "PASS" ? "" : "background:var(--err-soft);color:var(--err);"}">${escapeHtml(p.status)}</span>
+    </div>
+  `).join("");
+  out.innerHTML = `
+    <div style="padding:7px 10px;border-radius:10px;background:${bannerBg};color:${bannerCol};font-weight:700;">${escapeHtml(d.summary || "")}</div>
+    ${diagHtml}
+    ${periphHtml}
+  `;
 }
 
 async function loadMcpInfo() {

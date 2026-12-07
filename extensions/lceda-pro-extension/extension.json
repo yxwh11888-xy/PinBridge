@@ -2,8 +2,8 @@
   "name": "pinbridge-lceda-extension",
   "uuid": "7a4b9c2e8f1d4a309e6b5c1d2e3f4a88",
   "displayName": "PinBridge 软硬协同防炸板助手",
-  "description": "一键直连 PinBridge Studio：原理图防炸板硬约束体检、真机 SCH_Source* ECO 自动改线、固件代码反向审计与可打印 A4 打样前评审报告。",
-  "version": "0.1.0",
+  "description": "一键直连 PinBridge Studio：原理图防炸板/通电与烧录通道体检、真机 SCH_Source* ECO 自动改线、一键烧录与串口验收、固件代码反向审计与可打印 A4 打样前评审报告。",
+  "version": "0.2.0",
   "publisher": "PinBridge Team",
   "engines": {
     "eda": "^2.2.0"
@@ -45,7 +45,7 @@
           },
           {
             "id": "pb_about_home",
-            "title": "关于 PinBridge (v0.1.0)",
+            "title": "关于 PinBridge (v0.2.0)",
             "registerFn": "showAbout"
           }
         ]
@@ -67,6 +67,11 @@
             "registerFn": "openFirmwareAudit"
           },
           {
+            "id": "pb_flash_bringup_sch",
+            "title": "通电烧录通道体检与串口验收",
+            "registerFn": "openFlashBringup"
+          },
+          {
             "id": "pb_review_report_sch",
             "title": "导出打样前软硬评审报告 (PDF)",
             "registerFn": "openReviewReport"
@@ -78,7 +83,7 @@
           },
           {
             "id": "pb_about_sch",
-            "title": "关于 PinBridge (v0.1.0)",
+            "title": "关于 PinBridge (v0.2.0)",
             "registerFn": "showAbout"
           }
         ]

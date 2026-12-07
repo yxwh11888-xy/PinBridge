@@ -1,6 +1,6 @@
-# PinBridge MCP 全主流客户端接入指南（9 大确定性硬件工具）
+# PinBridge MCP 全主流客户端接入指南（10 大确定性硬件工具）
 
-**PinBridge MCP Server** 遵循标准 **MCP 协议（JSON-RPC 2.0 over `stdio`，Protocol `2024-11-05`）**，通过一条命令 `pinbridge mcp` 即可把「读懂嘉立创 `.eprj3`/`.epro2` 原理图、拦截炸板冲突、真机 `SCH_Source*` 改线写回、生成防幻觉固件、反向审计已有固件代码」9 项确定性硬件能力直接注入你正在使用的任意 AI 客户端。
+**PinBridge MCP Server** 遵循标准 **MCP 协议（JSON-RPC 2.0 over `stdio`，Protocol `2024-11-05`）**，通过一条命令 `pinbridge mcp` 即可把「读懂嘉立创 `.eprj3`/`.epro2` 原理图、拦截炸板/通电/烧录通道冲突、真机 `SCH_Source*` 改线写回、串口探测与冒烟日志验收、生成防幻觉固件、反向审计已有固件代码」10 项确定性硬件能力直接注入你正在使用的任意 AI 客户端。
 
 > 无论你习惯用 **Google Antigravity (Gemini)**、**Cursor**、**Claude Code**、**OpenAI Codex**，还是国内生态的 **豆包 / Trae**、**腾讯 WorkBuddy / CodeBuddy**、**DeepSeek + Cherry Studio / Cline / 通用 MCP Harness**，均可 1 分钟无痛接入。
 
@@ -12,7 +12,7 @@
 - **Windows（推荐使用虚拟环境绝对路径，零 PATH 踩坑）**：`E:/嘉立创赛事申报项目/pinbridge/.venv/Scripts/pinbridge.exe`（替换为你的实际路径，或直接使用已加入 PATH 的 `pinbridge`）
 - **macOS / Linux**：`/path/to/PinBridge/.venv/bin/pinbridge`
 
-> 提示：启动 `PinBridge Studio` 后，点底部面板 **`MCP (9)`** 可一键复制针对你本机绝对路径自动生成的标准 JSON 配置。
+> 提示：启动 `PinBridge Studio` 后，点底部面板 **`MCP (10)`** 可一键复制针对你本机绝对路径自动生成的标准 JSON 配置。
 
 ---
 

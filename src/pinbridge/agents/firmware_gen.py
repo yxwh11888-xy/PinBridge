@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from pinbridge.core.chips import ChipRegistry
+from pinbridge.core.flash_bringup import generate_flash_bat_script
 from pinbridge.core.models import FirmwareBuildResult, SemanticNetlistIR
 from pinbridge.eda.detector import find_pio_executable
 
@@ -321,6 +322,10 @@ void pinbridge_user_loop() {
 
     (out / "docs" / "PINOUT_HANDOFF.md").write_text("\n".join(handoff_lines) + "\n", encoding="utf-8")
     generated_files.append("docs/PINOUT_HANDOFF.md")
+
+    # 8. Double-clickable Windows flash_board.bat (compile + upload + 115200bps smoke monitor)
+    (out / "flash_board.bat").write_text(generate_flash_bat_script(ir, chip), encoding="utf-8")
+    generated_files.append("flash_board.bat")
 
     # Optional real PlatformIO compile
     compile_attempted = False

@@ -163,6 +163,55 @@ def report(
 
 
 @app.command()
+def ports() -> None:
+    """扫描本机可用串口（COM/TTY）并自动识别 CH340/CP2102/ESP32-S3/ST-Link/WCH-Link 等硬件下载器。"""
+    from pinbridge.core.flash_bringup import detect_flash_tools, list_serial_ports
+
+    payload = {
+        "serial_ports": list_serial_ports(),
+        "flash_tools": detect_flash_tools(),
+    }
+    console.print_json(json.dumps(payload, ensure_ascii=False, indent=2))
+
+
+@app.command()
+def flash(
+    project: str = typer.Argument(..., help=".eprj3 / .epro2 工程路径"),
+    port: str = typer.Option("", "--port", "-p", help="串口号（如 COM3）；留空自动探测"),
+    out: str = typer.Option(".pinbridge_tmp/flash_fw", "--out", "-o", help="固件生成目录"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="仅检查通电/烧录安全门禁并输出烧录命令，不触碰实体板"),
+) -> None:
+    """通电与烧录门禁体检 → 防幻觉固件生成 → 一键编译烧录（或输出精确烧录命令）。"""
+    from pinbridge.core.flash_bringup import build_flash_plan, run_flash_upload
+
+    ir = parse_eprj3_project(project)
+    chk = check_hardware_conflicts(ir)
+    plan = build_flash_plan(ir, check_report=chk, port=port or None, firmware_dir=out)
+    if not chk.passed:
+        console.print_json(json.dumps({"blocked": True, "check": chk.model_dump(), "plan": plan}, ensure_ascii=False, indent=2))
+        raise typer.Exit(code=1)
+    fw = generate_firmware_project(ir, out, run_compile=False)
+    res = run_flash_upload(fw.output_dir, port=port or None, dry_run=dry_run)
+    console.print_json(json.dumps({"blocked": False, "plan": plan, "upload": res}, ensure_ascii=False, indent=2))
+
+
+@app.command("verify-log")
+def verify_log(
+    project: str = typer.Argument(..., help=".eprj3 / .epro2 工程路径"),
+    log_file: str = typer.Argument(..., help="串口冒烟日志文本文件（115200bps）"),
+) -> None:
+    """对照原理图预期外设自动验收首板上电与串口冒烟自检日志（识别欠压/下载卡死/I2C NACK）。"""
+    from pinbridge.core.flash_bringup import parse_bringup_serial_log
+
+    ir = parse_eprj3_project(project)
+    raw = Path(log_file).read_text(encoding="utf-8", errors="replace")
+    rep = parse_bringup_serial_log(ir, raw)
+    console.print_json(json.dumps(rep, ensure_ascii=False, indent=2))
+    if not rep["passed"]:
+        raise typer.Exit(code=1)
+
+
+@app.command()
 def mcp() -> None:
     """启动标准 MCP Server (JSON-RPC 2.0 over stdio)，供 Antigravity (Gemini) / 嘉立创 Agent 等客户端接入。"""
     from pinbridge.mcp_server import run_stdio_server

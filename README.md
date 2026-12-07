@@ -8,7 +8,7 @@
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-2c4645.svg)](./pyproject.toml)
 [![MCU Rules: 14 Chips](https://img.shields.io/badge/MCU%20Rules-14%20Chips-c9972e.svg)](./chips)
 [![LLM Matrix: 10/10 PASS](https://img.shields.io/badge/LLM%20Matrix-10%2F10%20PASS-1f7f5c.svg)](./eval_reports/summary.md)
-[![MCP Server: 9 Tools](https://img.shields.io/badge/MCP%20Server-9%20Tools-1c7d8c.svg)](./src/pinbridge/mcp_server.py)
+[![MCP Server: 10 Tools](https://img.shields.io/badge/MCP%20Server-10%20Tools-1c7d8c.svg)](./src/pinbridge/mcp_server.py)
 
 > **参赛话题**：`#嘉立创EDA AI生态热身赛` `#嘉立创EDA CLI API AI硬件开发工具生态热身赛`
 
@@ -29,6 +29,12 @@
 ### 3. 柔白呼吸双主题切换（支持国产 RISC-V `CH32V307` 与滚轮缩放拖拽）
 ![PinBridge Studio 柔白风格与国产 CH32V307](./docs/images/studio_airy_ch32.png)
 
+### 4. 通电与烧录通道硬核拦截（`v0.2.0` 新增：Type-C CC 5.1kΩ 缺失 + CH340 TX/RX 接反 + EN 复位锁死）
+![PinBridge Studio Type-C 与烧录故障拦截](./docs/images/studio_flash_fault.png)
+
+### 5. 本机串口探测、一键烧录与 115200bps 冒烟日志根因诊断（`v0.2.0` 新增）
+![PinBridge Studio 烧录与串口验收闭环](./docs/images/studio_flash_bringup.png)
+
 ---
 
 ## 核心能力与工程实测亮点
@@ -36,15 +42,16 @@
 | 能力维度 | 工程落地状态 | 可复现证据 |
 |---|---|---|
 | **原生工程解析** | 支持 **`.eprj3` 目录工程** 与 **立创开源平台 `.epro2`（`.epru`）压缩工程**；支持 `Short-Symbol` 短接桥合并、`≤100Ω` 串阻 1 跳穿透、QSPI（`LCD_SDA0..3`）自动识别与多 MCU 主从感知 | [`eprj3_parser.py`](./src/pinbridge/eda/eprj3_parser.py) |
-| **8 套原生验证工程** | 覆盖 6 种主控架构共 **16/16 个 `.esch2`/`.epcb2` 文件**，全部通过本机 `lceda-pro v4.1.126 format validate` **0 Error / 0 Warning** | [`format_validate_v4_1_126.json`](./acceptance_evidence/format_validate_v4_1_126.json) |
+| **9 套原生验证工程** | 覆盖 6 种主控架构共 **18/18 个 `.esch2`/`.epcb2` 文件**（含新增 `Type-C 与烧录故障板`），全部通过本机 `lceda-pro v4.1.126 format validate` **0 Error / 0 Warning** | [`format_validate_v4_1_126.json`](./acceptance_evidence/format_validate_v4_1_126.json) |
 | **4 套真实立创高赞板卡实测** | 直接拉取立创开源平台 4 套热门 `.epro2` 复杂工程实测（`ESP-VoCat 喵伴` 87 器件、`ESP32-S3 86盒` 82 器件、`地阔星 STM32` 35 器件、`无线 DAP CH32V307` 47 器件）：**4/4 全部通过，0 致命误报** | [`real_oshwhub_boards_verified.json`](./acceptance_evidence/real_oshwhub_boards_verified.json) |
 | **14 款主流 MCU 约束库** | 插件化 JSON + 封装族前缀自动匹配，覆盖：`ESP32-S3/C3/C6/Classic`、`ESP8266 (ESP-12F)`、`STM32F103/F407/F411/G431`、`GD32F103`、`CH32V307/V003`、`RP2040`、`nRF52840` | [`chips/`](./chips) |
 | **真机 `SCH_Source*` 写回** | 拦截 Strapping 强下拉 / I2C 缺上拉 / 只读脚输出 / 5V 烧 IO / I2C 地址撞车，真机驱动 JLCEDA Pro 改线并放置立创库 `C23162` 上拉电阻，4 冲突 → 0 冲突 | [`live_cli_eco_v4_1_126.json`](./acceptance_evidence/live_cli_eco_v4_1_126.json) |
 | **防幻觉固件与交接闭环** | 自动生成 `include/board_pins.h`、`src/smoke_test.cpp`、`docs/PINOUT_HANDOFF.md`、`docs/SMOKE_CHECKLIST.md`，增量改版 100% 保护 `src/user_app.cpp` 业务区；GitHub Actions 三板卡 PlatformIO 真实交叉编译全绿 | [CI Workflow](./.github/workflows/ci.yml) |
 | **反向代码 → 原理图审计** | 支持导入/粘贴现有 `board_pins.h / main.c / sdkconfig` 反向核对最新原理图，精准拦截改版引脚漂移（`FW-DRIFT-001`）、硬编码保留脚（`FW-DANGER-002`）与悬空引脚误用 | [`firmware_audit.py`](./src/pinbridge/core/firmware_audit.py) |
-| **电源轨与去耦体检** | 在 6 大引脚约束之外新增供电轨短路检查（`PB-PWR-SHORT-007`）与主控 `VDD/3V3` 旁路去耦电容检出审计（`PB-PWR-DECAP-008`） | [`solver.py`](./src/pinbridge/core/solver.py) |
-| **一键打样前评审报告** | 离线独立、零外链的 A4 可打印 PDF/HTML 软硬协同评审签核单（含品牌标识、放行印章、引脚真值表、PCB 坐标与上电核对表） | [`review_report.py`](./src/pinbridge/agents/review_report.py) |
-| **9 工具标准 MCP Server** | 原生 `pinbridge mcp`（stdio JSON-RPC 2.0），直接接入 **Antigravity (Gemini)** 及主流 Agent 客户端，读原理图、查冲突、改线、反向审代码全闭环 | [`mcp_server.py`](./src/pinbridge/mcp_server.py) |
+| **电源去耦与通电/烧录通道体检** | 新增供电轨短路（`PB-PWR-SHORT-007`）、去耦电容（`PB-PWR-DECAP-008`）、**USB Type-C CC 5.1kΩ 缺失（`PB-USBC-CC-009`）**、**复位脚短地/缺 RC（`PB-RST-010`）**、**CH340/CP2102 TX/RX 接反（`PB-UART-SWAP-011`）**与烧录口完整性（`PB-FLASH-PORT-012`） | [`solver.py`](./src/pinbridge/core/solver.py) |
+| **串口探测、一键烧录与冒烟日志验收** | 自动识别本机 COM 串口与 CH340/CP2102/ESP32-S3/ST-Link/WCH-Link 下载器，导出包自带双击 `flash_board.bat`，支持对照原理图自动验收 115200bps 串口日志并诊断欠压（Brownout）/ 下载模式卡死 / I2C NACK | [`flash_bringup.py`](./src/pinbridge/core/flash_bringup.py) |
+| **一键打样前评审报告** | 离线独立、零外链的 A4 可打印 PDF/HTML 软硬协同评审签核单（含品牌标识、放行印章、通电与烧录就绪体检、引脚真值表、PCB 坐标与上电核对表） | [`review_report.py`](./src/pinbridge/agents/review_report.py) |
+| **10 工具标准 MCP Server** | 原生 `pinbridge mcp`（stdio JSON-RPC 2.0），直接接入 **Antigravity (Gemini)** 及主流 Agent 客户端，读原理图、查冲突、改线、通电烧录验收、反向审代码全闭环 | [`mcp_server.py`](./src/pinbridge/mcp_server.py) |
 | **交互与响应性能** | 异步环境探活 + 30s TTL 缓存 + mtime 增量 IR 缓存：工作台首屏总览 **25 ms**（较初版提速 150×），10.5 MB 真实 `.epro2` 二次构建 **34 ms**；PCB 2D 支持滚轮缩放与拖拽平移 | [`studio/app.py`](./src/pinbridge/studio/app.py) |
 
 ---
@@ -53,10 +60,10 @@
 
 | 目标 ID | 验收项 | 权重 | 复现命令 | 机器判定标准 | 证据路径 | 当前状态 |
 |---|---|---|---|---|---|---|
-| G1 | 权威语义网表解析（`.eprj3` + `.epro2`） | 20% | `pinbridge inspect examples/esp32s3_ai_badge` | 8 套工程 16/16 文件原生 `format validate` 0 Error + 4 套真实立创 `.epro2` 全通过 | [`format_validate_v4_1_126.json`](./acceptance_evidence/format_validate_v4_1_126.json) · [`real_oshwhub_boards_verified.json`](./acceptance_evidence/real_oshwhub_boards_verified.json) | ✅ 已通过 |
+| G1 | 权威语义网表解析（`.eprj3` + `.epro2`） | 20% | `pinbridge inspect examples/esp32s3_ai_badge` | 9 套工程 18/18 文件原生 `format validate` 0 Error + 4 套真实立创 `.epro2` 全通过 | [`format_validate_v4_1_126.json`](./acceptance_evidence/format_validate_v4_1_126.json) · [`real_oshwhub_boards_verified.json`](./acceptance_evidence/real_oshwhub_boards_verified.json) | ✅ 已通过 |
 | G2 | 冲突拦截与真机 `SCH_Source*` 写回 | 25% | `pinbridge check examples/esp32s3_fault_strapping_i2c --fix` | 真机 v4.1.126 自动改线 + 放置立创 `C23162` 上拉电阻，4 冲突 → 0 冲突 | [`live_cli_eco_v4_1_126.json`](./acceptance_evidence/live_cli_eco_v4_1_126.json) | ✅ 真机已通过 |
 | G3 | BSP + 自检固件 PlatformIO 真编译 | 25% | `pinbridge build examples/esp32s3_ai_badge --compile` | ESP32-S3 / ESP32-C3 / STM32F103 三板卡 Ubuntu CI 实编退出码 `0` | [`platformio_ci_compile_verified.json`](./acceptance_evidence/platformio_ci_compile_verified.json) | ✅ 三板卡全绿 |
-| G4 | 挪脚增量 Sync 与跨主控迁移 | 15% | `pinbridge sync` / `pinbridge migrate` | 业务代码零覆盖 + 跨主控（含国产 CH32V307 / RP2040）共享总线完整保留 | [`tests/test_pinbridge_e2e.py`](./tests/test_pinbridge_e2e.py) | ✅ 19/19 全通过 |
+| G4 | 挪脚增量 Sync 与跨主控迁移 | 15% | `pinbridge sync` / `pinbridge migrate` | 业务代码零覆盖 + 跨主控（含国产 CH32V307 / RP2040）共享总线完整保留 | [`tests/test_pinbridge_e2e.py`](./tests/test_pinbridge_e2e.py) | ✅ 25/25 全通过 |
 | G5 | ≥ 10 家全球+国内大模型厂商评测 | 15% | `pinbridge eval --vendors openai,anthropic,google,grok,deepseek,moonshot,zhipu,siliconflow,volcengine,hunyuan` | ≥ 10 家独立厂商同版本同测试集自动化评测（含 SSE 流式与推理模型兼容） | [`eval_reports/summary.md`](./eval_reports/summary.md) | ✅ **10 / 10 全绿通过（40/40 用例 PASS）** |
 
 ---
@@ -78,7 +85,7 @@
 
 ### 方式一：Windows 零门槛一键启动（推荐硬件工程师）
 1. 下载或克隆本仓库后，直接双击根目录的 **[`PinBridge-一键启动.bat`](./PinBridge-一键启动.bat)**（首次运行自动建虚拟环境并安装依赖，之后秒开 `http://127.0.0.1:8765`）；
-2. 如需在 **嘉立创EDA专业版** 顶部菜单一键唤起 PinBridge：打开嘉立创EDA专业版 → **设置 → 扩展 → 扩展管理器 → 导入** → 选择 **[`extensions/pinbridge-lceda-extension-v0.1.0.eext`](./extensions/pinbridge-lceda-extension-v0.1.0.eext)**；
+2. 如需在 **嘉立创EDA专业版** 顶部菜单一键唤起 PinBridge：打开嘉立创EDA专业版 → **设置 → 扩展 → 扩展管理器 → 导入** → 选择 **[`extensions/pinbridge-lceda-extension-v0.2.0.eext`](./extensions/pinbridge-lceda-extension-v0.2.0.eext)**；
 3. 如需重新打包分发 ZIP 与 `.eext`：`python scripts/build_release_bundle.py`。
 
 ### 方式二：命令行安装（开发者）

@@ -504,13 +504,322 @@ def check_hardware_conflicts(
             )
         )
 
+    # -------------------------------------------------------------------------
+    # Rules 9-12: Power-On & Flashing / Bring-Up Readiness Audit (v0.2.0)
+    # -------------------------------------------------------------------------
+    # Helper: trace net across 1-hop passive series resistor to find connected MCU pins
+    mcu_net_to_pins: dict[str, list[str]] = defaultdict(list)
+    for mp, mn in mcu_comp.pins.items():
+        if mn and not mn.upper().startswith("NC"):
+            mcu_net_to_pins[mn].append(mp)
+
+    def _trace_net_to_mcu_pins(start_net: str) -> list[str]:
+        if not start_net or start_net.upper().startswith("NC"):
+            return []
+        found = list(mcu_net_to_pins.get(start_net, []))
+        if found:
+            return found
+        # 1-hop series resistor bridge (e.g. 22R / 470R / 1kR UART damping resistor)
+        for comp in ir.components:
+            if comp.role != "resistor":
+                continue
+            vals = list(comp.pins.values())
+            if start_net in vals:
+                for other_net in vals:
+                    if other_net != start_net and other_net in mcu_net_to_pins:
+                        found.extend(mcu_net_to_pins[other_net])
+        return found
+
+    # Rule 9: USB Type-C CC1 / CC2 5.1kΩ Pull-Down Audit (0V Dead Board Prevention on C-to-C Cables!)
+    usbc_cc_status = "na"
+    usbc_connectors: list[str] = []
+    for comp in ir.components:
+        pin_keys_up = {k.upper(): k for k in comp.pins}
+        cc_pins = [orig for up, orig in pin_keys_up.items() if up in ("CC1", "CC2") or up.startswith(("CC1_", "CC2_"))]
+        if not cc_pins:
+            continue
+        usbc_connectors.append(comp.designator)
+        cc_nets_seen: list[tuple[str, str]] = []
+        missing_cc: list[tuple[str, str]] = []
+        for cp in sorted(cc_pins):
+            cnet = comp.pins.get(cp, "")
+            if not cnet or cnet.upper().startswith("NC"):
+                missing_cc.append((cp, cnet or "NC"))
+                continue
+            cc_nets_seen.append((cp, cnet))
+            _, pulldowns, _ = _find_pull_resistors(ir, cnet)
+            if not pulldowns and not _is_gnd_net(cnet):
+                missing_cc.append((cp, cnet))
+        if missing_cc:
+            usbc_cc_status = "missing_5k1"
+            miss_desc = ", ".join(f"{p}({n})" for p, n in missing_cc)
+            first_net = missing_cc[0][1]
+            eco = EcoAction(
+                action_id=f"ECO-{eco_idx:03d}",
+                action_type="add_pulldown_resistor",
+                target_designator=comp.designator,
+                net_name=first_net,
+                resistor_value="5.1k",
+                rationale=f"为 USB Type-C {comp.designator} 的 {miss_desc} 分别补充 5.1kΩ 下拉电阻至 GND（USB-PD Sink Rd 识别）",
+            )
+            eco_idx += 1
+            eco_plan.append(eco)
+            conflicts.append(
+                ConflictItem(
+                    code="PB-USBC-CC-009",
+                    severity="CRITICAL",
+                    title=f"USB Type-C {comp.designator} 的 CC 引脚缺失 5.1kΩ 对地下拉电阻（C-to-C 线插电无供电）",
+                    designator=comp.designator,
+                    mcu_pin=None,
+                    net_name=first_net,
+                    detail=f"检测到 Type-C 接口 {comp.designator} 的 {miss_desc} 未接对地 5.1kΩ 下拉电阻。使用双头 C-to-C 数据线接电脑或 PD 充电器时，供电端无法识别受电设备（Rd），板卡将输出 0V 完全无法通电！",
+                    datasheet_ref="USB Type-C Spec R2.1 §4.5.1 (UFP Sink Rd = 5.1kΩ ±1% independently on CC1 & CC2)",
+                    suggested_eco=eco,
+                )
+            )
+        elif len(cc_nets_seen) >= 2 and len({n for _, n in cc_nets_seen}) == 1:
+            usbc_cc_status = "shared_cc_warn"
+            shared_net = cc_nets_seen[0][1]
+            conflicts.append(
+                ConflictItem(
+                    code="PB-USBC-CC-SHARED",
+                    severity="WARNING",
+                    title=f"USB Type-C {comp.designator} 的 CC1 与 CC2 短接共用电阻（E-Marker 线材不供电风险）",
+                    designator=comp.designator,
+                    net_name=shared_net,
+                    detail=f"{comp.designator} 的 CC1 与 CC2 并入同一网络 {shared_net}。普通线材可用，但插入带 E-Marker 芯片的 100W C-to-C 线时易触发 Ra/Rd 误判导致 0V 不供电，建议 CC1/CC2 各自独立接一颗 5.1kΩ 下拉电阻。",
+                    datasheet_ref="USB Type-C Spec R2.1 §4.5.1 (Independent Rd resistors for e-marked cables)",
+                )
+            )
+        elif usbc_cc_status == "na":
+            usbc_cc_status = "ok"
+
+    # Rule 10: MCU Reset Pin (EN / CHIP_PU / NRST / RST / RUN) Power-On & Reset Circuit Check
+    reset_circuit_status = "na"
+    rst_pin_tokens = {"EN", "CHIP_PU", "NRST", "RESET", "RST", "NRESET", "RUN", "MCU_RST"}
+    for mpin, net in mcu_comp.pins.items():
+        mp_up = mpin.upper().split("/")[0].strip()
+        if mp_up not in rst_pin_tokens:
+            continue
+        if _is_gnd_net(net):
+            reset_circuit_status = "shorted_gnd"
+            conflicts.append(
+                ConflictItem(
+                    code="PB-RST-010",
+                    severity="CRITICAL",
+                    title=f"主控复位脚 {mpin} 被直连到地（通电永久锁死无法启动/烧录）",
+                    designator=ir.mcu_designator,
+                    mcu_pin=mpin,
+                    net_name=net,
+                    detail=f"主控 {ir.mcu_designator} 的低有效复位/使能脚 {mpin} 直接接到了地网络 {net}，芯片将永远处于复位态，上电无任何电流响应且无法烧录固件！请改为 10kΩ 上拉至 3V3 并对地并联 0.1uF~1uF RC 延时电容。",
+                    datasheet_ref=ds_ref,
+                )
+            )
+        elif _is_power_net(net):
+            reset_circuit_status = "direct_vdd"
+        elif net and not net.upper().startswith("NC"):
+            pullups, _, _ = _find_pull_resistors(ir, net)
+            has_cap = any(
+                (c.role == "capacitor" or c.designator.upper().startswith("C")) and net in c.pins.values()
+                for c in ir.components
+            )
+            has_active_driver = any(
+                c.designator != ir.mcu_designator
+                and c.role in ("other", "peripheral", "power")
+                and net in c.pins.values()
+                for c in ir.components
+            )
+            if pullups or has_cap or has_active_driver:
+                reset_circuit_status = "ok"
+            else:
+                reset_circuit_status = "missing_rc"
+                if len(ir.components) >= 15:
+                    conflicts.append(
+                        ConflictItem(
+                            code="PB-RST-010",
+                            severity="WARNING",
+                            title=f"主控复位脚 {mpin} 缺少上拉电阻与 RC 延时电容（易卡在烧录/无法冷启动）",
+                            designator=ir.mcu_designator,
+                            mcu_pin=mpin,
+                            net_name=net,
+                            detail=f"网络 {net} 接入主控复位脚 {mpin}，但未检测到上拉电阻与对地延时电容。建议增加 10kΩ 上拉至 3V3 + 0.1uF~1uF 对地电容，防止上电复位毛刺和烧录超时。",
+                            datasheet_ref=ds_ref,
+                        )
+                    )
+        break
+
+    # Rule 11: USB-to-UART Bridge (CH340 / CP2102 / CH9102 / CH343 / FT232) TX/RX Crossover Check
+    uart_bridge_tokens = ("CH340", "CH341", "CH343", "CH9102", "CP2102", "CP2104", "FT232", "PL2303")
+    detected_uart_bridge: str | None = None
+    uart_tx_mcu_tokens = ("TXD0", "U0TXD", "UART0_TX", "UART_TX", "TXD", "USART1_TX", "PA9")
+    uart_rx_mcu_tokens = ("RXD0", "U0RXD", "UART0_RX", "UART_RX", "RXD", "USART1_RX", "PA10")
+
+    def _mcu_pin_uart_dir(mp: str) -> str | None:
+        up = mp.upper()
+        spec = pins_spec.get(mp, {})
+        funcs = [f.upper() for f in spec.get("functions", [])]
+        if any("UART0_TX" in f or f == "TXD0" or f == "U0TXD" for f in funcs) or any(t in up for t in ("TXD", "U0TX")):
+            return "TX"
+        if any("UART0_RX" in f or f == "RXD0" or f == "U0RXD" for f in funcs) or any(t in up for t in ("RXD", "U0RX")):
+            return "RX"
+        # STM32 / CH32V default USART1 boot pins (PA9=TX, PA10=RX)
+        if up in uart_tx_mcu_tokens:
+            return "TX"
+        if up in uart_rx_mcu_tokens:
+            return "RX"
+        return None
+
+    for comp in ir.components:
+        if comp.designator == ir.mcu_designator:
+            continue
+        dev_up = comp.device_name.upper()
+        if not any(tok in dev_up for tok in uart_bridge_tokens):
+            continue
+        detected_uart_bridge = f"{comp.designator} ({comp.device_name})"
+        tx_net = ""
+        rx_net = ""
+        for p_name, p_net in comp.pins.items():
+            pu = p_name.upper()
+            if pu in ("TXD", "TX", "TXO", "UART_TX") or pu.startswith("TXD"):
+                tx_net = p_net
+            elif pu in ("RXD", "RX", "RXI", "UART_RX") or pu.startswith("RXD"):
+                rx_net = p_net
+
+        tx_mcu_pins = _trace_net_to_mcu_pins(tx_net)
+        rx_mcu_pins = _trace_net_to_mcu_pins(rx_net)
+        tx_swapped = [mp for mp in tx_mcu_pins if _mcu_pin_uart_dir(mp) == "TX"]
+        rx_swapped = [mp for mp in rx_mcu_pins if _mcu_pin_uart_dir(mp) == "RX"]
+        if tx_swapped or rx_swapped:
+            bad_pin = (tx_swapped or rx_swapped)[0]
+            bad_net = tx_net if tx_swapped else rx_net
+            eco = EcoAction(
+                action_id=f"ECO-{eco_idx:03d}",
+                action_type="swap_uart_tx_rx",
+                target_designator=comp.designator,
+                net_name=bad_net,
+                from_pin=tx_net or "TXD",
+                to_pin=rx_net or "RXD",
+                rationale=f"交叉对调 {comp.designator}({comp.device_name}) 与主控 {ir.mcu_designator} 的 TX/RX 连线（桥接 TXD → 主控 RX，桥接 RXD → 主控 TX）",
+            )
+            eco_idx += 1
+            eco_plan.append(eco)
+            conflicts.append(
+                ConflictItem(
+                    code="PB-UART-SWAP-011",
+                    severity="CRITICAL",
+                    title=f"烧录串口桥 {comp.designator}({comp.device_name}) 的 TX/RX 接反（未交叉连接，串口烧录必失联）",
+                    designator=comp.designator,
+                    mcu_pin=bad_pin,
+                    net_name=bad_net,
+                    detail=f"检测到串口下载芯片 {comp.designator} 的 TXD/RXD 与主控 {ir.mcu_designator} 的 UART TX/RX 做了同向直连（TX→TX / RX→RX），实板将无法握手烧录也看不到串口日志！请务必交叉连接：桥接 TXD 接主控 RXD，桥接 RXD 接主控 TXD。",
+                    datasheet_ref="UART Full-Duplex Crossover Standard (Bridge TXD → MCU RXD, Bridge RXD → MCU TXD)",
+                    suggested_eco=eco,
+                )
+            )
+
+    # Rule 12: Detect available Programming / Debugging Channels & Build flash_health summary
+    flash_channels: list[str] = []
+    if detected_uart_bridge:
+        flash_channels.append(f"USB-UART 串口下载 ({detected_uart_bridge})")
+
+    # Native USB D+/D- on MCU
+    has_usb_native = False
+    for mp, mn in mcu_comp.pins.items():
+        spec = pins_spec.get(mp, {})
+        funcs = {f.upper() for f in spec.get("functions", [])}
+        if (
+            ((funcs & {"USB_DN", "USB_DP"}) or any(t in mn.upper() for t in ("USB_D", "USBD", "USB_N", "USB_P")))
+            and mn
+            and not mn.upper().startswith("NC")
+            and (len(ir.nets.get(mn, [])) > 1 or "USB" in mn.upper())
+        ):
+            has_usb_native = True
+            break
+    if has_usb_native:
+        flash_channels.append("USB 原生下载 / JTAG (D+/D-)")
+
+    # SWD / JTAG debug header
+    has_swd = False
+    for mp, mn in mcu_comp.pins.items():
+        spec = pins_spec.get(mp, {})
+        funcs = {f.upper() for f in spec.get("functions", [])}
+        if (
+            ((funcs & {"SWDIO", "SWCLK"}) or any(t in mp.upper() for t in ("SWDIO", "SWCLK")))
+            and mn
+            and not mn.upper().startswith("NC")
+            and (len(ir.nets.get(mn, [])) > 1 or "SWD" in mn.upper())
+        ):
+            has_swd = True
+            break
+    if has_swd:
+        flash_channels.append("SWD 在线烧录/仿真接口 (SWDIO/SWCLK)")
+
+    # UART0 / UART header exposed to connector or test point
+    has_uart_hdr = False
+    for mp, mn in mcu_comp.pins.items():
+        if (
+            _mcu_pin_uart_dir(mp) in ("TX", "RX")
+            and mn
+            and not mn.upper().startswith("NC")
+            and len(ir.nets.get(mn, [])) > 1
+            and not detected_uart_bridge
+        ):
+            has_uart_hdr = True
+            break
+    if has_uart_hdr:
+        flash_channels.append("UART 串口下载排针/测试点")
+
+    if len(ir.components) >= 15 and not flash_channels:
+        conflicts.append(
+            ConflictItem(
+                code="PB-FLASH-PORT-012",
+                severity="WARNING",
+                title="未检测到外部烧录/调试接口（USB / SWD / UART 烧录口）",
+                designator=ir.mcu_designator,
+                detail=f"全板 {len(ir.components)} 个器件中未发现连接至主控 {ir.mcu_designator} 的 USB D+/D-、USB-UART 桥接芯片或 SWD 调试排针，回板后可能无法烧录固件，请确认已预留烧录焊盘或测试点。",
+                datasheet_ref=ds_ref,
+            )
+        )
+
+    fam = (chip_data.get("family") or "").lower()
+    chip_id_up = (chip_data.get("chip_id") or ir.mcu_chip or "").upper()
+    if "ESP32-S3" in chip_id_up:
+        rec_tool, rec_cmd = "PlatformIO / esptool", "pio run -t upload  (或 esptool --chip esp32s3 -p COMx write_flash 0x0 firmware.bin)"
+    elif "ESP32-C3" in chip_id_up:
+        rec_tool, rec_cmd = "PlatformIO / esptool", "pio run -t upload  (或 esptool --chip esp32c3 -p COMx write_flash 0x0 firmware.bin)"
+    elif "ESP8266" in chip_id_up:
+        rec_tool, rec_cmd = "PlatformIO / esptool", "pio run -t upload  (或 esptool --chip esp8266 -p COMx write_flash 0x0 firmware.bin)"
+    elif fam == "esp32":
+        rec_tool, rec_cmd = "PlatformIO / esptool", "pio run -t upload  (或 esptool --chip esp32 -p COMx write_flash 0x1000 firmware.bin)"
+    elif fam == "ch32v" or "CH32" in chip_id_up:
+        rec_tool, rec_cmd = "WCH-LinkE / wchisp", "wchisp flash .pio/build/*/firmware.bin  (或 WCH-LinkUtility SWD 烧录)"
+    elif fam == "rp2040":
+        rec_tool, rec_cmd = "BOOTSEL UF2 / picotool", "按住 BOOTSEL 插入 USB 拖入 firmware.uf2  (或 picotool load -f firmware.uf2)"
+    elif fam == "stm32":
+        rec_tool, rec_cmd = "ST-Link SWD / PlatformIO", "pio run -t upload  (或 STM32_Programmer_CLI -c port=SWD -w firmware.bin 0x08000000)"
+    else:
+        rec_tool, rec_cmd = "PlatformIO CLI", "pio run -t upload"
+
+    flash_blocker_codes = {"PB-USBC-CC-009", "PB-RST-010", "PB-UART-SWAP-011", "PB-STRAP-001", "PB-STRAP-002", "PB-RSV-001", "PB-PWR-SHORT-007"}
+    has_flash_blocker = any(c.severity == "CRITICAL" and c.code in flash_blocker_codes for c in conflicts)
+    flash_health: dict[str, Any] = {
+        "status": "blocked" if has_flash_blocker else ("ready" if flash_channels else "minimal_module"),
+        "channels": flash_channels,
+        "usbc_connectors": usbc_connectors,
+        "usbc_cc_status": usbc_cc_status,
+        "reset_circuit_status": reset_circuit_status,
+        "uart_bridge": detected_uart_bridge,
+        "recommended_tool": rec_tool,
+        "recommended_cmd": rec_cmd,
+    }
+
     crit = sum(1 for c in conflicts if c.severity == "CRITICAL")
     warn = sum(1 for c in conflicts if c.severity == "WARNING")
     passed = crit == 0
     summary = (
-        f"全部检查通过（0 个致命冲突，{warn} 个提示），可安全生成固件并进入编译闭环。"
+        f"全部检查通过（0 个致命冲突，{warn} 个提示），通电与烧录通道核验就绪，可安全生成固件并进入烧录闭环。"
         if passed
-        else f"拦截到 {crit} 个致命软硬冲突（{warn} 个警告），已阻断固件生成，请执行受控 ECO 修复后再编译。"
+        else f"拦截到 {crit} 个致命软硬/通电/烧录冲突（{warn} 个警告），已阻断固件生成，请执行受控 ECO 修复后再编译烧录。"
     )
 
     return CheckReport(
@@ -522,5 +831,6 @@ def check_hardware_conflicts(
         conflicts=conflicts,
         eco_plan=eco_plan,
         power_health=power_health,
+        flash_health=flash_health,
         summary=summary,
     )

@@ -123,6 +123,17 @@ def generate_pre_tapeout_html_report(
         for item in default_steps
     )
 
+    fh = check.flash_health or {}
+    fh_channels = " · ".join(fh.get("channels") or []) or "模块最小系统（请确认板边预留烧录焊盘）"
+    cc_map = {"ok": "正常（已检出 5.1kΩ 对地下拉）", "missing_5k1": "异常：缺失 5.1kΩ 下拉（C-to-C 线无供电！）", "shared_cc_warn": "警告：CC1/CC2 共用电阻", "na": "未检出 Type-C 接口"}
+    rst_map = {"ok": "正常（已检出上拉/RC 复位电路）", "shorted_gnd": "致命异常：复位脚直连 GND 锁死！", "missing_rc": "提示：建议补 10kΩ 上拉 + 0.1uF RC 延时", "direct_vdd": "直连供电轨", "na": "未引出独立复位脚"}
+    flash_box_html = f"""
+    <div class="pwr-box" style="margin-top:10px;">
+      <div><strong>烧录与调试通道：</strong>{esc(fh_channels)}</div>
+      <div style="margin-top:4px;"><strong>Type-C CC 供电体检：</strong>{esc(cc_map.get(fh.get('usbc_cc_status', 'na'), '—'))} &nbsp;|&nbsp; <strong>复位电路：</strong>{esc(rst_map.get(fh.get('reset_circuit_status', 'na'), '—'))}</div>
+      <div style="margin-top:4px;"><strong>推荐烧录工具与命令：</strong><span class="mono">{esc(fh.get('recommended_cmd') or 'pio run -t upload')}</span></div>
+    </div>"""
+
     return f"""<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -303,11 +314,12 @@ def generate_pre_tapeout_html_report(
     <h2>1. 电气硬约束与冲突审计结果</h2>
     {rules_html}
 
-    <h2>2. 电源轨与去耦电容健康度</h2>
+    <h2>2. 电源轨、去耦电容与通电/烧录通道健康度</h2>
     <div class="pwr-box">
       <div><strong>识别供电轨：</strong><span class="mono">{esc(', '.join(ir.power_rails[:12]) or '—')}</span></div>
       <div style="margin-top:4px;"><strong>去耦电容体检：</strong>{esc(decap_text)}</div>
     </div>
+    {flash_box_html}
 
     <h2>3. 外设总线与主控引脚映射真值表</h2>
     {periph_html}

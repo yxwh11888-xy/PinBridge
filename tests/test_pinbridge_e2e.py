@@ -105,7 +105,7 @@ def test_studio_api_endpoints() -> None:
     assert "PinBridge Studio" in r.text
     r2 = client.get("/api/overview")
     assert r2.status_code == 200
-    assert len(r2.json()["examples"]) == 8
+    assert len(r2.json()["examples"]) == 9
     r3 = client.post("/api/analyze", json={"project_path": "esp32s3_fault_strapping_i2c"})
     assert r3.status_code == 200
     assert r3.json()["check"]["passed"] is False
@@ -146,7 +146,7 @@ def test_mcp_server_jsonrpc_protocol_and_tools(tmp_path: Path) -> None:
     r_list = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     assert r_list is not None
     tool_names = {t["name"] for t in r_list["result"]["tools"]}
-    assert len(tool_names) == 9
+    assert len(tool_names) == 10
     assert {
         "pinbridge_doctor",
         "pinbridge_list_projects",
@@ -199,7 +199,7 @@ def test_studio_local_import_browse_zip_and_mcp_api(tmp_path: Path) -> None:
     # 1. MCP info endpoint
     r_mcp = client.get("/api/mcp/info")
     assert r_mcp.status_code == 200
-    assert len(r_mcp.json()["tools"]) == 9
+    assert len(r_mcp.json()["tools"]) == 10
     assert "pinbridge" in r_mcp.json()["config_snippet"]["mcpServers"]
 
     # 2. Local directory browser on examples/
@@ -207,7 +207,7 @@ def test_studio_local_import_browse_zip_and_mcp_api(tmp_path: Path) -> None:
     assert r_browse.status_code == 200
     bdata = r_browse.json()
     eprj_dirs = [s for s in bdata["subdirs"] if s["is_eprj3"]]
-    assert len(eprj_dirs) == 8
+    assert len(eprj_dirs) == 9
 
     # 3. ZIP upload of a real .eprj3 project folder
     buf = io.BytesIO()

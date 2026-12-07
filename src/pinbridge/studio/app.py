@@ -24,6 +24,12 @@ from pinbridge.agents.review_report import generate_pre_tapeout_html_report
 from pinbridge.core.chips import ChipRegistry
 from pinbridge.core.diff_engine import diff_projects, plan_cross_mcu_migration
 from pinbridge.core.firmware_audit import audit_firmware_against_schematic
+from pinbridge.core.flash_bringup import (
+    build_flash_plan,
+    make_demo_bringup_log,
+    parse_bringup_serial_log,
+    run_flash_upload,
+)
 from pinbridge.core.solver import check_hardware_conflicts
 from pinbridge.eda.cli_eco import apply_eco_to_project_copy, generate_cli_eco_js
 from pinbridge.eda.detector import (
@@ -124,6 +130,17 @@ class FirmwareAuditReq(BaseModel):
     filename: str = "board_pins.h"
 
 
+class FlashUploadReq(BaseModel):
+    project_path: str
+    port: str = ""
+    dry_run: bool = False
+
+
+class VerifySerialLogReq(BaseModel):
+    project_path: str
+    serial_log: str
+
+
 def _resolve_project(path_str: str) -> Path:
     p = Path(path_str)
     if p.exists():
@@ -214,6 +231,7 @@ def api_overview() -> dict[str, Any]:
     labels = {
         "esp32s3_ai_badge": ("ESP32-S3", "正常闭环", "AI 随身语音徽章", "OLED + I2S 麦克风 + 功放 + WS2812", "verified"),
         "esp32s3_fault_strapping_i2c": ("ESP32-S3", "防炸板拦截", "Strapping / I2C 故障板", "GPIO0 强下拉 + I2C 缺上拉 + GPIO46 只读脚", "fault"),
+        "esp32s3_flash_power_fault": ("ESP32-S3", "通电/烧录拦截", "Type-C 与烧录故障板", "CC 缺 5.1kΩ 无供电 + CH340 TX/RX 接反 + EN 短地", "fault"),
         "esp32s3_ai_badge_rev2": ("ESP32-S3", "改版增量", "AI 徽章 Rev2 改版", "I2C 挪脚 GPIO17/18 + 新增 W25Q64 Flash", "verified"),
         "stm32f103_sensor_node": ("STM32F103", "跨主控源", "STM32 温湿度传感节点", "ARM Cortex-M3 工业节点，支持跨主控迁移", "verified"),
         "esp32_classic_smart_relay": ("ESP32", "5 项高危故障", "工业继电器控制板", "SPI Flash 保留脚 + GPIO12 1.8V + 5V 上拉 + 地址冲突", "fault"),
@@ -224,6 +242,7 @@ def api_overview() -> dict[str, Any]:
     ordered_names = [
         "esp32s3_ai_badge",
         "esp32s3_fault_strapping_i2c",
+        "esp32s3_flash_power_fault",
         "esp32_classic_smart_relay",
         "ch32v307_industrial_gateway",
         "rp2040_robot_controller",
@@ -549,6 +568,52 @@ def api_audit_firmware(req: FirmwareAuditReq) -> dict[str, Any]:
         registry=_CHIP_REGISTRY,
     )
     return rep.model_dump()
+
+
+@app.get("/api/flash/plan")
+def api_flash_plan(project_path: str, port: str = "") -> dict[str, Any]:
+    """Inspect power-on/flashing readiness, scan local COM ports & toolchains, and return exact upload plan."""
+    proj = _resolve_project(project_path)
+    ir = _parse_cached(proj)
+    check = check_hardware_conflicts(ir, registry=_CHIP_REGISTRY)
+    safe_name = _safe_dir_slug(ir.project_name)
+    fw_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{safe_name}"
+    return build_flash_plan(ir, check_report=check, port=port or None, firmware_dir=fw_dir, registry=_CHIP_REGISTRY)
+
+
+@app.post("/api/flash/upload")
+def api_flash_upload(req: FlashUploadReq) -> dict[str, Any]:
+    """Gate-check -> generate firmware -> compile & upload to connected hardware (or dry-run)."""
+    proj = _resolve_project(req.project_path)
+    ir = _parse_cached(proj)
+    check = check_hardware_conflicts(ir, registry=_CHIP_REGISTRY)
+    if not check.passed:
+        return {
+            "ok": False,
+            "blocked": True,
+            "message": f"安全门禁已阻断烧录：当前存在 {check.critical_count} 项致命硬件/通电/烧录冲突，请先修复！",
+        }
+    safe_name = _safe_dir_slug(ir.project_name)
+    fw_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{safe_name}"
+    fw = generate_firmware_project(ir, fw_dir, registry=_CHIP_REGISTRY, run_compile=False)
+    res = run_flash_upload(fw.output_dir, port=req.port or None, dry_run=req.dry_run)
+    return {"blocked": False, "firmware_dir": fw.output_dir, **res}
+
+
+@app.get("/api/flash/demo-log")
+def api_flash_demo_log(project_path: str, fault: bool = False) -> dict[str, Any]:
+    """Generate a realistic 115200bps bring-up smoke-test serial log tailored to this board."""
+    proj = _resolve_project(project_path)
+    ir = _parse_cached(proj)
+    return {"serial_log": make_demo_bringup_log(ir, inject_fault=fault)}
+
+
+@app.post("/api/flash/verify-log")
+def api_flash_verify_log(req: VerifySerialLogReq) -> dict[str, Any]:
+    """Cross-verify real or pasted 115200bps serial bring-up logs against the schematic netlist."""
+    proj = _resolve_project(req.project_path)
+    ir = _parse_cached(proj)
+    return parse_bringup_serial_log(ir, req.serial_log)
 
 
 def _render_report_for_path(project_path: str) -> str:

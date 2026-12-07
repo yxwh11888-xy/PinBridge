@@ -52,7 +52,14 @@ class SemanticNetlistIR(BaseModel):
 
 class EcoAction(BaseModel):
     action_id: str
-    action_type: Literal["remap_mcu_pin", "add_pullup_resistor", "remove_pulldown", "add_schematic_note"]
+    action_type: Literal[
+        "remap_mcu_pin",
+        "add_pullup_resistor",
+        "add_pulldown_resistor",
+        "swap_uart_tx_rx",
+        "remove_pulldown",
+        "add_schematic_note",
+    ]
     target_designator: str
     net_name: str
     from_pin: str | None = None
@@ -82,6 +89,7 @@ class CheckReport(BaseModel):
     conflicts: list[ConflictItem] = Field(default_factory=list)
     eco_plan: list[EcoAction] = Field(default_factory=list)
     power_health: dict[str, Any] = Field(default_factory=dict)
+    flash_health: dict[str, Any] = Field(default_factory=dict)
     summary: str
 
 
