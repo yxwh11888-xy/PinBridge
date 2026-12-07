@@ -69,6 +69,22 @@ function outwardStub(pin, len = 30) {{
 const applied = [];
 const compCache = {{}};
 const geomCache = {{}};
+const devCache = {{}};
+let cachedSysLib = null;
+
+async function findResistorDevice(lcscId, fallbackQuery) {{
+  const key = lcscId + '|' + fallbackQuery;
+  if (key in devCache) return devCache[key];
+  if (!cachedSysLib) {{
+    cachedSysLib = await eda.lib_LibrariesList.getSystemLibraryUuid();
+  }}
+  let items = await eda.lib_Device.searchByProperties({{ supplierId: lcscId }}, cachedSysLib, undefined, undefined, 3, 1);
+  if (!items || !items.length) {{
+    items = await eda.lib_Device.search(fallbackQuery, cachedSysLib, undefined, undefined, 3, 1);
+  }}
+  devCache[key] = (items && items.length) ? {{ sysLib: cachedSysLib, dev: items[0] }} : null;
+  return devCache[key];
+}}
 
 async function getComponentAndGeom(designator) {{
   if (!compCache[designator]) {{
@@ -149,17 +165,12 @@ for (const action of ecoPlan) {{
     const ry = 660 - (puIdx - 1) * 90;
     let placedRes = null;
     try {{
-      const sysLib = await eda.lib_LibrariesList.getSystemLibraryUuid();
-      let items = await eda.lib_Device.searchByProperties({{ supplierId: 'C23162' }}, sysLib, undefined, undefined, 3, 1);
-      if (!items || !items.length) {{
-        items = await eda.lib_Device.search('4.7k 0603', sysLib, undefined, undefined, 3, 1);
-      }}
-      if (items && items.length) {{
-        const dev = items[0];
+      const found = await findResistorDevice('C23162', '4.7k 0603');
+      if (found) {{
         const addRes = await eda.sch_SourcePrimitiveComponent.add({{
           ...identity,
-          libraryUuid: sysLib,
-          name: dev.name,
+          libraryUuid: found.sysLib,
+          name: found.dev.name,
           x: rx,
           y: ry,
           designator: desig,
@@ -176,7 +187,7 @@ for (const action of ecoPlan) {{
             await eda.sch_SourcePrimitiveAttribute.addNetLabel({{ ...identity, x: ax, y: ay, net: action.net_name }});
             await eda.sch_SourcePrimitiveWire.add({{ ...identity, line: [[pinB.x, pinB.y], [bx, by]], net: '3V3' }});
             await eda.sch_SourcePrimitiveAttribute.addNetLabel({{ ...identity, x: bx, y: by, net: '3V3' }});
-            placedRes = {{ designator: desig, device: dev.name, lcsc: 'C23162', primitiveId: pid }};
+            placedRes = {{ designator: desig, device: found.dev.name, lcsc: 'C23162', primitiveId: pid }};
           }}
         }}
       }}
@@ -199,17 +210,12 @@ for (const action of ecoPlan) {{
     const ry = 760 - (pdIdx - 1) * 90;
     let placedRes = null;
     try {{
-      const sysLib = await eda.lib_LibrariesList.getSystemLibraryUuid();
-      let items = await eda.lib_Device.searchByProperties({{ supplierId: 'C23186' }}, sysLib, undefined, undefined, 3, 1);
-      if (!items || !items.length) {{
-        items = await eda.lib_Device.search('5.1k 0603', sysLib, undefined, undefined, 3, 1);
-      }}
-      if (items && items.length) {{
-        const dev = items[0];
+      const found = await findResistorDevice('C23186', '5.1k 0603');
+      if (found) {{
         const addRes = await eda.sch_SourcePrimitiveComponent.add({{
           ...identity,
-          libraryUuid: sysLib,
-          name: dev.name,
+          libraryUuid: found.sysLib,
+          name: found.dev.name,
           x: rx,
           y: ry,
           designator: desig,
@@ -226,7 +232,7 @@ for (const action of ecoPlan) {{
             await eda.sch_SourcePrimitiveAttribute.addNetLabel({{ ...identity, x: ax, y: ay, net: action.net_name }});
             await eda.sch_SourcePrimitiveWire.add({{ ...identity, line: [[pinB.x, pinB.y], [bx, by]], net: 'GND' }});
             await eda.sch_SourcePrimitiveAttribute.addNetLabel({{ ...identity, x: bx, y: by, net: 'GND' }});
-            placedRes = {{ designator: desig, device: dev.name, lcsc: 'C23186', primitiveId: pid }};
+            placedRes = {{ designator: desig, device: found.dev.name, lcsc: 'C23186', primitiveId: pid }};
           }}
         }}
       }}
@@ -260,6 +266,49 @@ for (const action of ecoPlan) {{
         action_type: action.action_type,
         target: action.target_designator,
         swapped: [action.from_pin, action.to_pin],
+        mode: 'live_cli_sch_source',
+        status: 'applied',
+      }});
+    }}
+  }} else if (action.action_type === 'fix_reset_pullup' && action.from_pin) {{
+    const {{ comp, pins }} = await getComponentAndGeom(action.target_designator);
+    const rstPin = pins.find(p => p.pinName === action.from_pin);
+    if (rstPin) {{
+      await eda.sch_SourcePrimitiveWire.removePinWires({{ ...identity, primitiveId: comp.primitiveId, pinId: rstPin.pinId }});
+      const [endX, endY] = outwardStub(rstPin, 30);
+      await eda.sch_SourcePrimitiveWire.add({{ ...identity, line: [[rstPin.x, rstPin.y], [endX, endY]], net: action.net_name }});
+      await eda.sch_SourcePrimitiveAttribute.addNetLabel({{ ...identity, x: endX, y: endY, net: action.net_name }});
+      let placedRst = null;
+      try {{
+        const found = await findResistorDevice('C25804', '10k 0603');
+        if (found) {{
+          const addRes = await eda.sch_SourcePrimitiveComponent.add({{
+            ...identity, libraryUuid: found.sysLib, name: found.dev.name, x: 520, y: 760, designator: 'R_RST1', rotation: 0,
+          }});
+          if (addRes && addRes.ok && addRes.value) {{
+            const pid = addRes.value.primitiveId || addRes.value;
+            const rGeom = await eda.sch_SourcePin.getGeometry({{ ...identity, primitiveId: pid }});
+            if (rGeom && rGeom.ok && Array.isArray(rGeom.value) && rGeom.value.length >= 2) {{
+              const [pinA, pinB] = rGeom.value;
+              const [ax, ay] = outwardStub(pinA, 25);
+              const [bx, by] = outwardStub(pinB, 25);
+              await eda.sch_SourcePrimitiveWire.add({{ ...identity, line: [[pinA.x, pinA.y], [ax, ay]], net: action.net_name }});
+              await eda.sch_SourcePrimitiveAttribute.addNetLabel({{ ...identity, x: ax, y: ay, net: action.net_name }});
+              await eda.sch_SourcePrimitiveWire.add({{ ...identity, line: [[pinB.x, pinB.y], [bx, by]], net: '3V3' }});
+              await eda.sch_SourcePrimitiveAttribute.addNetLabel({{ ...identity, x: bx, y: by, net: '3V3' }});
+              placedRst = {{ designator: 'R_RST1', device: found.dev.name, lcsc: 'C25804', primitiveId: pid }};
+            }}
+          }}
+        }}
+      }} catch (e) {{
+        placedRst = {{ error: String(e) }};
+      }}
+      applied.push({{
+        action_id: action.action_id,
+        action_type: action.action_type,
+        pin: action.from_pin,
+        net_name: action.net_name,
+        placed: placedRst,
         mode: 'live_cli_sch_source',
         status: 'applied',
       }});
@@ -377,7 +426,7 @@ def apply_live_cli_eco_on_copy(
     close_result: dict[str, Any] = {}
     try:
         # 2. Execute verified SCH_Source* ECO script inside the live editor session
-        invoke_res = invoke_eda_script(eda_env.executable, session_id, cli_script, timeout_ms=60000)
+        invoke_res = invoke_eda_script(eda_env.executable, session_id, cli_script, timeout_ms=110000)
     finally:
         # 3. Always close & destroy our CLI-created headless session
         rc_c, out_c, err_c = run_cli_raw(
@@ -459,6 +508,9 @@ def apply_eco_to_project_copy(
         updated_lines: list[str] = []
         remap_actions = [e for e in eco_plan if e.action_type == "remap_mcu_pin" and e.from_pin and e.to_pin]
         pullup_actions = [e for e in eco_plan if e.action_type == "add_pullup_resistor"]
+        pulldown_actions = [e for e in eco_plan if e.action_type == "add_pulldown_resistor"]
+        uart_swap_actions = [e for e in eco_plan if e.action_type == "swap_uart_tx_rx" and e.from_pin and e.to_pin]
+        reset_fix_actions = [e for e in eco_plan if e.action_type == "fix_reset_pullup" and e.from_pin]
 
         from pinbridge.eda.eprj3_parser import _transform_pin, parse_record_stream
 
@@ -524,11 +576,59 @@ def apply_eco_to_project_copy(
                 coord_remap[pin_coords[k_from]] = pin_coords[k_to]
                 patched_notes.append(f"{act.action_id}: 已将网络 {act.net_name} 导线端点从 {k_from} 迁移至 {k_to}")
 
+        # Map pin coordinates -> new net name for uart_swap and reset_fix offline patching
+        wire_net_override_by_coord: dict[tuple[float, float], str] = {}
+        for act in uart_swap_actions:
+            for pname, xy in pin_coords.items():
+                if pname.startswith(f"{act.target_designator}."):
+                    p_short = pname.split(".", 1)[1].upper()
+                    if p_short in ("TXD", "TX"):
+                        wire_net_override_by_coord[xy] = str(act.to_pin)
+                    elif p_short in ("RXD", "RX"):
+                        wire_net_override_by_coord[xy] = str(act.from_pin)
+            patched_notes.append(f"{act.action_id}: 已在副本交叉对调 {act.target_designator} 的 TXD/RXD 网络 ({act.from_pin} <-> {act.to_pin})")
+
+        for act in reset_fix_actions:
+            k_rst = f"{act.target_designator}.{act.from_pin}"
+            if k_rst in pin_coords:
+                wire_net_override_by_coord[pin_coords[k_rst]] = act.net_name
+                patched_notes.append(f"{act.action_id}: 已将复位脚 {k_rst} 断开 GND 短路并改接 {act.net_name} + 10kΩ 上拉至 3V3")
+
+        # Find wire IDs touching any coordinate whose net needs to be overridden
+        wire_net_override_by_wid: dict[str, str] = {}
+        if wire_net_override_by_coord:
+            for d in docs:
+                if d["dochead"].get("docType") != "SCH_PAGE":
+                    continue
+                for rec in d["records"]:
+                    if rec.get("deleted") or rec["head"].get("type") != "LINE":
+                        continue
+                    b = rec["body"]
+                    lg = b.get("lineGroup")
+                    if not lg:
+                        continue
+                    p1 = (round(float(b["startX"]), 2), round(float(b["startY"]), 2))
+                    p2 = (round(float(b["endX"]), 2), round(float(b["endY"]), 2))
+                    if p1 in wire_net_override_by_coord:
+                        wire_net_override_by_wid[str(lg)] = wire_net_override_by_coord[p1]
+                    elif p2 in wire_net_override_by_coord:
+                        wire_net_override_by_wid[str(lg)] = wire_net_override_by_coord[p2]
+
         for raw_ln in lines:
             sep = raw_ln.find("||")
-            if sep != -1 and coord_remap:
+            if sep != -1 and (coord_remap or wire_net_override_by_wid):
                 head = json.loads(raw_ln[:sep])
-                if head.get("type") == "LINE":
+                if head.get("type") == "ATTR" and wire_net_override_by_wid:
+                    rest = raw_ln[sep + 2 :]
+                    trail = "|" if rest.endswith("|") else ""
+                    body_str = rest[:-1] if trail else rest
+                    if body_str.strip():
+                        body = json.loads(body_str)
+                        pid = str(body.get("parentId") or "")
+                        if body.get("key") == "NET" and pid in wire_net_override_by_wid:
+                            body["value"] = wire_net_override_by_wid[pid]
+                            raw_ln = f"{json.dumps(head, separators=(',', ':'))}||{json.dumps(body, separators=(',', ':'))}{trail}"
+                elif head.get("type") == "LINE" and coord_remap:
                     rest = raw_ln[sep + 2 :]
                     trail = "|" if rest.endswith("|") else ""
                     body_str = rest[:-1] if trail else rest
@@ -557,8 +657,13 @@ def apply_eco_to_project_copy(
                             raw_ln = f"{json.dumps(head, separators=(',', ':'))}||{json.dumps(body, separators=(',', ':'))}{trail}"
             updated_lines.append(raw_ln)
 
-        # For add_pullup_resistor: append clean pull-up resistor symbol instance + wires to 3V3 in SCH_PAGE
-        if pullup_actions:
+        # For pull-up / pull-down / reset pull-up resistors: append clean resistor symbol instances + wires in SCH_PAGE
+        all_res_adds: list[tuple[EcoAction, str, str]] = (
+            [(a, "3V3", "R_ECO") for a in pullup_actions]
+            + [(a, "GND", "R_CC") for a in pulldown_actions]
+            + [(a, "3V3", "R_RST") for a in reset_fix_actions]
+        )
+        if all_res_adds:
             res_sym_uuid = ""
             res_dev_uuid = ""
             for d in docs:
@@ -572,24 +677,25 @@ def apply_eco_to_project_copy(
                             res_dev_uuid = d["dochead"].get("uuid", "")
             if res_sym_uuid:
                 base_x, base_y = 920, 260
-                for idx_p, pact in enumerate(pullup_actions, 1):
+                for idx_p, (pact, rail_net, prefix) in enumerate(all_res_adds, 1):
                     rx = base_x + idx_p * 80
                     ry = base_y
-                    cid = f"eco_pu_{idx_p:03d}"
-                    desig = f"R_ECO{idx_p}"
+                    cid = f"eco_r_{idx_p:03d}"
+                    desig = f"{prefix}{idx_p}"
+                    rval = pact.resistor_value or ("5.1k" if rail_net == "GND" else "4.7k")
                     max_ticket += 1
                     updated_lines.append(
                         f'{{"type":"COMPONENT","ticket":{max_ticket},"id":"{cid}"}}||'
                         f'{{"partId":"pid8a0e77bacb214e","x":{rx},"y":{ry},"rotation":0,"isMirror":false,'
-                        f'"attrs":{{"DeviceName":"{{\\"uuid\\":\\"{res_dev_uuid}\\",\\"name\\":\\"R0402_{pact.resistor_value or "4.7k"}\\",\\"source\\":\\"\\"}}"}},"zIndex":90,"yAxisDirection":"up"}}|'
+                        f'"attrs":{{"DeviceName":"{{\\"uuid\\":\\"{res_dev_uuid}\\",\\"name\\":\\"R0402_{rval}\\",\\"source\\":\\"\\"}}"}},"zIndex":90,"yAxisDirection":"up"}}|'
                     )
-                    for k, v in [("Symbol", res_sym_uuid), ("Designator", desig), ("Value", pact.resistor_value or "4.7k")]:
+                    for k, v in [("Symbol", res_sym_uuid), ("Designator", desig), ("Value", rval)]:
                         max_ticket += 1
                         updated_lines.append(
                             f'{{"type":"ATTR","ticket":{max_ticket},"id":"{cid}_{k}"}}||'
                             f'{{"x":null,"y":null,"rotation":null,"color":null,"fontFamily":null,"fontSize":null,"fontWeight":null,"italic":null,"underline":null,"align":null,"value":"{v}","keyVisible":null,"valueVisible":null,"key":"{k}","fillColor":null,"parentId":"{cid}","zIndex":10,"yAxisDirection":"up"}}|'
                         )
-                    for w_idx, (px, py, net_l) in enumerate([(rx - 20, ry, pact.net_name), (rx + 20, ry, "3V3")], 1):
+                    for w_idx, (px, py, net_l) in enumerate([(rx - 20, ry, pact.net_name), (rx + 20, ry, rail_net)], 1):
                         wid = f"{cid}_w{w_idx}"
                         max_ticket += 1
                         updated_lines.append(f'{{"type":"WIRE","ticket":{max_ticket},"id":"{wid}"}}||{{"zIndex":91,"yAxisDirection":"up"}}|')
@@ -603,7 +709,7 @@ def apply_eco_to_project_copy(
                             f'{{"type":"ATTR","ticket":{max_ticket},"id":"{wid}_n"}}||'
                             f'{{"x":{px},"y":{py + 20},"rotation":0,"color":null,"fontFamily":null,"fontSize":null,"fontWeight":null,"italic":null,"underline":null,"align":"LEFT_MIDDLE","value":"{net_l}","keyVisible":false,"valueVisible":true,"key":"NET","fillColor":null,"parentId":"{wid}","zIndex":7,"yAxisDirection":"up"}}|'
                         )
-                    patched_notes.append(f"{pact.action_id}: 已在副本原理图添加 {desig}({pact.resistor_value}) 将 {pact.net_name} 上拉至 3V3")
+                    patched_notes.append(f"{pact.action_id}: 已在副本原理图添加 {desig}({rval}) 连接 {pact.net_name} 与 {rail_net}")
 
         esch.write_bytes(("\n".join(updated_lines) + "\n").encode("utf-8"))
 

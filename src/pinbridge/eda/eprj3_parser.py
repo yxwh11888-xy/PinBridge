@@ -81,13 +81,13 @@ def _classify_role(designator: str, device_name: str, registry: ChipRegistry) ->
         return "other"
     if registry.resolve(device_name):
         return "mcu"
-    if d_up.startswith("R") and not d_up.startswith("RN"):
+    if re.match(r"^R(?:\d+|_)", d_up):
         return "resistor"
-    if d_up.startswith("C"):
+    if re.match(r"^C(?:\d+|_)", d_up):
         return "capacitor"
     if d_up.startswith("LED") or "WS2812" in dev_up or "LED" in dev_up:
         return "led"
-    if d_up.startswith(("J", "CN", "P", "USB")) or "TYPE-C" in dev_up or "USB" in dev_up:
+    if d_up.startswith(("J", "CN", "CON", "CARD", "P", "USB")) or "TYPE-C" in dev_up or "TF PUSH" in dev_up:
         return "connector"
     if any(k in dev_up for k in ["AMS1117", "LDO", "ME6211", "BUCK", "TPS", "MP2315", "SY8089"]):
         return "power"
@@ -101,7 +101,9 @@ def _detect_peripheral_bus(comp: ComponentInfo, mcu_pins_by_net: dict[str, list[
     sig_to_net: dict[str, str] = {}
     for pin_name, net_name in comp.pins.items():
         up_pin = pin_name.upper()
-        if up_pin in ("VCC", "VDD", "3V3", "5V", "VBUS", "GND", "VSS", "PGND", "AGND"):
+        if up_pin in ("3V3", "5V", "PGND", "AGND", "EP", "PAD", "EH") or up_pin.startswith(
+            ("VCC", "VDD", "VBUS", "GND", "VSS", "VIO", "VBAT", "VSYS")
+        ):
             continue
         mcu_pins = mcu_pins_by_net.get(net_name, [])
         if mcu_pins:

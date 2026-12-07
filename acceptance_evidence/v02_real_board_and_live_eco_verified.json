@@ -1,0 +1,46 @@
+{
+  "verified_at": "2026-12-07T18:11:00+08:00",
+  "version": "0.2.0",
+  "official_jlceda_292_part_board": {
+    "source": "github.com/easyeda/easyeda-viewer/samples/ESP32S31-epro2/ESP32S31.epro2",
+    "project_name": "立创·Candis-ESP32S31开发板_copy",
+    "mcu_chip": "ESP32-S31",
+    "mcu_designator": "U4",
+    "components_count": 292,
+    "nets_count": 238,
+    "peripherals_count": 13,
+    "pcb_size_mm": [41.69, 41.49],
+    "clean_board_passed": true,
+    "clean_critical_count": 0,
+    "clean_warning_count": 0,
+    "power_health_decoupling_caps": 60,
+    "flash_health": {
+      "status": "ready",
+      "channels": ["USB-UART 串口下载 (U13 (CH343P))", "USB 原生下载 / JTAG (D+/D-)"],
+      "usbc_connectors": ["USB1", "USB2"],
+      "usbc_cc_status": "ok",
+      "reset_circuit_status": "ok",
+      "uart_bridge": "U13 (CH343P)"
+    },
+    "destructive_sabotage_tests": {
+      "remove_R33_5k1_on_USB1_CC1_caught_PB_USBC_CC_009": true,
+      "short_U4_CHIP_PU_to_GND_caught_PB_RST_010": true,
+      "swap_U13_CH343P_TXD_RXD_across_499R_caught_PB_UART_SWAP_011": true
+    }
+  },
+  "live_lceda_pro_v4_1_126_flash_power_eco": {
+    "project": "examples/esp32s3_flash_power_fault",
+    "editor_version": "4.1.126.e878aa07",
+    "elapsed_sec": 11.8,
+    "conflicts_before": 3,
+    "conflicts_after": 0,
+    "actions_applied": [
+      "ECO-001: Placed LCSC C23186 (0603WAF5101T5E 5.1kΩ) R_CC1 on USBC_CC1 -> GND",
+      "ECO-002: Placed LCSC C23186 (0603WAF5101T5E 5.1kΩ) R_CC2 on USBC_CC2 -> GND",
+      "ECO-003: Removed U1.EN GND short, wired MCU_EN_RST + placed LCSC C25804 (0603WAF1002T5E 10kΩ) R_RST1 -> 3V3",
+      "ECO-004: Swapped U2 (CH340C) TXD/RXD crossover nets"
+    ],
+    "post_eco_format_validate_errors": 0,
+    "post_eco_format_validate_warnings": 0
+  }
+}

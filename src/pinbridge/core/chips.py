@@ -56,6 +56,7 @@ class ChipRegistry:
         # Family-prefix fallback for package variants (e.g. STM32F103RCT6 -> STM32F103C8T6, STM32F407ZGT6 -> STM32F407VET6)
         compact = key.replace("-", "").replace("_", "")
         family_rules = (
+            ("ESP32S31", "ESP32-S31"),
             ("ESP32S3", "ESP32-S3"),
             ("ESP32C3", "ESP32-C3"),
             ("ESP32C6", "ESP32-C6"),

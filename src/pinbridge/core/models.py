@@ -57,6 +57,7 @@ class EcoAction(BaseModel):
         "add_pullup_resistor",
         "add_pulldown_resistor",
         "swap_uart_tx_rx",
+        "fix_reset_pullup",
         "remove_pulldown",
         "add_schematic_note",
     ]

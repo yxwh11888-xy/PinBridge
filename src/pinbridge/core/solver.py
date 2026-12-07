@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from typing import Any
 
@@ -11,12 +12,18 @@ from pinbridge.core.models import (
     SemanticNetlistIR,
 )
 
-POWER_NET_TOKENS = ("3V3", "VCC", "VDD")
+POWER_NET_TOKENS = ("3V3", "VCC", "VDD", "DCDC", "LDO", "VSYS", "VIO", "1V8", "2V8")
 GND_NET_TOKENS = ("GND", "VSS", "PGND", "AGND")
 HIGH_VOLT_TOKENS = ("5V", "VBUS", "12V", "24V")
+_CAP_DESIG_RE = re.compile(r"^C\d+", re.IGNORECASE)
+_SERIES_OHM_RE = re.compile(r"^(?:0|0R|0Ω|R0|[1-9]\d?[RΩ]?|100[RΩ]?)$", re.IGNORECASE)
+_USBC_CONN_DESIG_RE = re.compile(r"^(?:USB|J|CN|CON|P|TYPEC)\d*", re.IGNORECASE)
+_PD_CONTROLLER_TOKENS = ("FUSB30", "CH224", "TUSB32", "STUSB", "TPS258", "TPS659", "IP272", "SC200", "SW351", "LDR60", "HUSB23")
 
 
-def _is_power_net(net: str) -> bool:
+def _is_power_net(net: str, extra_vdd_nets: set[str] | None = None) -> bool:
+    if extra_vdd_nets and net in extra_vdd_nets:
+        return True
     u = net.upper()
     if _is_5v_net(u):
         return False
@@ -33,23 +40,46 @@ def _is_5v_net(net: str) -> bool:
     return any(t == u or u.startswith(t) for t in HIGH_VOLT_TOKENS)
 
 
-def _find_pull_resistors(ir: SemanticNetlistIR, net_name: str) -> tuple[list[str], list[str], list[tuple[str, str]]]:
+def _is_mcu_power_pin(pin_name: str) -> bool:
+    up = pin_name.upper()
+    return any(up == t or up.startswith(t) for t in ("VDD", "VCC", "VDDA", "VDDPST", "VSS", "GND", "3V3", "VBUS", "VBAT"))
+
+
+def _find_pull_resistors(
+    ir: SemanticNetlistIR,
+    net_name: str,
+    extra_vdd_nets: set[str] | None = None,
+    allow_series_hop: bool = True,
+) -> tuple[list[str], list[str], list[tuple[str, str]]]:
     """Return (pullup_3v3_resistors, pulldown_resistors, high_volt_pullups[(res_desig, rail_net)])."""
     pullups: list[str] = []
     pulldowns: list[str] = []
     hv_pullups: list[tuple[str, str]] = []
+    search_nets = {net_name}
+    if allow_series_hop:
+        # Traverse 1-hop 0R..100R series isolation/jumper resistors (e.g. R26 0Ω bridging TG28_SCL <-> LP_I2C_SCL)
+        for comp in ir.components:
+            if comp.role != "resistor":
+                continue
+            vals = list(comp.pins.values())
+            if net_name in vals and _SERIES_OHM_RE.match((comp.value or "").strip()):
+                for other in vals:
+                    if other and other != net_name and not _is_gnd_net(other) and not _is_power_net(other, extra_vdd_nets):
+                        search_nets.add(other)
+
     for comp in ir.components:
         if comp.role != "resistor":
             continue
         pin_nets = list(comp.pins.values())
-        if net_name not in pin_nets:
+        matched = [n for n in pin_nets if n in search_nets]
+        if not matched:
             continue
-        others = [n for n in pin_nets if n != net_name]
+        others = [n for n in pin_nets if n not in search_nets]
         for n in others:
             if _is_5v_net(n):
                 hv_pullups.append((comp.designator, n))
                 pullups.append(comp.designator)
-            elif _is_power_net(n):
+            elif _is_power_net(n, extra_vdd_nets):
                 pullups.append(comp.designator)
             elif _is_gnd_net(n):
                 pulldowns.append(comp.designator)
@@ -116,6 +146,15 @@ def check_hardware_conflicts(
     pins_spec: dict[str, Any] = chip_data.get("pins", {})
     ds_ref = chip_data.get("datasheet_ref", "")
     symbol_pins = set(mcu_comp.pins.keys())
+    # Pre-discover MCU VDD & GND rails so PMIC-named supply rails (e.g. TG28_DCDC1, VDDPST_1) are recognized everywhere!
+    vdd_nets_on_mcu: set[str] = set()
+    gnd_nets_on_mcu: set[str] = set()
+    for pname, net in mcu_comp.pins.items():
+        pup = pname.upper()
+        if any(t in pup for t in ("3V3", "VDD", "VCC")) or (_is_power_net(net) and not _is_gnd_net(net)):
+            vdd_nets_on_mcu.add(net)
+        if _is_gnd_net(net) or any(t in pup for t in ("GND", "VSS")):
+            gnd_nets_on_mcu.add(net)
     # A pin is "used" only if its net connects to another component or carries an explicit named net
     used_mcu_pins: set[str] = {
         p
@@ -305,7 +344,7 @@ def check_hardware_conflicts(
             if net in checked_i2c_nets:
                 continue
             checked_i2c_nets.add(net)
-            pullups, _, _ = _find_pull_resistors(ir, net)
+            pullups, _, _ = _find_pull_resistors(ir, net, extra_vdd_nets=vdd_nets_on_mcu)
             if not pullups:
                 eco = EcoAction(
                     action_id=f"ECO-{eco_idx:03d}",
@@ -335,6 +374,8 @@ def check_hardware_conflicts(
     spi_shared_sigs = {"MOSI", "MISO", "SCLK", "SCK", "SDI", "SDO"}
     i2s_shared_tokens = ("MCLK", "SCLK", "BCLK", "BCK", "LRCK", "WS")
     for mpin, usages in pin_usage.items():
+        if _is_mcu_power_pin(mpin):
+            continue
         if len(usages) > 1:
             # Deduplicate multiple pads on the SAME component (e.g. USB Type-C DN1/DN2, DP1/DP2)
             # and ignore passive jumpers / pin headers bridging or tapping signals
@@ -440,15 +481,6 @@ def check_hardware_conflicts(
                 )
 
     # Rule 7 & 8: Power Rail Short-Circuit & MCU Decoupling Capacitor Health Audit
-    vdd_nets_on_mcu: set[str] = set()
-    gnd_nets_on_mcu: set[str] = set()
-    for pname, net in mcu_comp.pins.items():
-        pup = pname.upper()
-        if any(t in pup for t in ("3V3", "VDD", "VCC")) or (_is_power_net(net) and not _is_gnd_net(net)):
-            vdd_nets_on_mcu.add(net)
-        if _is_gnd_net(net) or any(t in pup for t in ("GND", "VSS")):
-            gnd_nets_on_mcu.add(net)
-
     # Rule 7: Direct power-to-ground short on MCU supply rails
     shorted_rails = vdd_nets_on_mcu & gnd_nets_on_mcu
     for snet in sorted(shorted_rails):
@@ -467,14 +499,14 @@ def check_hardware_conflicts(
     # Rule 8: Decoupling / bypass capacitor detection across MCU power rails and GND
     decoupling_caps: list[dict[str, str]] = []
     for comp in ir.components:
-        is_cap = comp.role == "capacitor" or comp.designator.upper().startswith("C")
+        is_cap = comp.role == "capacitor" or bool(_CAP_DESIG_RE.match(comp.designator))
         if not is_cap:
             continue
         cnets = set(comp.pins.values())
-        has_vdd = any(_is_power_net(n) or n in vdd_nets_on_mcu for n in cnets)
+        has_vdd = any(_is_power_net(n, vdd_nets_on_mcu) for n in cnets)
         has_gnd = any(_is_gnd_net(n) or n in gnd_nets_on_mcu for n in cnets)
         if has_vdd and has_gnd:
-            rail = next((n for n in cnets if _is_power_net(n) or n in vdd_nets_on_mcu), "3V3")
+            rail = next((n for n in cnets if _is_power_net(n, vdd_nets_on_mcu)), "3V3")
             decoupling_caps.append(
                 {
                     "designator": comp.designator,
@@ -531,12 +563,30 @@ def check_hardware_conflicts(
         return found
 
     # Rule 9: USB Type-C CC1 / CC2 5.1kΩ Pull-Down Audit (0V Dead Board Prevention on C-to-C Cables!)
+    # Identify active USB-C CC/PD controller ICs (e.g. U17 FUSB303, CH224K, TUSB320) — NEVER match USB1/USB2 connectors!
+    active_cc_ic_nets: set[str] = set()
+    for comp in ir.components:
+        dev_u = comp.device_name.upper()
+        is_ic_desig = bool(re.match(r"^U\d+", comp.designator, re.IGNORECASE))
+        if is_ic_desig or any(tok in dev_u for tok in _PD_CONTROLLER_TOKENS):
+            for kp, np in comp.pins.items():
+                if (kp.upper() in ("CC1", "CC2") or kp.upper().startswith(("CC1_", "CC2_"))) and np and not np.upper().startswith("NC"):
+                    active_cc_ic_nets.add(np)
+
     usbc_cc_status = "na"
     usbc_connectors: list[str] = []
     for comp in ir.components:
+        dev_u = comp.device_name.upper()
+        # Skip active ICs (U*) / PD controllers — only audit physical Type-C receptacles!
+        if comp.designator.upper().startswith("U") and not comp.designator.upper().startswith("USB"):
+            continue
+        if any(tok in dev_u for tok in _PD_CONTROLLER_TOKENS):
+            continue
         pin_keys_up = {k.upper(): k for k in comp.pins}
         cc_pins = [orig for up, orig in pin_keys_up.items() if up in ("CC1", "CC2") or up.startswith(("CC1_", "CC2_"))]
         if not cc_pins:
+            continue
+        if not (_USBC_CONN_DESIG_RE.match(comp.designator) or any(t in dev_u for t in ("TYPE-C", "TYPE_C", "USBC", "USB-C", "USB"))):
             continue
         usbc_connectors.append(comp.designator)
         cc_nets_seen: list[tuple[str, str]] = []
@@ -547,23 +597,30 @@ def check_hardware_conflicts(
                 missing_cc.append((cp, cnet or "NC"))
                 continue
             cc_nets_seen.append((cp, cnet))
-            _, pulldowns, _ = _find_pull_resistors(ir, cnet)
+            if cnet in active_cc_ic_nets:
+                continue  # Managed by active USB-C CC/PD controller IC (e.g. FUSB303 / CH224K)
+            _, pulldowns, _ = _find_pull_resistors(ir, cnet, extra_vdd_nets=vdd_nets_on_mcu)
             if not pulldowns and not _is_gnd_net(cnet):
                 missing_cc.append((cp, cnet))
         if missing_cc:
             usbc_cc_status = "missing_5k1"
             miss_desc = ", ".join(f"{p}({n})" for p, n in missing_cc)
-            first_net = missing_cc[0][1]
-            eco = EcoAction(
-                action_id=f"ECO-{eco_idx:03d}",
-                action_type="add_pulldown_resistor",
-                target_designator=comp.designator,
-                net_name=first_net,
-                resistor_value="5.1k",
-                rationale=f"为 USB Type-C {comp.designator} 的 {miss_desc} 分别补充 5.1kΩ 下拉电阻至 GND（USB-PD Sink Rd 识别）",
-            )
-            eco_idx += 1
-            eco_plan.append(eco)
+            first_eco: EcoAction | None = None
+            for cp_name, cc_net in missing_cc:
+                target_net = cc_net if (cc_net and not cc_net.upper().startswith("NC")) else f"{comp.designator}_{cp_name}"
+                eco = EcoAction(
+                    action_id=f"ECO-{eco_idx:03d}",
+                    action_type="add_pulldown_resistor",
+                    target_designator=comp.designator,
+                    net_name=target_net,
+                    from_pin=cp_name,
+                    resistor_value="5.1k",
+                    rationale=f"为 USB Type-C {comp.designator}.{cp_name} ({target_net}) 补充独立 5.1kΩ 下拉电阻至 GND（USB-PD Sink Rd 识别）",
+                )
+                eco_idx += 1
+                eco_plan.append(eco)
+                if first_eco is None:
+                    first_eco = eco
             conflicts.append(
                 ConflictItem(
                     code="PB-USBC-CC-009",
@@ -571,10 +628,10 @@ def check_hardware_conflicts(
                     title=f"USB Type-C {comp.designator} 的 CC 引脚缺失 5.1kΩ 对地下拉电阻（C-to-C 线插电无供电）",
                     designator=comp.designator,
                     mcu_pin=None,
-                    net_name=first_net,
+                    net_name=missing_cc[0][1],
                     detail=f"检测到 Type-C 接口 {comp.designator} 的 {miss_desc} 未接对地 5.1kΩ 下拉电阻。使用双头 C-to-C 数据线接电脑或 PD 充电器时，供电端无法识别受电设备（Rd），板卡将输出 0V 完全无法通电！",
                     datasheet_ref="USB Type-C Spec R2.1 §4.5.1 (UFP Sink Rd = 5.1kΩ ±1% independently on CC1 & CC2)",
-                    suggested_eco=eco,
+                    suggested_eco=first_eco,
                 )
             )
         elif len(cc_nets_seen) >= 2 and len({n for _, n in cc_nets_seen}) == 1:
@@ -603,6 +660,17 @@ def check_hardware_conflicts(
             continue
         if _is_gnd_net(net):
             reset_circuit_status = "shorted_gnd"
+            rst_eco = EcoAction(
+                action_id=f"ECO-{eco_idx:03d}",
+                action_type="fix_reset_pullup",
+                target_designator=ir.mcu_designator,
+                net_name="MCU_EN_RST",
+                from_pin=mpin,
+                resistor_value="10k",
+                rationale=f"断开主控复位脚 {ir.mcu_designator}.{mpin} 对地短路，改接独立复位网络 MCU_EN_RST 并补充 10kΩ 上拉电阻至 3V3",
+            )
+            eco_idx += 1
+            eco_plan.append(rst_eco)
             conflicts.append(
                 ConflictItem(
                     code="PB-RST-010",
@@ -613,12 +681,13 @@ def check_hardware_conflicts(
                     net_name=net,
                     detail=f"主控 {ir.mcu_designator} 的低有效复位/使能脚 {mpin} 直接接到了地网络 {net}，芯片将永远处于复位态，上电无任何电流响应且无法烧录固件！请改为 10kΩ 上拉至 3V3 并对地并联 0.1uF~1uF RC 延时电容。",
                     datasheet_ref=ds_ref,
+                    suggested_eco=rst_eco,
                 )
             )
         elif _is_power_net(net):
             reset_circuit_status = "direct_vdd"
         elif net and not net.upper().startswith("NC"):
-            pullups, _, _ = _find_pull_resistors(ir, net)
+            pullups, _, _ = _find_pull_resistors(ir, net, extra_vdd_nets=vdd_nets_on_mcu)
             has_cap = any(
                 (c.role == "capacitor" or c.designator.upper().startswith("C")) and net in c.pins.values()
                 for c in ir.components
@@ -689,6 +758,32 @@ def check_hardware_conflicts(
         rx_mcu_pins = _trace_net_to_mcu_pins(rx_net)
         tx_swapped = [mp for mp in tx_mcu_pins if _mcu_pin_uart_dir(mp) == "TX"]
         rx_swapped = [mp for mp in rx_mcu_pins if _mcu_pin_uart_dir(mp) == "RX"]
+
+        # Also check 1-hop far-side MCU-side net names across series damping resistors (e.g. CH343P_TXD -R36-> ESP32S31_UART0_TXD!)
+        def _far_side_nets(start_net: str) -> list[str]:
+            res_nets: list[str] = []
+            if not start_net:
+                return res_nets
+            for c_r in ir.components:
+                if c_r.role != "resistor":
+                    continue
+                vals = list(c_r.pins.values())
+                if start_net in vals:
+                    for other_n in vals:
+                        if other_n and other_n != start_net and not _is_gnd_net(other_n) and not _is_power_net(other_n, vdd_nets_on_mcu):
+                            res_nets.append(other_n)
+            return res_nets
+
+        if not tx_swapped:
+            for fn in _far_side_nets(tx_net):
+                fu = fn.upper()
+                if not any(bt in fu for bt in uart_bridge_tokens) and re.search(r"(?:UART\d*_TXD?|U\dTXD|MCU_TXD?|_TXD?)$", fu):
+                    tx_swapped.append(fn)
+        if not rx_swapped:
+            for fn in _far_side_nets(rx_net):
+                fu = fn.upper()
+                if not any(bt in fu for bt in uart_bridge_tokens) and re.search(r"(?:UART\d*_RXD?|U\dRXD|MCU_RXD?|_RXD?)$", fu):
+                    rx_swapped.append(fn)
         if tx_swapped or rx_swapped:
             bad_pin = (tx_swapped or rx_swapped)[0]
             bad_net = tx_net if tx_swapped else rx_net

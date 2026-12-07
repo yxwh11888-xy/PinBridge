@@ -124,3 +124,71 @@ def test_mcp_tenth_tool_flash_bringup():
     assert res["log_verification"]["passed"] is True
     plan = build_flash_plan(parse_eprj3_project(ROOT / "examples" / "ch32v307_industrial_gateway"))
     assert "wchisp" in plan["native_flash_cmd"]
+
+
+def test_flash_power_fault_offline_eco_roundtrip_3_to_0(tmp_path: Path):
+    """Verify esp32s3_flash_power_fault goes from 3 fatal flashing/power conflicts -> 0 conflicts after ECO."""
+    from pinbridge.eda.cli_eco import apply_eco_to_project_copy
+
+    src = ROOT / "examples" / "esp32s3_flash_power_fault"
+    ir0 = parse_eprj3_project(src)
+    chk0 = check_hardware_conflicts(ir0)
+    assert chk0.critical_count == 3
+    assert len(chk0.eco_plan) == 4  # CC1 5.1k + CC2 5.1k + EN 10k pullup + CH340C TX/RX swap
+
+    res = apply_eco_to_project_copy(src, chk0.eco_plan, output_dir=tmp_path / "fixed_flash", prefer_live_cli=False)
+    ir1 = parse_eprj3_project(res["output_project_dir"])
+    chk1 = check_hardware_conflicts(ir1)
+    assert chk1.passed is True
+    assert chk1.critical_count == 0
+    assert chk1.flash_health["status"] == "ready"
+    assert chk1.flash_health["usbc_cc_status"] == "ok"
+    assert chk1.flash_health["reset_circuit_status"] == "ok"
+
+
+def test_realworld_pmic_rail_pd_ic_series_damping_and_card_slot_regressions():
+    """Regression suite for real-world 292-part JLCEDA Candis-ESP32S31 findings."""
+    ir = SemanticNetlistIR(
+        project_name="realworld_pmic_pd_pattern",
+        project_path="mem",
+        mcu_designator="U4",
+        mcu_chip="ESP32-S31",
+        power_rails=["TG28_DCDC1", "GND"],
+        components=[
+            ComponentInfo(
+                id="1", designator="U4", device_name="ESP32-S31_QFN80", role="mcu",
+                pins={"VDDPST_1": "TG28_DCDC1", "GND": "GND", "CHIP_PU": "MCU_EN", "GPIO6": "LP_I2C_SCL", "GPIO7": "LP_I2C_SDA", "GPIO59": "ESP32S31_UART0_RXD"},
+            ),
+            # USB1: Passive 5.1k CC pull-down on CC1 & CC2 (designator starts with USB!)
+            ComponentInfo(id="2", designator="USB1", device_name="TYPE-C 16PIN", role="connector", pins={"CC1": "NET_76", "CC2": "NET_78", "GND": "GND"}),
+            ComponentInfo(id="3", designator="R33", device_name="R0201", value="5.1kΩ", role="resistor", pins={"1": "NET_76", "2": "GND"}),
+            ComponentInfo(id="4", designator="R34", device_name="R0201", value="5.1kΩ", role="resistor", pins={"1": "NET_78", "2": "GND"}),
+            # USB2: Active USB-C PD controller IC (U17 FUSB303BTMX) managing OTG_CC1/OTG_CC2
+            ComponentInfo(id="5", designator="USB2", device_name="TYPE-C 16PIN", role="connector", pins={"CC1": "OTG_CC1", "CC2": "OTG_CC2", "GND": "GND"}),
+            ComponentInfo(id="6", designator="U17", device_name="FUSB303BTMX", role="peripheral", pins={"CC1": "OTG_CC1", "CC2": "OTG_CC2", "VDD": "TG28_DCDC1", "GND": "GND"}),
+            # CARD1 TF slot must NEVER be counted as a decoupling capacitor
+            ComponentInfo(id="7", designator="CARD1", device_name="TF PUSH", role="connector", pins={"VDD": "TG28_DCDC1", "VSS": "GND"}),
+            ComponentInfo(id="8", designator="C1", device_name="C0402", value="100nF", role="capacitor", pins={"1": "TG28_DCDC1", "2": "GND"}),
+            # CH343P UART bridge wired through 499R damping resistors to ESP32S31_UART0_RXD / TXD
+            ComponentInfo(id="9", designator="U13", device_name="CH343P", role="peripheral", pins={"TXD": "CH343P_TXD", "RXD": "CH343P_RXD", "GND": "GND"}),
+            ComponentInfo(id="10", designator="R36", device_name="R0201", value="499Ω", role="resistor", pins={"1": "ESP32S31_UART0_RXD", "2": "CH343P_TXD"}),
+            ComponentInfo(id="11", designator="R37", device_name="R0201", value="499Ω", role="resistor", pins={"1": "ESP32S31_UART0_TXD", "2": "CH343P_RXD"}),
+        ],
+    )
+    rep = check_hardware_conflicts(ir)
+    assert rep.passed is True
+    assert rep.critical_count == 0
+    assert not any(c["designator"] == "CARD1" for c in rep.power_health["decoupling_caps"])
+    assert rep.flash_health["usbc_cc_status"] == "ok"
+
+    # Sabotage 1: Remove R33 -> USB1 must NOT self-whitelist; must trigger PB-USBC-CC-009!
+    ir_no_cc = ir.model_copy(deep=True)
+    ir_no_cc.components = [c for c in ir_no_cc.components if c.designator != "R33"]
+    assert any(c.code == "PB-USBC-CC-009" and c.designator == "USB1" for c in check_hardware_conflicts(ir_no_cc).conflicts)
+
+    # Sabotage 2: Swap CH343P TXD/RXD across 499R damping resistors -> must trigger PB-UART-SWAP-011!
+    ir_swap = ir.model_copy(deep=True)
+    for c in ir_swap.components:
+        if c.designator == "U13":
+            c.pins["TXD"], c.pins["RXD"] = c.pins["RXD"], c.pins["TXD"]
+    assert any(c.code == "PB-UART-SWAP-011" and c.designator == "U13" for c in check_hardware_conflicts(ir_swap).conflicts)
