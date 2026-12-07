@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PinBridge · 面向嘉立创EDA的软硬双向闭环 AI 工程工作台</title>
+  <meta name="description" content="PinBridge — 确定性程序做电气硬核体检、工程可行性降额审计与真机 SCH_Source* 写回，AI 做跨平台协同与固件全闭环。支持 .eprj3 与 .epro2，15 款 MCU，16 项硬规则，10 大 MCP 工具。" />
+  <link rel="icon" type="image/svg+xml" href="./images/pinbridge-logo.svg" />
+  <style>
+    :root {
+      --pine-950: #0e1c1b;
+      --pine-900: #142625;
+      --pine-800: #1d3635;
+      --pine-700: #284947;
+      --gold: #e4b445;
+      --gold-soft: rgba(228, 180, 69, 0.16);
+      --mint: #4ad7a8;
+      --mint-deep: #187a58;
+      --mint-soft: rgba(24, 122, 88, 0.10);
+      --danger: #d94646;
+      --bg: #f6f8f7;
+      --card: #ffffff;
+      --ink: #162625;
+      --ink-2: #4b6160;
+      --ink-3: #758b89;
+      --border: rgba(20, 38, 37, 0.09);
+      --shadow: 0 14px 40px rgba(15, 34, 33, 0.07);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: "Inter", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, ui-monospace, monospace; }
+    a { color: inherit; text-decoration: none; }
+
+    /* Top Navigation */
+    .nav-wrap {
+      position: sticky; top: 0; z-index: 50;
+      background: rgba(16, 31, 30, 0.88);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .nav {
+      max-width: 1200px; margin: 0 auto; padding: 14px 24px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .brand { display: flex; align-items: center; gap: 11px; color: #fff; font-weight: 800; font-size: 18px; letter-spacing: -0.3px; }
+    .brand img { width: 32px; height: 32px; }
+    .brand-ver {
+      font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px;
+      background: rgba(228, 180, 69, 0.16); color: #fae08c; border: 1px solid rgba(228, 180, 69, 0.35);
+    }
+    .nav-links { display: flex; align-items: center; gap: 24px; font-size: 14px; color: #c7dad8; font-weight: 500; }
+    .nav-links a:hover { color: #fae08c; }
+    .nav-cta {
+      display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px;
+      border-radius: 99px; background: var(--gold); color: #162221; font-weight: 700; font-size: 13.5px;
+      transition: transform 0.15s, filter 0.15s;
+    }
+    .nav-cta:hover { transform: translateY(-1px); filter: brightness(1.06); }
+
+    /* Hero */
+    .hero {
+      position: relative; overflow: hidden;
+      background:
+        radial-gradient(circle at 75% 28%, rgba(74, 215, 168, 0.14), transparent 46%),
+        radial-gradient(circle at 20% 20%, rgba(228, 180, 69, 0.12), transparent 42%),
+        linear-gradient(155deg, var(--pine-900) 0%, #193230 58%, var(--pine-950) 100%);
+      color: #f4f9f8;
+      padding: 64px 24px 104px;
+    }
+    .hero::before {
+      content: ""; position: absolute; inset: 0; opacity: 0.22; pointer-events: none;
+      background-image: radial-gradient(rgba(228, 180, 69, 0.38) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+    .hero-inner {
+      position: relative; z-index: 2; max-width: 1200px; margin: 0 auto;
+      display: grid; grid-template-columns: 1.02fr 1.08fr; gap: 44px; align-items: center;
+    }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 99px; font-size: 12.5px; font-weight: 700;
+      background: rgba(74, 215, 168, 0.12); color: #7ef2cb;
+      border: 1px solid rgba(74, 215, 168, 0.32); margin-bottom: 20px;
+    }
+    .eyebrow-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 10px var(--mint); }
+    .hero h1 {
+      font-size: 46px; line-height: 1.16; font-weight: 900; letter-spacing: -1.2px;
+      margin-bottom: 18px;
+    }
+    .hero h1 .hl {
+      background: linear-gradient(92deg, #fae08c 0%, #5eead4 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .hero p.lead {
+      font-size: 16px; color: #c4d8d6; max-width: 540px; margin-bottom: 28px;
+    }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+    .btn-primary {
+      display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 22px;
+      border-radius: 99px; background: var(--gold); color: #162221; font-weight: 800; font-size: 14.5px;
+      box-shadow: 0 10px 28px rgba(228, 180, 69, 0.28); transition: transform 0.15s;
+    }
+    .btn-primary:hover { transform: translateY(-2px); }
+    .btn-ghost {
+      display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 20px;
+      border-radius: 99px; background: rgba(255, 255, 255, 0.08); color: #f2f8f7;
+      border: 1px solid rgba(255, 255, 255, 0.22); font-weight: 600; font-size: 14px;
+      transition: background 0.15s;
+    }
+    .btn-ghost:hover { background: rgba(255, 255, 255, 0.15); }
+
+    /* Interactive Hero Studio Preview */
+    .studio-frame {
+      background: rgba(14, 28, 27, 0.72);
+      border: 1px solid rgba(228, 180, 69, 0.32);
+      border-radius: 20px; padding: 12px;
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.45);
+    }
+    .studio-tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+    .st-tab {
+      border: none; cursor: pointer; padding: 6px 12px; border-radius: 99px;
+      font-size: 12px; font-weight: 700; font-family: inherit;
+      background: rgba(255, 255, 255, 0.07); color: #b7cdcb; transition: all 0.16s;
+    }
+    .st-tab.active { background: var(--gold); color: #162221; }
+    .studio-img-wrap {
+      position: relative; border-radius: 12px; overflow: hidden;
+      background: #0d1918; aspect-ratio: 16 / 9;
+    }
+    .studio-img-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .studio-cap {
+      margin-top: 9px; font-size: 12.5px; color: #b9cfcd;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 0 4px;
+    }
+
+    /* Floating KPI Bar */
+    .kpi-band {
+      max-width: 1200px; margin: -52px auto 0; padding: 0 24px; position: relative; z-index: 10;
+    }
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px;
+    }
+    .kpi-card {
+      background: var(--card); border-radius: 18px; padding: 20px 22px;
+      border: 1px solid var(--border); box-shadow: var(--shadow);
+    }
+    .kpi-lbl { font-size: 12px; font-weight: 700; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.6px; }
+    .kpi-val { font-size: 24px; font-weight: 900; color: var(--pine-900); margin: 4px 0 4px; line-height: 1.2; white-space: nowrap; }
+    .kpi-val span { color: var(--mint-deep); }
+    .kpi-sub { font-size: 12.5px; color: var(--ink-2); }
+
+    /* Sections */
+    section.sec { max-width: 1200px; margin: 0 auto; padding: 72px 24px 12px; }
+    .sec-head { margin-bottom: 32px; }
+    .sec-tag {
+      font-size: 12px; font-weight: 800; color: var(--mint-deep);
+      letter-spacing: 1.4px; text-transform: uppercase; margin-bottom: 6px;
+    }
+    .sec-head h2 { font-size: 32px; font-weight: 900; letter-spacing: -0.6px; color: var(--pine-900); }
+    .sec-head p { font-size: 15px; color: var(--ink-2); margin-top: 8px; max-width: 720px; }
+
+    /* 6-Stage Pipeline */
+    .pipe-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; }
+    .pipe-step {
+      background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+      padding: 18px 16px; box-shadow: 0 6px 20px rgba(15, 34, 33, 0.04);
+      position: relative;
+    }
+    .pipe-num {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 30px; height: 30px; border-radius: 10px;
+      background: var(--pine-900); color: #fae08c; font-weight: 800; font-size: 12.5px; margin-bottom: 12px;
+    }
+    .pipe-step h3 { font-size: 15px; font-weight: 800; margin-bottom: 6px; color: var(--pine-900); }
+    .pipe-step p { font-size: 12.5px; color: var(--ink-2); line-height: 1.55; }
+    .pipe-status {
+      display: inline-block; margin-top: 10px; font-size: 11px; font-weight: 700;
+      padding: 2px 9px; border-radius: 99px; background: var(--mint-soft); color: var(--mint-deep);
+    }
+
+    /* 16 Rules Grid */
+    .rules-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+    .rule-group {
+      background: var(--card); border: 1px solid var(--border); border-radius: 20px;
+      padding: 24px; box-shadow: var(--shadow);
+    }
+    .rg-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .rg-title { font-size: 17px; font-weight: 800; color: var(--pine-900); }
+    .rg-badge {
+      font-size: 11.5px; font-weight: 700; padding: 3px 10px; border-radius: 99px;
+      background: var(--gold-soft); color: #8c6412;
+    }
+    .rule-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+    .rule-list li {
+      display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: var(--ink-2);
+      padding-top: 8px; border-top: 1px dashed rgba(20, 38, 37, 0.08);
+    }
+    .rule-list li:first-child { border-top: none; padding-top: 0; }
+    .rc {
+      flex-shrink: 0; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px;
+      background: #eef4f3; color: var(--pine-800);
+    }
+    .rc.new { background: rgba(217, 70, 70, 0.10); color: #b52d2d; }
+
+    /* Real Board Verification Wall */
+    .boards-hero { display: grid; grid-template-columns: 1.25fr 0.95fr; gap: 18px; margin-bottom: 18px; }
+    .board-big {
+      background: var(--pine-900); color: #f2f8f7; border-radius: 22px; padding: 26px;
+      border: 1px solid rgba(228, 180, 69, 0.3); box-shadow: 0 18px 42px rgba(14, 28, 27, 0.16);
+    }
+    .board-big.light { background: var(--card); color: var(--ink); border: 1px solid var(--border); box-shadow: var(--shadow); }
+    .board-pill {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700;
+      padding: 3px 10px; border-radius: 99px; background: rgba(74, 215, 168, 0.16); color: #6ef0c4;
+    }
+    .board-big.light .board-pill { background: var(--mint-soft); color: var(--mint-deep); }
+    .board-big h3 { font-size: 21px; font-weight: 800; margin: 12px 0 6px; }
+    .board-meta { font-size: 13px; color: #a7c2c0; margin-bottom: 16px; }
+    .board-big.light .board-meta { color: var(--ink-2); }
+    .sab-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .sab-item {
+      font-size: 12px; padding: 8px 10px; border-radius: 10px;
+      background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.10);
+      color: #d8eae8;
+    }
+    .board-big.light .sab-item { background: #f3f7f6; border-color: var(--border); color: var(--ink); }
+    .sab-ok { color: #4ad7a8; font-weight: 800; margin-right: 4px; }
+    .board-big.light .sab-ok { color: var(--mint-deep); }
+
+    .boards-mini { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+    .bm-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px;
+      box-shadow: 0 6px 18px rgba(15, 34, 33, 0.04);
+    }
+    .bm-card h4 { font-size: 14.5px; font-weight: 800; color: var(--pine-900); margin-bottom: 4px; }
+    .bm-card .bm-sub { font-size: 12px; color: var(--ink-3); margin-bottom: 10px; }
+    .bm-pass { font-size: 12px; font-weight: 700; color: var(--mint-deep); }
+
+    /* Ecosystem & 10/10 Matrix */
+    .eco-grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 20px; }
+    .eco-box {
+      background: var(--card); border: 1px solid var(--border); border-radius: 20px;
+      padding: 24px; box-shadow: var(--shadow);
+    }
+    .vendor-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; margin-top: 14px; }
+    .v-pill {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 9px 12px; border-radius: 11px; background: #f2f8f5;
+      border: 1px solid rgba(24, 122, 88, 0.18); font-size: 12.5px; font-weight: 700; color: var(--pine-900);
+    }
+    .v-pill span.ok { color: var(--mint-deep); font-size: 11.5px; }
+    .mcp-code {
+      margin-top: 14px; padding: 14px 16px; border-radius: 14px;
+      background: var(--pine-950); color: #d9ecea; font-size: 12px; overflow-x: auto; line-height: 1.6;
+    }
+    .client-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .c-tag {
+      font-size: 12px; font-weight: 700; padding: 5px 12px; border-radius: 99px;
+      background: #edf3f2; color: var(--pine-800);
+    }
+
+    /* Footer */
+    footer {
+      margin-top: 76px; background: var(--pine-950); color: #a7bfbd;
+      padding: 44px 24px; border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .foot-inner {
+      max-width: 1200px; margin: 0 auto;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 20px;
+    }
+    .foot-tags { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+    .foot-tag {
+      font-size: 12px; padding: 4px 12px; border-radius: 99px;
+      background: rgba(228, 180, 69, 0.14); color: #fae08c; border: 1px solid rgba(228, 180, 69, 0.28);
+    }
+
+    @media (max-width: 1020px) {
+      .hero-inner, .boards-hero, .eco-grid, .rules-grid { grid-template-columns: 1fr; }
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .pipe-grid { grid-template-columns: repeat(2, 1fr); }
+      .boards-mini { grid-template-columns: repeat(2, 1fr); }
+      .hero h1 { font-size: 34px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="nav-wrap">
+    <nav class="nav">
+      <a href="#" class="brand">
+        <img src="./images/pinbridge-logo.svg" alt="PinBridge Logo" />
+        <span>PinBridge</span>
+        <span class="brand-ver mono">v0.2.0</span>
+      </a>
+      <div class="nav-links">
+        <a href="#pipeline">全闭环流程</a>
+        <a href="#rules">16 项硬规则</a>
+        <a href="#real-boards">真板实测</a>
+        <a href="#ecosystem">MCP 与模型</a>
+      </div>
+      <a class="nav-cta" href="https://github.com/yxwh11888-xy/PinBridge" target="_blank" rel="noopener">
+        GitHub 开源仓库 →
+      </a>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <div class="hero-inner">
+      <div>
+        <div class="eyebrow"><span class="eyebrow-dot"></span>嘉立创 EDA 专业版 CLI × AI 软硬协同工作台</div>
+        <h1>让原理图变成<span class="hl">可核对、不炸板、直接能烧录</span>的固件</h1>
+        <p class="lead">
+          模型做架构评审，<strong>固定程序做 16 项电气/降额/可行性核查与真机 <code>SCH_Source*</code> 改线</strong>，绝不靠大模型自觉。
+          原生解析 <code>.eprj3</code> 与立创开源 <code>.epro2</code>，从 292 器件复杂量产板到独立扩展板，一路护航至串口冒烟验收与固件代码反审。
+        </p>
+        <div class="hero-actions">
+          <a class="btn-primary" href="https://github.com/yxwh11888-xy/PinBridge" target="_blank" rel="noopener">获取源码与一键启动包</a>
+          <a class="btn-ghost" href="#real-boards">查看 6 套真板实测证据</a>
+          <a class="btn-ghost" href="https://github.com/yxwh11888-xy/PinBridge/blob/main/docs/MCP_INTEGRATION_GUIDE.md" target="_blank" rel="noopener">10 工具 MCP 接入指南</a>
+        </div>
+      </div>
+
+      <div class="studio-frame">
+        <div class="studio-tabs">
+          <button class="st-tab active" onclick="switchShot(0, this)">通电与烧录拦截</button>
+          <button class="st-tab" onclick="switchShot(1, this)">串口冒烟诊断</button>
+          <button class="st-tab" onclick="switchShot(2, this)">双视图工作台</button>
+          <button class="st-tab" onclick="switchShot(3, this)">柔白 × CH32V307</button>
+        </div>
+        <div class="studio-img-wrap">
+          <img id="heroShot" src="./images/studio_flash_fault.png" alt="PinBridge Studio 实机界面" />
+        </div>
+        <div class="studio-cap">
+          <span id="heroCap">实时拦截 Type-C CC 缺 5.1kΩ、EN 短地锁死与 CH340C 收发接反，支持 11.8s 真机 ECO 写回</span>
+          <span class="mono" style="color:#fae08c; white-space:nowrap; flex-shrink:0;">PinBridge Studio</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="kpi-band">
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-lbl">确定性规则与芯片库</div>
+        <div class="kpi-val mono">16 <span>规则</span> · 15 <span>MCU</span></div>
+        <div class="kpi-sub">含 LDO 过压、LED 过流、Type-C CC、CH340E 可行性与电容降额</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-lbl">真实量产板实测</div>
+        <div class="kpi-val mono">6 / 6 <span>零误报</span></div>
+        <div class="kpi-sub">含嘉立创官方 292 器件 ESP32-S31 与 ESP-Ditto 扩展板 · 7/7 破坏必抓</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-lbl">真机嘉立创 ECO</div>
+        <div class="kpi-val mono">11.8<span>s</span> · 3→0</div>
+        <div class="kpi-sub">v4.1.126 自动放立创库电阻并改线，原生 format validate 0 Error</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-lbl">多模型与 CI 真编译</div>
+        <div class="kpi-val mono">10/10 · 28/28</div>
+        <div class="kpi-sub">4 全球 + 6 国产大模型全绿 · 三板卡 PlatformIO CI 交叉编译全过</div>
+      </div>
+    </div>
+  </div>
+
+  <section class="sec" id="pipeline">
+    <div class="sec-head">
+      <div class="sec-tag">END-TO-END CLOSED LOOP</div>
+      <h2>从原理图到回板冒烟验收，6 步全链路已全部跑通</h2>
+      <p>固定程序把控每一个不可出错的工程边界，所有环节均提供 CLI、本地中文工作台 Studio 与标准 MCP 三端调用。</p>
+    </div>
+    <div class="pipe-grid">
+      <div class="pipe-step">
+        <div class="pipe-num mono">01</div>
+        <h3>原生语义解析</h3>
+        <p>直读 <code>.eprj3</code> 与立创开源 <code>.epro2</code>，支持短接桥、串阻穿透与独立扩展子板。</p>
+        <span class="pipe-status">已实测 · 0.45s/292件</span>
+      </div>
+      <div class="pipe-step">
+        <div class="pipe-num mono">02</div>
+        <h3>16 项硬核体检</h3>
+        <p>防炸板引脚约束 + Type-C/复位/串口烧录通道 + LDO/LED/电容降额与可行性核验。</p>
+        <span class="pipe-status">已实测 · 7/7 破坏必抓</span>
+      </div>
+      <div class="pipe-step">
+        <div class="pipe-num mono">03</div>
+        <h3>真机 ECO 自愈</h3>
+        <p>直连嘉立创专业版 <code>SCH_Source*</code> 自动改线、放立创库上下拉电阻并落盘校验。</p>
+        <span class="pipe-status">已实测 · 0 Error 落盘</span>
+      </div>
+      <div class="pipe-step">
+        <div class="pipe-num mono">04</div>
+        <h3>防幻觉固件与编译</h3>
+        <p>生成 <code>board_pins.h</code>、冒烟固件与 <code>flash_board.bat</code>，改版 100% 保护业务区。</p>
+        <span class="pipe-status">CI 三板卡真编全绿</span>
+      </div>
+      <div class="pipe-step">
+        <div class="pipe-num mono">05</div>
+        <h3>串口烧录与诊断</h3>
+        <p>自动扫本机 COM 口与下载器，对照原理图解析 115200bps 日志秒抓欠压与 I2C 掉线。</p>
+        <span class="pipe-status">已实测 · 门禁联动</span>
+      </div>
+      <div class="pipe-step">
+        <div class="pipe-num mono">06</div>
+        <h3>代码反审与签核</h3>
+        <p>拖入已有 <code>board_pins.h</code> / CubeMX 反向对账，一键出离线可打印 A4 评审单。</p>
+        <span class="pipe-status">已实测 · 双向闭环</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="rules">
+    <div class="sec-head">
+      <div class="sec-tag">DETERMINISTIC GUARDRAILS</div>
+      <h2>每一块板都过这 16 条确定性检查（不靠大模型猜测）</h2>
+      <p>将真实硬件工程师最容易翻车的引脚、通电、烧录、器件降额与固件漂移沉淀为可复现、零幻觉的机器规则。</p>
+    </div>
+    <div class="rules-grid">
+      <div class="rule-group">
+        <div class="rg-top"><div class="rg-title">一、主控引脚与启动防炸板门禁</div><span class="rg-badge">6 条硬约束</span></div>
+        <ul class="rule-list">
+          <li><span class="rc mono">PB-RSV-001</span><span>拦截外设非法占用片内 Flash / PSRAM / SWD 保留脚（自动豁免调试排针）。</span></li>
+          <li><span class="rc mono">PB-STRAP-001/002</span><span>拦截启动 Strapping 脚误下拉/误上拉（如 ESP32 GPIO0 强下拉卡死下载、GPIO12/45 误拉高）。</span></li>
+          <li><span class="rc mono">PB-DIR-003 / DUP-004</span><span>拦截仅输入引脚误当输出驱动，以及非共享外设信号重复占脚。</span></li>
+          <li><span class="rc mono">PB-VOLT-005 / I2C-002/006</span><span>拦截 3.3V 引脚直连或上拉至 5V/12V 烧 IO、I2C 缺上拉及同总线从机地址撞车。</span></li>
+        </ul>
+      </div>
+
+      <div class="rule-group">
+        <div class="rg-top"><div class="rg-title">二、通电与烧录通道体检（v0.2.0）</div><span class="rg-badge">4 条烧录规则</span></div>
+        <ul class="rule-list">
+          <li><span class="rc new mono">PB-USBC-CC-009</span><span>拦截 Type-C <code>CC1/CC2</code> 缺失独立 5.1kΩ 下拉（C-to-C 线 0V 无电），自动识别 FUSB303/CH224K 等主动 PD 芯片不误报。</span></li>
+          <li><span class="rc new mono">PB-RST-010</span><span>拦截主控 <code>EN/CHIP_PU/NRST</code> 短地锁死或大板缺 RC 延时导致烧录超时，支持一键放 10kΩ 复位上拉 ECO。</span></li>
+          <li><span class="rc new mono">PB-UART-SWAP-011</span><span>穿透串阻拦截 <code>CH340/CH343/CP2102</code> 收发未交叉（TX→TX / RX→RX 必失联）。</span></li>
+          <li><span class="rc new mono">PB-FLASH-PORT-012</span><span>自动识别 USB-UART / 原生 USB-JTAG / SWD 烧录口完整性并生成对应芯片烧录命令。</span></li>
+        </ul>
+      </div>
+
+      <div class="rule-group">
+        <div class="rg-top"><div class="rg-title">三、工程可行性与器件降额防烧（v0.2.0）</div><span class="rg-badge">6 条电源/器件规则</span></div>
+        <ul class="rule-list">
+          <li><span class="rc new mono">PB-LDO-VIN-013</span><span>拦截 12V/24V 接入 <code>ME6211/XC6206/RT9013</code>（6V 上限）烧稳压芯片，以及 <code>AMS1117-3.3</code> 输入压差不足掉电。</span></li>
+          <li><span class="rc new mono">PB-LED-CUR-014</span><span>拦截普通 2 脚 LED 缺串联限流电阻或阻值 &lt;47Ω 过流烧灯（自动豁免 WS2812）。</span></li>
+          <li><span class="rc new mono">PB-AUTODL-FEAS-015</span><span>核验 <code>CH340E/CH340N</code> 缺少 <code>DTR#</code> 脚无法组成自动下载电路，建议改选 <code>CH340C/CH340X (C3035748)</code>。</span></li>
+          <li><span class="rc new mono">PB-CAP-DERATE-016 / PWR-007/008</span><span>拦截高压轨电容耐压不足（≤轨压必击穿 / &lt;1.5× 降额告警）、主控 VDD-GND 短路与去耦电容体检。</span></li>
+        </ul>
+      </div>
+
+      <div class="rule-group">
+        <div class="rg-top"><div class="rg-title">四、固件代码反审与回板串口诊断</div><span class="rg-badge">双向闭环</span></div>
+        <ul class="rule-list">
+          <li><span class="rc mono">FW-DRIFT-001</span><span>解析已有 <code>board_pins.h / main.c / STM32CubeMX</code>，反向核对最新原理图，1 秒揪出改版引脚漂移并给出修正宏。</span></li>
+          <li><span class="rc mono">FW-DANGER-002</span><span>拦截旧固件中硬编码芯片内部保留脚/Flash 脚等高危代码。</span></li>
+          <li><span class="rc new mono">BRINGUP-PWR-001</span><span>解析 115200bps 串口冒烟输出，秒抓 <code>Brownout</code> 欠压复位、卡下载模式与 Flash 错配。</span></li>
+          <li><span class="rc new mono">BRINGUP-I2C-NACK</span><span>对照原理图预期 I2C 地址表自动核对回板 ACK/NACK 应答状态，定位虚焊或上拉问题。</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="real-boards">
+    <div class="sec-head">
+      <div class="sec-tag">REAL-WORLD VERIFICATION</div>
+      <h2>不拿玩具图糊弄：6 套真实复杂板卡 0 误报 + 7 项破坏性实测</h2>
+      <p>直接拉取嘉立创官方示例与立创开源平台高赞 <code>.epro2</code> 原文件进行离线实测，既验证好板不误报，更做人为破坏验证必拦截。</p>
+    </div>
+
+    <div class="boards-hero">
+      <div class="board-big">
+        <span class="board-pill">✓ 官方 292 器件复杂量产板 · 452ms · 0 致命 / 0 警告</span>
+        <h3>立创·Candis-ESP32S31 官方开发板</h3>
+        <div class="board-meta mono">来源：easyeda/easyeda-viewer · ESP32-S31 (U4) · 292 器件 · 238 网络 · 13 外设 · 60 去耦电容 · 双 Type-C (USB1 + USB2/FUSB303) + CH343P</div>
+        <div class="sab-list">
+          <div class="sab-item"><span class="sab-ok">✓</span>识别 FUSB303 主动 PD 芯片，0 误报</div>
+          <div class="sab-item"><span class="sab-ok">✓</span>识别 PMIC <code>TG28_DCDC1</code> 与 0Ω 跳线</div>
+          <div class="sab-item"><span class="sab-ok">✓</span>破坏注入：删 R33 5.1kΩ → 必抓 CC-009</div>
+          <div class="sab-item"><span class="sab-ok">✓</span>破坏注入：跨 499Ω 反接 CH343P → 必抓 SWAP-011</div>
+        </div>
+      </div>
+
+      <div class="board-big light">
+        <span class="board-pill">✓ 独立扩展板模式 · 49ms · 0 致命冲突</span>
+        <h3>ESP-Ditto 滴豆扩展板（实导出原文件）</h3>
+        <div class="board-meta mono">无主控子板自动切换板级体检 · Type-C 16P (R1/R2 5.1kΩ) + LED1 (R5 2kΩ) + 3 路 ESD</div>
+        <div class="sab-list">
+          <div class="sab-item"><span class="sab-ok">✓</span>删 R1 5.1kΩ → 拦截 CC-009</div>
+          <div class="sab-item"><span class="sab-ok">✓</span>直连 LED1 → 拦截 LED-014</div>
+          <div class="sab-item"><span class="sab-ok">✓</span>改 R5=10Ω → 拦截过流烧灯</div>
+          <div class="sab-item"><span class="sab-ok">✓</span>12V 进 ME6211 → 拦截 LDO-013</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="boards-mini">
+      <div class="bm-card">
+        <h4>ESP-VoCat 喵伴 AI 萌宠</h4>
+        <div class="bm-sub mono">ESP32-S3 · 87 器件 · 110 网络</div>
+        <div class="bm-pass">✓ 0 致命误报通过</div>
+      </div>
+      <div class="bm-card">
+        <h4>ESP32-S3 86 盒带触摸</h4>
+        <div class="bm-sub mono">ESP32-S3 · 82 器件 · 96 网络</div>
+        <div class="bm-pass">✓ 0 冲突全绿通过</div>
+      </div>
+      <div class="bm-card">
+        <h4>立创·地阔星 STM32</h4>
+        <div class="bm-sub mono">STM32F103 · 35 器件 · 52 网络</div>
+        <div class="bm-pass">✓ 0 冲突全绿通过</div>
+      </div>
+      <div class="bm-card">
+        <h4>高速无线 DAP 调试器</h4>
+        <div class="bm-sub mono">CH32V307 · 47 器件 · 84 网络</div>
+        <div class="bm-pass">✓ 0 冲突全绿通过</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="ecosystem">
+    <div class="sec-head">
+      <div class="sec-tag">OPEN HARDWARE AI ECOSYSTEM</div>
+      <h2>10 大标准 MCP 工具 × 10 / 10 全球与国产大模型实测全绿</h2>
+      <p>自带嘉立创专业版 <code>.eext</code> 扩展插件、Windows 双击一键启动包，以及原生 JSON-RPC 2.0 MCP Server，无缝融入你现有的 AI 开发流。</p>
+    </div>
+
+    <div class="eco-grid">
+      <div class="eco-box">
+        <h3 style="font-size:18px;font-weight:800;color:var(--pine-900);">10 / 10 顶级大模型同集评测全绿（40/40 用例 PASS）</h3>
+        <p style="font-size:13px;color:var(--ink-2);margin-top:4px;">内建 SSE 流式输出、推理模型参数自适应与分厂商独立配置槽，换任意模型均保持确定性零幻觉结果。</p>
+        <div class="vendor-grid mono">
+          <div class="v-pill"><span>Anthropic · claude-opus-4-6</span><span class="ok">✓ 4/4</span></div>
+          <div class="v-pill"><span>OpenAI · gpt-5.6-terra</span><span class="ok">✓ 4/4</span></div>
+          <div class="v-pill"><span>Google · gemini-4-neon</span><span class="ok">✓ 4/4</span></div>
+          <div class="v-pill"><span>xAI · grok-4.5</span><span class="ok">✓ 4/4</span></div>
+          <div class="v-pill"><span>DeepSeek · deepseek-v4-pro</span><span class="ok">✓ 4/4</span></div>
+          <div class="v-pill"><span>月之暗面 · kimi-k3</span><span class="ok">✓ 4/4</span></div>
+          <div class="v-pill"><span>智谱 AI · glm-4-flash</span><span class="ok">✓ 4/4</span></div>
+          <div class="v-pill"><span>腾讯混元 · hy4-flash</span><span class="ok">✓ 4/4</span></div>
+          <div class="v-pill"><span>火山豆包 · doubao-seed</span><span class="ok">✓ 4/4</span></div>
+          <div class="v-pill"><span>硅基流动 · Qwen2.5-7B</span><span class="ok">✓ 4/4</span></div>
+        </div>
+      </div>
+
+      <div class="eco-box">
+        <h3 style="font-size:18px;font-weight:800;color:var(--pine-900);">一行配置接入任意 AI 客户端（10 个硬件工具）</h3>
+        <p style="font-size:13px;color:var(--ink-2);margin-top:4px;">涵盖 <code>inspect</code> / <code>check</code> / <code>apply_eco</code> / <code>generate_firmware</code> / <code>audit_firmware</code> / <code>flash_bringup</code> 等 10 项标准工具。</p>
+        <div class="client-tags">
+          <span class="c-tag">Antigravity (Gemini)</span>
+          <span class="c-tag">Cursor</span>
+          <span class="c-tag">Claude Code</span>
+          <span class="c-tag">OpenAI Codex</span>
+          <span class="c-tag">字节 Trae / 豆包</span>
+          <span class="c-tag">腾讯 WorkBuddy</span>
+          <span class="c-tag">DeepSeek / Cline</span>
+        </div>
+        <pre class="mcp-code mono">{
+  "mcpServers": {
+    "pinbridge": {
+      "command": "pinbridge",
+      "args": ["mcp"]
+    }
+  }
+}</pre>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="foot-inner">
+      <div>
+        <div style="display:flex;align-items:center;gap:10px;color:#fff;font-weight:800;font-size:16px;">
+          <img src="./images/pinbridge-logo.svg" width="26" height="26" alt="PinBridge" />
+          <span>PinBridge · MIT License 全面开源</span>
+        </div>
+        <p style="font-size:12.5px;margin-top:8px;max-width:640px;">
+          PinBridge 为第三方开源社区项目，基于嘉立创 EDA 专业版官方 CLI API 与开放工程格式构建，非嘉立创官方产品。欢迎在 GitHub Issues 分享真实板卡、提出建议或贡献芯片约束。
+        </p>
+        <div class="foot-tags">
+          <span class="foot-tag">#嘉立创EDA AI生态热身赛</span>
+          <span class="foot-tag">#嘉立创EDA CLI API AI硬件开发工具生态热身赛</span>
+        </div>
+      </div>
+      <div style="display:flex;gap:12px;">
+        <a class="btn-ghost" href="https://github.com/yxwh11888-xy/PinBridge/issues" target="_blank" rel="noopener">提交反馈 / Issues</a>
+        <a class="btn-primary" href="https://github.com/yxwh11888-xy/PinBridge" target="_blank" rel="noopener">查看 GitHub 源码</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const SHOTS = [
+      {
+        src: "./images/studio_flash_fault.png",
+        cap: "实时拦截 Type-C CC 缺 5.1kΩ、EN 短地锁死与 CH340C 收发接反，支持 11.8s 真机 ECO 写回"
+      },
+      {
+        src: "./images/studio_flash_bringup.png",
+        cap: "自动探测本机 COM 串口与 PlatformIO 工具链，对照原理图秒抓欠压复位（Brownout）与 I2C 掉线"
+      },
+      {
+        src: "./images/studio_pine_healthy.png",
+        cap: "松青沉金双视图工作台：芯片封装引脚与 PCB 2D 布局实时联动，支持无极缩放与测试点定位"
+      },
+      {
+        src: "./images/studio_airy_ch32.png",
+        cap: "柔白呼吸商业主题：原生支持国产 RISC-V CH32V307 及 15 款主流 MCU 软硬闭环"
+      }
+    ];
+    function switchShot(idx, btn) {
+      document.querySelectorAll(".st-tab").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById("heroShot").src = SHOTS[idx].src;
+      document.getElementById("heroCap").textContent = SHOTS[idx].cap;
+    }
+  </script>
+</body>
+</html>

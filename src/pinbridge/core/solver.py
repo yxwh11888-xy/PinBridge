@@ -12,13 +12,73 @@ from pinbridge.core.models import (
     SemanticNetlistIR,
 )
 
-POWER_NET_TOKENS = ("3V3", "VCC", "VDD", "DCDC", "LDO", "VSYS", "VIO", "1V8", "2V8")
+POWER_NET_TOKENS = ("3V3", "VCC", "VDD", "DCDC", "LDO", "VSYS", "VIO", "VOUT", "1V8", "2V8")
 GND_NET_TOKENS = ("GND", "VSS", "PGND", "AGND")
 HIGH_VOLT_TOKENS = ("5V", "VBUS", "12V", "24V")
 _CAP_DESIG_RE = re.compile(r"^C\d+", re.IGNORECASE)
 _SERIES_OHM_RE = re.compile(r"^(?:0|0R|0Ω|R0|[1-9]\d?[RΩ]?|100[RΩ]?)$", re.IGNORECASE)
 _USBC_CONN_DESIG_RE = re.compile(r"^(?:USB|J|CN|CON|P|TYPEC)\d*", re.IGNORECASE)
 _PD_CONTROLLER_TOKENS = ("FUSB30", "CH224", "TUSB32", "STUSB", "TPS258", "TPS659", "IP272", "SC200", "SW351", "LDR60", "HUSB23")
+_CAP_VOLT_RE = re.compile(r"(?:^|[\s_/-])(4|6\.3|10|16|25|35|50|63|100)\s*V(?:$|[\s_/-])", re.IGNORECASE)
+_OHM_VAL_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*([kKmM]?)\s*[RΩrω]?\s*$")
+
+# Known LDO voltage ratings: (token, vin_max_V, dropout_V, vout_hint_V_or_None)
+_LDO_SPECS: tuple[tuple[str, float, float, float | None], ...] = (
+    ("ME6211", 6.0, 0.25, None),
+    ("XC6206", 6.0, 0.25, None),
+    ("XC6204", 6.0, 0.25, None),
+    ("SGM2019", 5.5, 0.25, None),
+    ("AP2112", 6.0, 0.25, None),
+    ("RT9013", 5.5, 0.25, None),
+    ("RT9193", 5.5, 0.25, None),
+    ("AMS1117", 15.0, 1.1, None),
+    ("LM1117", 15.0, 1.1, None),
+    ("HT7333", 12.0, 0.1, 3.3),
+    ("ME6206", 6.5, 0.25, None),
+)
+
+
+def _parse_rail_voltage(net_name: str) -> float | None:
+    """Infer nominal DC voltage from standard schematic power net names (e.g. 24V, 12V_IN, 5V_VBUS, VCC_3V3)."""
+    u = (net_name or "").upper()
+    if not u or _is_gnd_net(u):
+        return None
+    if re.search(r"(?:^|_)24V(?:$|_)", u) or u == "24V":
+        return 24.0
+    if re.search(r"(?:^|_)12V(?:$|_)", u) or u == "12V":
+        return 12.0
+    if re.search(r"(?:^|_)9V(?:$|_)", u) or u == "9V":
+        return 9.0
+    if re.search(r"(?:^|_)(?:5V|5V0|VBUS|USB_5V|5V_VBUS)(?:$|_)", u) or u in ("5V", "VBUS"):
+        return 5.0
+    if re.search(r"(?:^|_)(?:3V3|3\.3V|3V3_SW|VCC_3V3|VDD_3V3)(?:$|_)", u) or u == "3V3":
+        return 3.3
+    if re.search(r"(?:^|_)(?:1V8|1\.8V)(?:$|_)", u) or u == "1V8":
+        return 1.8
+    return None
+
+
+def _parse_ohms(val_str: str) -> float | None:
+    s = (val_str or "").strip()
+    if not s:
+        return None
+    # Handle European notation like 4K7, 5K1, 2R2
+    m_eu = re.match(r"^(\d+)[kK](\d+)$", s)
+    if m_eu:
+        return float(f"{m_eu.group(1)}.{m_eu.group(2)}") * 1000.0
+    m_eur = re.match(r"^(\d+)[rR](\d+)$", s)
+    if m_eur:
+        return float(f"{m_eur.group(1)}.{m_eur.group(2)}")
+    m = _OHM_VAL_RE.match(s)
+    if not m:
+        return None
+    num = float(m.group(1))
+    unit = m.group(2).upper()
+    if unit == "K":
+        return num * 1000.0
+    if unit == "M":
+        return num * 1_000_000.0
+    return num
 
 
 def _is_power_net(net: str, extra_vdd_nets: set[str] | None = None) -> bool:
@@ -112,11 +172,279 @@ def _pick_safe_replacement_pin(
     return None
 
 
+def _audit_board_level_feasibility(
+    ir: SemanticNetlistIR,
+    conflicts: list[ConflictItem],
+    eco_plan: list[EcoAction],
+    eco_idx: int,
+    vdd_nets: set[str],
+    mcu_pins_by_net: dict[str, list[str]],
+    chip_family: str = "",
+) -> tuple[int, dict[str, Any]]:
+    """Run board-level electrical feasibility & derating rules (Rules 9, 13, 14, 15, 16).
+
+    Works seamlessly on BOTH full MCU boards AND standalone expansion / USB-UART / power boards!
+    """
+    # Rule 9: USB Type-C CC1 / CC2 5.1kΩ Pull-Down Audit
+    active_cc_ic_nets: set[str] = set()
+    for comp in ir.components:
+        dev_u = comp.device_name.upper()
+        is_ic_desig = bool(re.match(r"^U\d+", comp.designator, re.IGNORECASE))
+        if is_ic_desig or any(tok in dev_u for tok in _PD_CONTROLLER_TOKENS):
+            for kp, np in comp.pins.items():
+                if (kp.upper() in ("CC1", "CC2") or kp.upper().startswith(("CC1_", "CC2_"))) and np and not np.upper().startswith("NC"):
+                    active_cc_ic_nets.add(np)
+
+    usbc_cc_status = "na"
+    usbc_connectors: list[str] = []
+    for comp in ir.components:
+        dev_u = comp.device_name.upper()
+        if comp.designator.upper().startswith("U") and not comp.designator.upper().startswith("USB"):
+            continue
+        if any(tok in dev_u for tok in _PD_CONTROLLER_TOKENS):
+            continue
+        pin_keys_up = {k.upper(): k for k in comp.pins}
+        cc_pins = [orig for up, orig in pin_keys_up.items() if up in ("CC1", "CC2") or up.startswith(("CC1_", "CC2_"))]
+        if not cc_pins:
+            continue
+        if not (_USBC_CONN_DESIG_RE.match(comp.designator) or any(t in dev_u for t in ("TYPE-C", "TYPE_C", "USBC", "USB-C", "USB"))):
+            continue
+        usbc_connectors.append(comp.designator)
+        cc_nets_seen: list[tuple[str, str]] = []
+        missing_cc: list[tuple[str, str]] = []
+        for cp in sorted(cc_pins):
+            cnet = comp.pins.get(cp, "")
+            if not cnet or cnet.upper().startswith("NC"):
+                missing_cc.append((cp, cnet or "NC"))
+                continue
+            cc_nets_seen.append((cp, cnet))
+            if cnet in active_cc_ic_nets:
+                continue
+            _, pulldowns, _ = _find_pull_resistors(ir, cnet, extra_vdd_nets=vdd_nets)
+            if not pulldowns and not _is_gnd_net(cnet):
+                missing_cc.append((cp, cnet))
+        if missing_cc:
+            usbc_cc_status = "missing_5k1"
+            miss_desc = ", ".join(f"{p}({n})" for p, n in missing_cc)
+            first_eco: EcoAction | None = None
+            for cp_name, cc_net in missing_cc:
+                target_net = cc_net if (cc_net and not cc_net.upper().startswith("NC")) else f"{comp.designator}_{cp_name}"
+                eco = EcoAction(
+                    action_id=f"ECO-{eco_idx:03d}",
+                    action_type="add_pulldown_resistor",
+                    target_designator=comp.designator,
+                    net_name=target_net,
+                    from_pin=cp_name,
+                    resistor_value="5.1k",
+                    rationale=f"为 USB Type-C {comp.designator}.{cp_name} ({target_net}) 补充独立 5.1kΩ 下拉电阻至 GND（USB-PD Sink Rd 识别）",
+                )
+                eco_idx += 1
+                eco_plan.append(eco)
+                if first_eco is None:
+                    first_eco = eco
+            conflicts.append(
+                ConflictItem(
+                    code="PB-USBC-CC-009",
+                    severity="CRITICAL",
+                    title=f"USB Type-C {comp.designator} 的 CC 引脚缺失 5.1kΩ 对地下拉电阻（C-to-C 线插电无供电）",
+                    designator=comp.designator,
+                    mcu_pin=None,
+                    net_name=missing_cc[0][1],
+                    detail=f"检测到 Type-C 接口 {comp.designator} 的 {miss_desc} 未接对地 5.1kΩ 下拉电阻。使用双头 C-to-C 数据线接电脑或 PD 充电器时，供电端无法识别受电设备（Rd），板卡将输出 0V 完全无法通电！",
+                    datasheet_ref="USB Type-C Spec R2.1 §4.5.1 (UFP Sink Rd = 5.1kΩ ±1% independently on CC1 & CC2)",
+                    suggested_eco=first_eco,
+                )
+            )
+        elif len(cc_nets_seen) >= 2 and len({n for _, n in cc_nets_seen}) == 1:
+            usbc_cc_status = "shared_cc_warn"
+            shared_net = cc_nets_seen[0][1]
+            conflicts.append(
+                ConflictItem(
+                    code="PB-USBC-CC-SHARED",
+                    severity="WARNING",
+                    title=f"USB Type-C {comp.designator} 的 CC1 与 CC2 短接共用电阻（E-Marker 线材不供电风险）",
+                    designator=comp.designator,
+                    net_name=shared_net,
+                    detail=f"{comp.designator} 的 CC1 与 CC2 并入同一网络 {shared_net}。普通线材可用，但插入带 E-Marker 芯片的 100W C-to-C 线时易触发 Ra/Rd 误判导致 0V 不供电，建议 CC1/CC2 各自独立接一颗 5.1kΩ 下拉电阻。",
+                    datasheet_ref="USB Type-C Spec R2.1 §4.5.1 (Independent Rd resistors for e-marked cables)",
+                )
+            )
+        elif usbc_cc_status == "na":
+            usbc_cc_status = "ok"
+
+    # Rule 13: LDO / Regulator Input Over-Voltage & Dropout Feasibility Check
+    ldos_checked = 0
+    for comp in ir.components:
+        dev_u = comp.device_name.upper()
+        matched_spec = next((sp for sp in _LDO_SPECS if sp[0] in dev_u), None)
+        if not matched_spec:
+            continue
+        ldos_checked += 1
+        tok, vin_max, dropout, vout_hint = matched_spec
+        vin_net = next((n for p, n in comp.pins.items() if p.upper() in ("VIN", "IN", "VI", "VDD_IN")), "")
+        vout_net = next((n for p, n in comp.pins.items() if p.upper() in ("VOUT", "OUT", "VO")), "")
+        v_in = _parse_rail_voltage(vin_net)
+        v_out = _parse_rail_voltage(vout_net) or vout_hint or (3.3 if ("3.3" in dev_u or "33" in dev_u) else None)
+        if v_in is not None and v_in > vin_max:
+            conflicts.append(
+                ConflictItem(
+                    code="PB-LDO-VIN-013",
+                    severity="CRITICAL",
+                    title=f"稳压芯片 {comp.designator}({comp.device_name}) 输入过压（{vin_net}≈{v_in:g}V > 上限 {vin_max:g}V，通电必烧！）",
+                    designator=comp.designator,
+                    net_name=vin_net,
+                    detail=f"{tok} 系列 LDO 最大允许输入电压仅 {vin_max:g}V，但 VIN 引脚接入了高压供电轨 {vin_net}（≈{v_in:g}V），上电瞬间将击穿稳压芯片并可能串烧后级主控！请改用宽压 DC-DC 降压芯片（如 MP2315 / TPS5430 / XL1509）或降低输入轨电压。",
+                    datasheet_ref=f"{tok} LDO Absolute Maximum Ratings (Vin_max = {vin_max:g}V)",
+                )
+            )
+        elif v_in is not None and v_out is not None and v_in < (v_out + dropout - 0.05):
+            conflicts.append(
+                ConflictItem(
+                    code="PB-LDO-VIN-013",
+                    severity="CRITICAL",
+                    title=f"稳压芯片 {comp.designator}({comp.device_name}) 输入压差不足（{vin_net}≈{v_in:g}V 无法稳出 {v_out:g}V）",
+                    designator=comp.designator,
+                    net_name=vin_net,
+                    detail=f"{tok} 压差至少需 {dropout:g}V，稳压输出 {v_out:g}V 要求输入电压 ≥ {v_out + dropout:.2f}V，但当前 VIN 仅接 {vin_net}（≈{v_in:g}V），实板将严重掉压导致主控反复欠压重启！",
+                    datasheet_ref=f"{tok} Dropout Voltage Spec (Vdo >= {dropout:g}V)",
+                )
+            )
+
+    # Rule 14: Discrete LED Missing Current-Limiting Resistor / Over-Current Burn Audit
+    leds_checked = 0
+    for comp in ir.components:
+        dev_u = comp.device_name.upper()
+        is_smart_led = any(k in dev_u for k in ("WS2812", "SK6812", "APA102", "NEOPIXEL", "ARGB", "LED_RGB"))
+        if is_smart_led or len(comp.pins) != 2:
+            continue
+        if comp.role != "led" and not comp.designator.upper().startswith("LED"):
+            continue
+        leds_checked += 1
+        p_nets = list(comp.pins.values())
+        n1, n2 = p_nets[0], p_nets[1]
+        if not n1 or not n2 or n1.upper().startswith("NC") or n2.upper().startswith("NC"):
+            continue
+        # Check if either side connects through a series resistor
+        def _is_power_rail(nt: str) -> bool:
+            return _is_power_net(nt, vdd_nets) or _is_5v_net(nt)
+
+        def _is_direct_rail_or_gpio(nt: str) -> bool:
+            return _is_gnd_net(nt) or _is_power_rail(nt) or nt in mcu_pins_by_net
+
+        if _is_direct_rail_or_gpio(n1) and _is_direct_rail_or_gpio(n2):
+            is_rail_short = (_is_power_rail(n1) and _is_gnd_net(n2)) or (_is_power_rail(n2) and _is_gnd_net(n1))
+            conflicts.append(
+                ConflictItem(
+                    code="PB-LED-CUR-014",
+                    severity="CRITICAL" if is_rail_short else "WARNING",
+                    title=(
+                        f"发光二极管 {comp.designator} 直连供电轨与地（缺失限流电阻，通电必烧灯！）"
+                        if is_rail_short
+                        else f"发光二极管 {comp.designator} 直连主控 GPIO（建议串联 330Ω–1kΩ 限流电阻）"
+                    ),
+                    designator=comp.designator,
+                    net_name=f"{n1}/{n2}",
+                    detail=f"普通 2 脚 LED {comp.designator}({comp.device_name}) 两端直接跨接在 {n1} 与 {n2} 之间，未检出串联限流电阻。建议串联 330Ω–2kΩ 限流电阻以防过流烧灯或损伤主控 GPIO 驱动口。",
+                    datasheet_ref="LED Forward Current Limiting Guideline (I_f <= 10-20mA)",
+                )
+            )
+        else:
+            # Check if the series resistor on the intermediate net is dangerously tiny (< 47Ω)
+            for mid_net in (n1, n2):
+                if _is_direct_rail_or_gpio(mid_net):
+                    continue
+                for r_comp in ir.components:
+                    if r_comp.role != "resistor" or mid_net not in r_comp.pins.values():
+                        continue
+                    ohms = _parse_ohms(r_comp.value)
+                    if ohms is not None and ohms < 47.0:
+                        conflicts.append(
+                            ConflictItem(
+                                code="PB-LED-CUR-014",
+                                severity="CRITICAL",
+                                title=f"发光二极管 {comp.designator} 限流电阻 {r_comp.designator}({r_comp.value}) 阻值过小（过流烧灯风险）",
+                                designator=comp.designator,
+                                net_name=mid_net,
+                                detail=f"LED {comp.designator} 串联的限流电阻 {r_comp.designator} 仅 {ohms:g}Ω（< 47Ω），在 3.3V/5V 供电下电流将超过 30–100mA 导致烧灯或烧坏主控 GPIO！建议更换为 330Ω–2kΩ。",
+                                datasheet_ref="LED Forward Current Limiting Guideline (R_series >= 100Ω)",
+                            )
+                        )
+                        break
+
+    # Rule 15: USB-UART Auto-Download Chip Engineering Feasibility Check (CH340E / CH340N lacks DTR#!)
+    for comp in ir.components:
+        dev_u = comp.device_name.upper()
+        is_no_dtr_ch340 = any(tok in dev_u for tok in ("CH340E", "CH340N"))
+        if not is_no_dtr_ch340:
+            continue
+        has_dtr_pin = any("DTR" in p.upper() for p in comp.pins)
+        wants_autodl = chip_family == "esp32" or any("DTR" in n.upper() or "BOOT" in n.upper() for n in ir.nets)
+        if not has_dtr_pin and wants_autodl:
+            conflicts.append(
+                ConflictItem(
+                    code="PB-AUTODL-FEAS-015",
+                    severity="WARNING",
+                    title=f"工程可行性提示：{comp.designator}({comp.device_name}) 缺少 DTR# 引脚，无法实现免按键自动下载",
+                    designator=comp.designator,
+                    detail=f"{comp.device_name} 精简封装未引出 DTR# 脚（仅有 RTS#/TNOW），无法搭建 ESP32/ESP8266 经典的 DTR+RTS 一键自动下载复位电路。若需免按键自动烧录，建议换型为内置晶振且支持 DTR#+RTS# 的 CH340C / CH340X (LCSC C3035748, MSOP-10) / CH343P，或确保板卡预留物理 BOOT+EN 按键。",
+                    datasheet_ref="WCH CH340E/CH340N vs CH340X/CH340C Pinout Comparison",
+                )
+            )
+
+    # Rule 16: Power Rail Capacitor Voltage Derating Audit (prevent MLCC breakdown on 5V/12V/24V rails!)
+    caps_derate_checked = 0
+    for comp in ir.components:
+        if comp.role != "capacitor":
+            continue
+        m_v = _CAP_VOLT_RE.search(f"{comp.value} {comp.device_name}")
+        if not m_v:
+            continue
+        v_rated = float(m_v.group(1))
+        rail_vols = [(n, _parse_rail_voltage(n)) for n in comp.pins.values()]
+        rail_vols = [(n, v) for n, v in rail_vols if v is not None]
+        if not rail_vols:
+            continue
+        caps_derate_checked += 1
+        max_rail, v_rail = max(rail_vols, key=lambda kv: kv[1])
+        if v_rated <= v_rail:
+            conflicts.append(
+                ConflictItem(
+                    code="PB-CAP-DERATE-016",
+                    severity="CRITICAL",
+                    title=f"电容 {comp.designator} 耐压不足（额定 {v_rated:g}V ≤ {max_rail}≈{v_rail:g}V，通电必击穿冒烟！）",
+                    designator=comp.designator,
+                    net_name=max_rail,
+                    detail=f"电容 {comp.designator}({comp.value or comp.device_name}) 额定耐压仅 {v_rated:g}V，但跨接在 {max_rail}（≈{v_rail:g}V）供电轨上，通电将直接击穿短路冒烟！请至少选用 ≥ {round(v_rail * 1.5)}V 耐压电容。",
+                    datasheet_ref="MLCC Voltage Derating Standard (>= 1.5x–2.0x nominal rail voltage)",
+                )
+            )
+        elif v_rail >= 5.0 and v_rated < v_rail * 1.5:
+            conflicts.append(
+                ConflictItem(
+                    code="PB-CAP-DERATE-016",
+                    severity="WARNING",
+                    title=f"电容 {comp.designator} 高压轨耐压降额余量不足（{max_rail}≈{v_rail:g}V 使用 {v_rated:g}V 电容）",
+                    designator=comp.designator,
+                    net_name=max_rail,
+                    detail=f"在 {max_rail}（≈{v_rail:g}V）电源轨上使用 {v_rated:g}V 贴片电容安全余量低于 1.5×，直流偏置会导致有效容值大幅衰减并增加浪涌击穿风险。建议升级至 ≥ {round(v_rail * 1.5)}V（如 10V/25V/50V）。",
+                    datasheet_ref="MLCC Voltage Derating Standard (>= 1.5x nominal rail voltage)",
+                )
+            )
+
+    return eco_idx, {
+        "usbc_connectors": usbc_connectors,
+        "usbc_cc_status": usbc_cc_status,
+        "ldos_checked": ldos_checked,
+        "leds_checked": leds_checked,
+        "caps_derate_checked": caps_derate_checked,
+    }
+
+
 def check_hardware_conflicts(
     ir: SemanticNetlistIR,
     registry: ChipRegistry | None = None,
 ) -> CheckReport:
-    """Deterministic hardware-software electrical & pin-mux safety checker."""
+    """Deterministic hardware-software electrical, flashing & engineering feasibility checker (16 rules)."""
     reg = registry or ChipRegistry()
     conflicts: list[ConflictItem] = []
     eco_plan: list[EcoAction] = []
@@ -124,13 +452,24 @@ def check_hardware_conflicts(
 
     chip_data = reg.resolve(ir.mcu_chip)
     if not ir.mcu_designator or not chip_data:
-        return CheckReport(
-            project_name=ir.project_name,
-            mcu_chip=ir.mcu_chip,
-            passed=False,
-            critical_count=1,
-            warning_count=0,
-            conflicts=[
+        # Support standalone expansion / USB-UART / power boards cleanly while preserving PB-MCU-000 compatibility!
+        has_board_circuitry = any(
+            c.role in ("connector", "led", "power")
+            or any(k in c.device_name.upper() for k in ("TYPE-C", "USB", "CH340", "CP210", "AMS1117", "ME6211", "XC6206"))
+            for c in ir.components
+        )
+        if has_board_circuitry and not ir.mcu_chip:
+            conflicts.append(
+                ConflictItem(
+                    code="PB-MCU-000",
+                    severity="INFO",
+                    title="独立扩展板 / 接口子板模式（未含主控芯片，已自动执行板级电源/Type-C/LDO/LED 体检）",
+                    designator="BOARD",
+                    detail="当前图纸未包含主控 MCU，PinBridge 已自动切换为板级工程可行性体检模式（核查 Type-C CC 5.1kΩ、LDO 耐压、LED 限流电阻、CH340 自动下载可行性与电容耐压降额）。",
+                )
+            )
+        else:
+            conflicts.append(
                 ConflictItem(
                     code="PB-MCU-000",
                     severity="CRITICAL",
@@ -138,8 +477,34 @@ def check_hardware_conflicts(
                     designator=ir.mcu_designator or "UNKNOWN",
                     detail=f"工程中主控 `{ir.mcu_chip}` 未在 chips/ 约束库中注册，请补充对应芯片 JSON 约束。",
                 )
-            ],
-            summary="未识别主控芯片，已阻断固件生成。",
+            )
+        eco_idx, b_meta = _audit_board_level_feasibility(ir, conflicts, eco_plan, eco_idx, set(), {}, "")
+        crit = sum(1 for c in conflicts if c.severity == "CRITICAL")
+        warn = sum(1 for c in conflicts if c.severity == "WARNING")
+        passed = crit == 0
+        return CheckReport(
+            project_name=ir.project_name,
+            mcu_chip=ir.mcu_chip,
+            passed=passed,
+            critical_count=crit,
+            warning_count=warn,
+            conflicts=conflicts,
+            eco_plan=eco_plan,
+            flash_health={
+                "status": "blocked" if not passed else ("ready" if b_meta["usbc_cc_status"] == "ok" else "expansion_board"),
+                "channels": [],
+                "usbc_connectors": b_meta["usbc_connectors"],
+                "usbc_cc_status": b_meta["usbc_cc_status"],
+                "reset_circuit_status": "na",
+                "uart_bridge": None,
+                "recommended_tool": "板级硬件体检（无主控）",
+                "recommended_cmd": "—",
+            },
+            summary=(
+                f"板级工程可行性体检通过（0 致命冲突，{warn} 条提示，已核验 Type-C CC / LDO / LED / 电容降额）。"
+                if passed
+                else f"拦截到 {crit} 项致命板级/主控问题（{warn} 条警告），请先处理后再打样。"
+            ),
         )
 
     mcu_comp = next(c for c in ir.components if c.designator == ir.mcu_designator)
@@ -562,94 +927,18 @@ def check_hardware_conflicts(
                         found.extend(mcu_net_to_pins[other_net])
         return found
 
-    # Rule 9: USB Type-C CC1 / CC2 5.1kΩ Pull-Down Audit (0V Dead Board Prevention on C-to-C Cables!)
-    # Identify active USB-C CC/PD controller ICs (e.g. U17 FUSB303, CH224K, TUSB320) — NEVER match USB1/USB2 connectors!
-    active_cc_ic_nets: set[str] = set()
-    for comp in ir.components:
-        dev_u = comp.device_name.upper()
-        is_ic_desig = bool(re.match(r"^U\d+", comp.designator, re.IGNORECASE))
-        if is_ic_desig or any(tok in dev_u for tok in _PD_CONTROLLER_TOKENS):
-            for kp, np in comp.pins.items():
-                if (kp.upper() in ("CC1", "CC2") or kp.upper().startswith(("CC1_", "CC2_"))) and np and not np.upper().startswith("NC"):
-                    active_cc_ic_nets.add(np)
-
-    usbc_cc_status = "na"
-    usbc_connectors: list[str] = []
-    for comp in ir.components:
-        dev_u = comp.device_name.upper()
-        # Skip active ICs (U*) / PD controllers — only audit physical Type-C receptacles!
-        if comp.designator.upper().startswith("U") and not comp.designator.upper().startswith("USB"):
-            continue
-        if any(tok in dev_u for tok in _PD_CONTROLLER_TOKENS):
-            continue
-        pin_keys_up = {k.upper(): k for k in comp.pins}
-        cc_pins = [orig for up, orig in pin_keys_up.items() if up in ("CC1", "CC2") or up.startswith(("CC1_", "CC2_"))]
-        if not cc_pins:
-            continue
-        if not (_USBC_CONN_DESIG_RE.match(comp.designator) or any(t in dev_u for t in ("TYPE-C", "TYPE_C", "USBC", "USB-C", "USB"))):
-            continue
-        usbc_connectors.append(comp.designator)
-        cc_nets_seen: list[tuple[str, str]] = []
-        missing_cc: list[tuple[str, str]] = []
-        for cp in sorted(cc_pins):
-            cnet = comp.pins.get(cp, "")
-            if not cnet or cnet.upper().startswith("NC"):
-                missing_cc.append((cp, cnet or "NC"))
-                continue
-            cc_nets_seen.append((cp, cnet))
-            if cnet in active_cc_ic_nets:
-                continue  # Managed by active USB-C CC/PD controller IC (e.g. FUSB303 / CH224K)
-            _, pulldowns, _ = _find_pull_resistors(ir, cnet, extra_vdd_nets=vdd_nets_on_mcu)
-            if not pulldowns and not _is_gnd_net(cnet):
-                missing_cc.append((cp, cnet))
-        if missing_cc:
-            usbc_cc_status = "missing_5k1"
-            miss_desc = ", ".join(f"{p}({n})" for p, n in missing_cc)
-            first_eco: EcoAction | None = None
-            for cp_name, cc_net in missing_cc:
-                target_net = cc_net if (cc_net and not cc_net.upper().startswith("NC")) else f"{comp.designator}_{cp_name}"
-                eco = EcoAction(
-                    action_id=f"ECO-{eco_idx:03d}",
-                    action_type="add_pulldown_resistor",
-                    target_designator=comp.designator,
-                    net_name=target_net,
-                    from_pin=cp_name,
-                    resistor_value="5.1k",
-                    rationale=f"为 USB Type-C {comp.designator}.{cp_name} ({target_net}) 补充独立 5.1kΩ 下拉电阻至 GND（USB-PD Sink Rd 识别）",
-                )
-                eco_idx += 1
-                eco_plan.append(eco)
-                if first_eco is None:
-                    first_eco = eco
-            conflicts.append(
-                ConflictItem(
-                    code="PB-USBC-CC-009",
-                    severity="CRITICAL",
-                    title=f"USB Type-C {comp.designator} 的 CC 引脚缺失 5.1kΩ 对地下拉电阻（C-to-C 线插电无供电）",
-                    designator=comp.designator,
-                    mcu_pin=None,
-                    net_name=missing_cc[0][1],
-                    detail=f"检测到 Type-C 接口 {comp.designator} 的 {miss_desc} 未接对地 5.1kΩ 下拉电阻。使用双头 C-to-C 数据线接电脑或 PD 充电器时，供电端无法识别受电设备（Rd），板卡将输出 0V 完全无法通电！",
-                    datasheet_ref="USB Type-C Spec R2.1 §4.5.1 (UFP Sink Rd = 5.1kΩ ±1% independently on CC1 & CC2)",
-                    suggested_eco=first_eco,
-                )
-            )
-        elif len(cc_nets_seen) >= 2 and len({n for _, n in cc_nets_seen}) == 1:
-            usbc_cc_status = "shared_cc_warn"
-            shared_net = cc_nets_seen[0][1]
-            conflicts.append(
-                ConflictItem(
-                    code="PB-USBC-CC-SHARED",
-                    severity="WARNING",
-                    title=f"USB Type-C {comp.designator} 的 CC1 与 CC2 短接共用电阻（E-Marker 线材不供电风险）",
-                    designator=comp.designator,
-                    net_name=shared_net,
-                    detail=f"{comp.designator} 的 CC1 与 CC2 并入同一网络 {shared_net}。普通线材可用，但插入带 E-Marker 芯片的 100W C-to-C 线时易触发 Ra/Rd 误判导致 0V 不供电，建议 CC1/CC2 各自独立接一颗 5.1kΩ 下拉电阻。",
-                    datasheet_ref="USB Type-C Spec R2.1 §4.5.1 (Independent Rd resistors for e-marked cables)",
-                )
-            )
-        elif usbc_cc_status == "na":
-            usbc_cc_status = "ok"
+    # Rules 9, 13, 14, 15, 16: Board-Level Power, USB-C CC, LDO, LED, Auto-Download Feasibility & Cap Derating
+    eco_idx, b_meta = _audit_board_level_feasibility(
+        ir,
+        conflicts,
+        eco_plan,
+        eco_idx,
+        vdd_nets_on_mcu,
+        mcu_net_to_pins,
+        (chip_data.get("family") or "").lower(),
+    )
+    usbc_connectors = b_meta["usbc_connectors"]
+    usbc_cc_status = b_meta["usbc_cc_status"]
 
     # Rule 10: MCU Reset Pin (EN / CHIP_PU / NRST / RST / RUN) Power-On & Reset Circuit Check
     reset_circuit_status = "na"
@@ -895,7 +1184,16 @@ def check_hardware_conflicts(
     else:
         rec_tool, rec_cmd = "PlatformIO CLI", "pio run -t upload"
 
-    flash_blocker_codes = {"PB-USBC-CC-009", "PB-RST-010", "PB-UART-SWAP-011", "PB-STRAP-001", "PB-STRAP-002", "PB-RSV-001", "PB-PWR-SHORT-007"}
+    flash_blocker_codes = {
+        "PB-USBC-CC-009",
+        "PB-RST-010",
+        "PB-UART-SWAP-011",
+        "PB-STRAP-001",
+        "PB-STRAP-002",
+        "PB-RSV-001",
+        "PB-PWR-SHORT-007",
+        "PB-LDO-VIN-013",
+    }
     has_flash_blocker = any(c.severity == "CRITICAL" and c.code in flash_blocker_codes for c in conflicts)
     flash_health: dict[str, Any] = {
         "status": "blocked" if has_flash_blocker else ("ready" if flash_channels else "minimal_module"),

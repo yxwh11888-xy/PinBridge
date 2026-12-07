@@ -192,3 +192,56 @@ def test_realworld_pmic_rail_pd_ic_series_damping_and_card_slot_regressions():
         if c.designator == "U13":
             c.pins["TXD"], c.pins["RXD"] = c.pins["RXD"], c.pins["TXD"]
     assert any(c.code == "PB-UART-SWAP-011" and c.designator == "U13" for c in check_hardware_conflicts(ir_swap).conflicts)
+
+
+def test_engineering_feasibility_ldo_led_autodl_cap_derating_and_expansion_mode():
+    """Verify Rules 13-16 (LDO Vin/Dropout, LED current limit, CH340E DTR feasibility, Cap derating) + non-MCU expansion mode."""
+    # 1. Healthy standalone expansion board (like ESP-Ditto expansion board: Type-C 5.1k + LED w/ 2kΩ, no MCU)
+    exp_ir = SemanticNetlistIR(
+        project_name="esp_ditto_expansion_clean",
+        project_path="mem",
+        components=[
+            ComponentInfo(id="1", designator="USB1", device_name="TYPE-C 16PIN", role="connector", pins={"CC1": "NET_2", "CC2": "NET_4", "VBUS": "VBUS", "GND": "GND"}),
+            ComponentInfo(id="2", designator="R1", device_name="R0402", value="5.1kΩ", role="resistor", pins={"1": "NET_2", "2": "GND"}),
+            ComponentInfo(id="3", designator="R2", device_name="R0402", value="5.1kΩ", role="resistor", pins={"1": "NET_4", "2": "GND"}),
+            ComponentInfo(id="4", designator="LED1", device_name="XL-1608UBC-04", role="led", pins={"A": "VOUT", "K": "NET_5"}),
+            ComponentInfo(id="5", designator="R5", device_name="R0402", value="2kΩ", role="resistor", pins={"1": "NET_5", "2": "GND"}),
+            ComponentInfo(id="6", designator="U_LDO", device_name="AMS1117-3.3", role="power", pins={"VIN": "VBUS", "VOUT": "3V3", "GND": "GND"}),
+            ComponentInfo(id="7", designator="C1", device_name="C0603_10uF_16V", value="10uF 16V", role="capacitor", pins={"1": "VBUS", "2": "GND"}),
+        ],
+    )
+    rep_ok = check_hardware_conflicts(exp_ir)
+    assert rep_ok.passed is True
+    assert rep_ok.critical_count == 0
+    assert rep_ok.flash_health["usbc_cc_status"] == "ok"
+
+    # 2. Faulty board triggering all 4 new Rules 13-16 simultaneously!
+    bad_ir = SemanticNetlistIR(
+        project_name="feasibility_faults_board",
+        project_path="mem",
+        mcu_designator="U1",
+        mcu_chip="ESP32-S3",
+        components=[
+            ComponentInfo(id="1", designator="U1", device_name="ESP32-S3", role="mcu", pins={"3V3": "3V3", "GND": "GND"}),
+            # Rule 13: 12V into ME6211 (max 6V!) + 3V3 into AMS1117-3.3 (dropout!)
+            ComponentInfo(id="2", designator="U2", device_name="ME6211C33M5G", role="power", pins={"VIN": "12V_IN", "VOUT": "3V3", "GND": "GND"}),
+            ComponentInfo(id="3", designator="U3", device_name="AMS1117-3.3", role="power", pins={"VIN": "3V3", "VOUT": "3V3_B", "GND": "GND"}),
+            # Rule 14: LED direct across VOUT-GND + LED with tiny 10Ω resistor
+            ComponentInfo(id="4", designator="LED1", device_name="LED_BLUE", role="led", pins={"A": "VOUT", "K": "GND"}),
+            ComponentInfo(id="5", designator="LED2", device_name="LED_RED", role="led", pins={"A": "VOUT", "K": "NET_L2"}),
+            ComponentInfo(id="6", designator="R_TINY", device_name="R0402", value="10Ω", role="resistor", pins={"1": "NET_L2", "2": "GND"}),
+            # Rule 15: CH340E (no DTR# pin) paired with ESP32-S3
+            ComponentInfo(id="7", designator="U4", device_name="CH340E", role="peripheral", pins={"TXD": "N1", "RXD": "N2", "RTS#": "N3", "GND": "GND"}),
+            # Rule 16: 10V cap on 12V rail (CRITICAL) + 6.3V cap on 5V rail (WARNING)
+            ComponentInfo(id="8", designator="C1", device_name="C0603", value="10uF 10V", role="capacitor", pins={"1": "12V_IN", "2": "GND"}),
+            ComponentInfo(id="9", designator="C2", device_name="C0603", value="10uF 6.3V", role="capacitor", pins={"1": "5V", "2": "GND"}),
+        ],
+    )
+    rep_bad = check_hardware_conflicts(bad_ir)
+    assert rep_bad.passed is False
+    codes = {c.code for c in rep_bad.conflicts}
+    assert {"PB-LDO-VIN-013", "PB-LED-CUR-014", "PB-AUTODL-FEAS-015", "PB-CAP-DERATE-016"}.issubset(codes)
+    assert sum(1 for c in rep_bad.conflicts if c.code == "PB-LDO-VIN-013") == 2
+    assert sum(1 for c in rep_bad.conflicts if c.code == "PB-LED-CUR-014" and c.severity == "CRITICAL") == 2
+    assert any(c.code == "PB-CAP-DERATE-016" and c.severity == "CRITICAL" for c in rep_bad.conflicts)
+    assert any(c.code == "PB-CAP-DERATE-016" and c.severity == "WARNING" for c in rep_bad.conflicts)

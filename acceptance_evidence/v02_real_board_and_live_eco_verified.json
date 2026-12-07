@@ -25,7 +25,24 @@
     "destructive_sabotage_tests": {
       "remove_R33_5k1_on_USB1_CC1_caught_PB_USBC_CC_009": true,
       "short_U4_CHIP_PU_to_GND_caught_PB_RST_010": true,
-      "swap_U13_CH343P_TXD_RXD_across_499R_caught_PB_UART_SWAP_011": true
+      "swap_U13_CH343P_TXD_RXD_across_499R_caught_PB_UART_SWAP_011": true,
+      "inject_CH340E_no_DTR_caught_PB_AUTODL_FEAS_015": true,
+      "inject_10V_cap_on_12V_rail_caught_PB_CAP_DERATE_016": true
+    }
+  },
+  "user_exported_esp_ditto_expansion_board": {
+    "source": "OSHWHub ESP-Ditto 滴豆扩展板 (P1.SCH_ESP_Ditto_Expansion_Board_V1_0)",
+    "components_count": 14,
+    "nets_count": 19,
+    "mode": "standalone_expansion_board",
+    "clean_board_passed": true,
+    "clean_critical_count": 0,
+    "usbc_cc_status": "ok",
+    "destructive_sabotage_tests": {
+      "remove_R1_5k1_CC1_caught_PB_USBC_CC_009": true,
+      "short_LED1_direct_VOUT_GND_caught_PB_LED_CUR_014": true,
+      "shrink_R5_to_10ohm_overcurrent_caught_PB_LED_CUR_014": true,
+      "inject_12V_into_ME6211_max6V_LDO_caught_PB_LDO_VIN_013": true
     }
   },
   "live_lceda_pro_v4_1_126_flash_power_eco": {
