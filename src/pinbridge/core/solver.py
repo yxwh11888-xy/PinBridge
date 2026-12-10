@@ -12,15 +12,17 @@ from pinbridge.core.models import (
     SemanticNetlistIR,
 )
 
-POWER_NET_TOKENS = ("3V3", "VCC", "VDD", "DCDC", "LDO", "VSYS", "VIO", "VOUT", "1V8", "2V8")
+POWER_NET_TOKENS = ("3V3", "3.3V", "VCC", "VDD", "DCDC", "LDO", "VSYS", "VIO", "VOUT", "1V8", "1.8V", "2V8", "2.8V")
 GND_NET_TOKENS = ("GND", "VSS", "PGND", "AGND")
 HIGH_VOLT_TOKENS = ("5V", "VBUS", "12V", "24V")
 _CAP_DESIG_RE = re.compile(r"^C\d+", re.IGNORECASE)
-_SERIES_OHM_RE = re.compile(r"^(?:0|0R|0Ω|R0|[1-9]\d?[RΩ]?|100[RΩ]?)$", re.IGNORECASE)
 _USBC_CONN_DESIG_RE = re.compile(r"^(?:USB|J|CN|CON|P|TYPEC)\d*", re.IGNORECASE)
 _PD_CONTROLLER_TOKENS = ("FUSB30", "CH224", "TUSB32", "STUSB", "TPS258", "TPS659", "IP272", "SC200", "SW351", "LDR60", "HUSB23")
 _CAP_VOLT_RE = re.compile(r"(?:^|[\s_/-])(4|6\.3|10|16|25|35|50|63|100)\s*V(?:$|[\s_/-])", re.IGNORECASE)
 _OHM_VAL_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*([kKmM]?)\s*[RΩrω]?\s*$")
+_MILLIOHM_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*m\s*(?:R|Ω|ohm|ω)?\s*$")
+_PKG_PREFIX_RE = re.compile(r"^(?:R)?(?:0201|0402|0603|0805|1206|1210|2512)[_\s-]+", re.IGNORECASE)
+_PKG_SUFFIX_RE = re.compile(r"(?:[_\s]+(?:0201|0402|0603|0805|1206|1210|2512)|\s*[±+-]?\s*\d+(?:\.\d+)?%|\s*\d+/\d+\s*W|\s*\d+(?:\.\d+)?\s*m?W).*$", re.IGNORECASE)
 
 # Known LDO voltage ratings: (token, vin_max_V, dropout_V, vout_hint_V_or_None)
 _LDO_SPECS: tuple[tuple[str, float, float, float | None], ...] = (
@@ -39,65 +41,101 @@ _LDO_SPECS: tuple[tuple[str, float, float, float | None], ...] = (
 
 
 def _parse_rail_voltage(net_name: str) -> float | None:
-    """Infer nominal DC voltage from standard schematic power net names (e.g. 24V, 12V_IN, 5V_VBUS, VCC_3V3)."""
-    u = (net_name or "").upper()
+    """Infer nominal DC voltage from schematic power net names (+5V, +12V_IN, +3.3V, VBUS, DC12V, V5_USB, VBAT, etc.)."""
+    u = (net_name or "").strip().upper()
     if not u or _is_gnd_net(u):
         return None
-    if re.search(r"(?:^|_)24V(?:$|_)", u) or u == "24V":
+    # Match voltage tokens bounded by start/end or non-alphanumeric delimiters (+, _, -, /, space)
+    b_l = r"(?:^|[^A-Z0-9])"
+    b_r = r"(?:$|[^A-Z0-9])"
+    if re.search(rf"{b_l}(?:DC)?24V0?{b_r}|{b_l}V24{b_r}", u):
         return 24.0
-    if re.search(r"(?:^|_)12V(?:$|_)", u) or u == "12V":
+    if re.search(rf"{b_l}(?:DC)?12V0?{b_r}|{b_l}V12{b_r}", u):
         return 12.0
-    if re.search(r"(?:^|_)9V(?:$|_)", u) or u == "9V":
+    if re.search(rf"{b_l}(?:DC)?9V0?{b_r}|{b_l}V9{b_r}", u):
         return 9.0
-    if re.search(r"(?:^|_)(?:5V|5V0|VBUS|USB_5V|5V_VBUS)(?:$|_)", u) or u in ("5V", "VBUS"):
+    if re.search(rf"{b_l}(?:DC)?(?:5V0?|5\.0V|VBUS|V5){b_r}", u):
         return 5.0
-    if re.search(r"(?:^|_)(?:3V3|3\.3V|3V3_SW|VCC_3V3|VDD_3V3)(?:$|_)", u) or u == "3V3":
+    if re.search(rf"{b_l}(?:4V2|4\.2V){b_r}", u):
+        return 4.2
+    if re.search(rf"{b_l}VBAT{b_r}", u):
+        return 3.7
+    if re.search(rf"{b_l}(?:3V3|3\.3V|V3V3){b_r}", u):
         return 3.3
-    if re.search(r"(?:^|_)(?:1V8|1\.8V)(?:$|_)", u) or u == "1V8":
+    if re.search(rf"{b_l}(?:2V8|2\.8V){b_r}", u):
+        return 2.8
+    if re.search(rf"{b_l}(?:1V8|1\.8V){b_r}", u):
         return 1.8
     return None
 
 
 def _parse_ohms(val_str: str) -> float | None:
-    s = (val_str or "").strip()
+    raw = (val_str or "").strip()
+    if not raw:
+        return None
+    # Strip common package prefix/suffix & tolerance/wattage annotations (e.g. "10k±1%", "5.1K_0402", "R0402_10K")
+    s = _PKG_PREFIX_RE.sub("", raw)
+    s = _PKG_SUFFIX_RE.sub("", s).strip()
     if not s:
         return None
-    # Handle European notation like 4K7, 5K1, 2R2
+    # Reject obvious capacitor/inductor values (e.g. 100nF, 10uF, 22pF, 4.7uH)
+    if re.search(r"(?:PF|NF|UF|MF|UH|NH|MH|HZ)$", s, re.IGNORECASE):
+        return None
+    # Handle explicit lowercase milliohms BEFORE uppercasing ("100mR", "50mΩ", "100m")
+    m_milli = _MILLIOHM_RE.match(s)
+    if m_milli:
+        return float(m_milli.group(1)) * 1e-3
+    # Handle leading-R milliohm notation like "R10" (0.1Ω), "R05" (0.05Ω), "R0" (0Ω)
+    m_lead_r = re.match(r"^[rR](\d+)$", s)
+    if m_lead_r:
+        digits = m_lead_r.group(1)
+        return 0.0 if int(digits) == 0 else float(f"0.{digits}")
+    # Handle European notation like 4K7, 5K1, 2R2, 0R0, 10R0, 1M5
     m_eu = re.match(r"^(\d+)[kK](\d+)$", s)
     if m_eu:
         return float(f"{m_eu.group(1)}.{m_eu.group(2)}") * 1000.0
-    m_eur = re.match(r"^(\d+)[rR](\d+)$", s)
+    m_eur = re.match(r"^(\d+)[rRΩω](\d+)$", s)
     if m_eur:
         return float(f"{m_eur.group(1)}.{m_eur.group(2)}")
+    m_eum = re.match(r"^(\d+)M(\d+)$", s)
+    if m_eum:
+        return float(f"{m_eum.group(1)}.{m_eum.group(2)}") * 1_000_000.0
     m = _OHM_VAL_RE.match(s)
     if not m:
         return None
     num = float(m.group(1))
-    unit = m.group(2).upper()
-    if unit == "K":
+    unit = m.group(2)
+    if unit in ("k", "K"):
         return num * 1000.0
     if unit == "M":
         return num * 1_000_000.0
+    if unit == "m":
+        return num * 1e-3
     return num
 
 
 def _is_power_net(net: str, extra_vdd_nets: set[str] | None = None) -> bool:
     if extra_vdd_nets and net in extra_vdd_nets:
         return True
-    u = net.upper()
-    if _is_5v_net(u):
+    u = (net or "").strip().upper().lstrip("+")
+    if not u or _is_gnd_net(u):
+        return False
+    if _is_5v_net(net):
         return False
     return any(t == u or u.startswith(t) or u.endswith(f"_{t}") or f"_{t}_" in u for t in POWER_NET_TOKENS)
 
 
 def _is_gnd_net(net: str) -> bool:
-    u = net.upper()
+    u = (net or "").strip().upper()
     return any(t == u or u.startswith(t) for t in GND_NET_TOKENS)
 
 
 def _is_5v_net(net: str) -> bool:
-    u = net.upper()
-    return any(t == u or u.startswith(t) for t in HIGH_VOLT_TOKENS)
+    v = _parse_rail_voltage(net)
+    if v is not None and v >= 4.5:
+        return True
+    u = (net or "").strip().upper().lstrip("+")
+    return any(t == u or u.startswith(t) or u.endswith(f"_{t}") or f"_{t}_" in u for t in HIGH_VOLT_TOKENS)
 
 
 def _is_mcu_power_pin(pin_name: str) -> bool:
@@ -117,12 +155,13 @@ def _find_pull_resistors(
     hv_pullups: list[tuple[str, str]] = []
     search_nets = {net_name}
     if allow_series_hop:
-        # Traverse 1-hop 0R..100R series isolation/jumper resistors (e.g. R26 0Ω bridging TG28_SCL <-> LP_I2C_SCL)
+        # Traverse 1-hop 0R..100R series isolation/jumper resistors (e.g. 0R, 0R0, 4R7, 22R±1%, 100mR)
         for comp in ir.components:
             if comp.role != "resistor":
                 continue
             vals = list(comp.pins.values())
-            if net_name in vals and _SERIES_OHM_RE.match((comp.value or "").strip()):
+            ohms = _parse_ohms(comp.value or "")
+            if net_name in vals and ohms is not None and 0.0 <= ohms <= 100.0:
                 for other in vals:
                     if other and other != net_name and not _is_gnd_net(other) and not _is_power_net(other, extra_vdd_nets):
                         search_nets.add(other)
@@ -391,42 +430,59 @@ def _audit_board_level_feasibility(
                 )
             )
 
-    # Rule 16: Power Rail Capacitor Voltage Derating Audit (prevent MLCC breakdown on 5V/12V/24V rails!)
+    # Rule 16: Power Rail Capacitor Voltage Derating Audit (physically computes exact DC voltage across cap!)
     caps_derate_checked = 0
     for comp in ir.components:
         if comp.role != "capacitor":
             continue
-        m_v = _CAP_VOLT_RE.search(f"{comp.value} {comp.device_name}")
+        m_v = _CAP_VOLT_RE.search(f"{comp.value or ''} {comp.device_name or ''}")
         if not m_v:
             continue
         v_rated = float(m_v.group(1))
-        rail_vols = [(n, _parse_rail_voltage(n)) for n in comp.pins.values()]
+        pin_nets = [n for n in comp.pins.values() if n]
+        if len(pin_nets) < 2:
+            continue
+        has_gnd = any(_is_gnd_net(n) for n in pin_nets)
+        rail_vols = [(n, _parse_rail_voltage(n)) for n in pin_nets if not _is_gnd_net(n)]
         rail_vols = [(n, v) for n, v in rail_vols if v is not None]
         if not rail_vols:
             continue
+        if has_gnd:
+            # Standard rail-to-GND bypass/bulk cap: DC stress equals the rail voltage
+            max_rail, v_stress = max(rail_vols, key=lambda kv: kv[1])
+        elif len(rail_vols) >= 2:
+            # Inter-rail cap (e.g. 12V to 5V): DC stress equals differential |V_hi - V_lo|!
+            hi_net, v_hi = max(rail_vols, key=lambda kv: kv[1])
+            lo_net, v_lo = min(rail_vols, key=lambda kv: kv[1])
+            v_stress = round(abs(v_hi - v_lo), 2)
+            max_rail = f"{hi_net}↔{lo_net}"
+        else:
+            # One pin is a rail and the other is a floating/switching node (e.g. BST/SW) — skip to avoid false positives
+            continue
+        if v_stress <= 0:
+            continue
         caps_derate_checked += 1
-        max_rail, v_rail = max(rail_vols, key=lambda kv: kv[1])
-        if v_rated <= v_rail:
+        if v_rated <= v_stress:
             conflicts.append(
                 ConflictItem(
                     code="PB-CAP-DERATE-016",
                     severity="CRITICAL",
-                    title=f"电容 {comp.designator} 耐压不足（额定 {v_rated:g}V ≤ {max_rail}≈{v_rail:g}V，通电必击穿冒烟！）",
+                    title=f"电容 {comp.designator} 耐压不足（额定 {v_rated:g}V ≤ {max_rail}≈{v_stress:g}V，通电必击穿冒烟！）",
                     designator=comp.designator,
                     net_name=max_rail,
-                    detail=f"电容 {comp.designator}({comp.value or comp.device_name}) 额定耐压仅 {v_rated:g}V，但跨接在 {max_rail}（≈{v_rail:g}V）供电轨上，通电将直接击穿短路冒烟！请至少选用 ≥ {round(v_rail * 1.5)}V 耐压电容。",
+                    detail=f"电容 {comp.designator}({comp.value or comp.device_name}) 额定耐压仅 {v_rated:g}V，但两端直流压差高达 {max_rail}（≈{v_stress:g}V），通电将直接击穿短路冒烟！请至少选用 ≥ {round(v_stress * 1.5)}V 耐压电容。",
                     datasheet_ref="MLCC Voltage Derating Standard (>= 1.5x–2.0x nominal rail voltage)",
                 )
             )
-        elif v_rail >= 5.0 and v_rated < v_rail * 1.5:
+        elif v_stress >= 5.0 and v_rated < v_stress * 1.5:
             conflicts.append(
                 ConflictItem(
                     code="PB-CAP-DERATE-016",
                     severity="WARNING",
-                    title=f"电容 {comp.designator} 高压轨耐压降额余量不足（{max_rail}≈{v_rail:g}V 使用 {v_rated:g}V 电容）",
+                    title=f"电容 {comp.designator} 高压轨耐压降额余量不足（{max_rail}≈{v_stress:g}V 使用 {v_rated:g}V 电容）",
                     designator=comp.designator,
                     net_name=max_rail,
-                    detail=f"在 {max_rail}（≈{v_rail:g}V）电源轨上使用 {v_rated:g}V 贴片电容安全余量低于 1.5×，直流偏置会导致有效容值大幅衰减并增加浪涌击穿风险。建议升级至 ≥ {round(v_rail * 1.5)}V（如 10V/25V/50V）。",
+                    detail=f"在 {max_rail}（≈{v_stress:g}V）直流压差下使用 {v_rated:g}V 贴片电容安全余量低于 1.5×，直流偏置会导致有效容值大幅衰减并增加浪涌击穿风险。建议升级至 ≥ {round(v_stress * 1.5)}V（如 10V/25V/50V）。",
                     datasheet_ref="MLCC Voltage Derating Standard (>= 1.5x nominal rail voltage)",
                 )
             )

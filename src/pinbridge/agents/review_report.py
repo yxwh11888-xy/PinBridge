@@ -42,8 +42,8 @@ def generate_pre_tapeout_html_report(
     if not check.conflicts:
         rules_html = """
         <div class="banner-ok">
-          <strong>全部确定性电气硬约束与电源完整性校验通过（0 致命冲突 / 0 提醒）</strong>
-          <span>已覆盖：芯片保留脚、Strapping 启动脚、I2C 开漏上拉、重复引脚占用、5V 电平耐压、I2C 地址冲突、电源轨短路与去耦审计。</span>
+          <strong>全部 20 项确定性电气/通电/烧录与器件降额硬约束校验通过（0 致命冲突 / 0 提醒）</strong>
+          <span>已覆盖：芯片保留脚、Strapping 启动脚、I2C 上拉与地址冲突、5V 电平耐压、供电轨短路与去耦、Type-C CC 5.1kΩ、复位电路、CH340 收发与 V3 引脚、USB D+/D- 差分极性、LDO 过压/电流裕量、LED 限流、BOOT0 悬空与电容耐压降额。</span>
         </div>"""
     else:
         rows = []

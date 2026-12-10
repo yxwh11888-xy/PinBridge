@@ -199,16 +199,21 @@ def build_flash_plan(
     """Build exact flashing commands, boot-entry instructions, and safety gate verdict."""
     reg = registry or ChipRegistry()
     chip = reg.resolve(ir.mcu_chip) if ir.mcu_chip else None
-    fam = (chip.get("family") if chip else "esp32").lower()
-    chip_id = (chip.get("chip_id") if chip else (ir.mcu_chip or "UNKNOWN")).upper()
-    pio_board = (chip.get("platformio", {}).get("board") if chip else "esp32-s3-devkitc-1")
+    is_non_mcu_board = not ir.mcu_chip and chip is None
+    fam = "none" if is_non_mcu_board else (chip.get("family") if chip else "esp32").lower()
+    chip_id = "NONE" if is_non_mcu_board else (chip.get("chip_id") if chip else (ir.mcu_chip or "UNKNOWN")).upper()
+    pio_board = "N/A" if is_non_mcu_board else (chip.get("platformio", {}).get("board") if chip else "esp32-s3-devkitc-1")
     port_str = (port or "").strip() or ("COM3" if os.name == "nt" else "/dev/ttyUSB0")
     fw_path = str(Path(firmware_dir).resolve()) if firmware_dir else f"./firmware_out/{ir.project_name}"
 
     tools = detect_flash_tools()
     ports = list_serial_ports()
 
-    if fam == "esp32":
+    if is_non_mcu_board:
+        pio_cmd = "—（独立扩展板 / 接口子板无主控 MCU，无需烧录固件）"
+        raw_cmd = "—"
+        boot_tip = "当前图纸为独立扩展板/外部模块底板，已完成板级 Type-C CC、LDO 耐压、LED 限流与电容降额体检；上电前请先用万用表通断档确认 VBUS/3V3 与 GND 无短路。"
+    elif fam == "esp32":
         esptool_chip = (
             "esp32s3"
             if "S3" in chip_id

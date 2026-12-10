@@ -300,3 +300,64 @@ def test_rules_17_to_20_rf_ldo_ch340_v3_usb_dpdm_boot0_and_lfs_guard(tmp_path: P
     )
     rep_stm = check_hardware_conflicts(ir_stm)
     assert any(c.code == "PB-BOOT0-FLOAT-020" for c in rep_stm.conflicts)
+
+
+def test_cross_model_audit_regressions_plus_rails_milliohm_interrail_cap_and_expansion_flash_plan():
+    """Regression test for real bugs uncovered by adversarial fuzzing & cross-model audit."""
+    from pinbridge.core.solver import (
+        _is_5v_net,
+        _is_power_net,
+        _parse_ohms,
+        _parse_rail_voltage,
+    )
+
+    # 1. Leading '+' power rails (+5V, +3.3V, +12V_IN) and non-prefix HV nets (IN_5V, PWR_12V)
+    assert _parse_rail_voltage("+3.3V") == 3.3
+    assert _parse_rail_voltage("+5V") == 5.0
+    assert _parse_rail_voltage("+12V_IN") == 12.0
+    assert _parse_rail_voltage("V5_USB") == 5.0
+    assert _parse_rail_voltage("VBAT") == 3.7
+    assert _parse_rail_voltage("GPIO12") is None
+    assert _parse_rail_voltage("UART5_TX") is None
+    assert _is_5v_net("+5V") is True
+    assert _is_5v_net("IN_5V") is True
+    assert _is_5v_net("PWR_12V") is True
+    assert _is_power_net("+3.3V") is True
+    assert _is_power_net("+5V") is False
+
+    # 2. Milliohms (100mR = 0.1Ω, NOT 100MΩ!), tolerance & package suffixes, European 0R0/4R7
+    assert _parse_ohms("100mR") == 0.1
+    assert _parse_ohms("50mΩ") == 0.05
+    assert _parse_ohms("10k±1%") == 10000.0
+    assert _parse_ohms("5.1K_0402") == 5100.0
+    assert _parse_ohms("R0402_10K") == 10000.0
+    assert _parse_ohms("0R0") == 0.0
+    assert _parse_ohms("4R7") == 4.7
+    assert _parse_ohms("1M") == 1_000_000.0
+    assert _parse_ohms("100nF") is None
+
+    # 3. Inter-rail capacitor (10V rated across +12V and +5V -> differential 7V < 10V, NOT CRITICAL!)
+    #    vs +12V-to-GND 10V cap (12V >= 10V -> CRITICAL!) + +12V into ME6211 (6V max -> CRITICAL!)
+    ir = SemanticNetlistIR(
+        project_name="plus_rail_and_interrail_cap",
+        project_path="mem",
+        components=[
+            ComponentInfo(id="1", designator="U_LDO", device_name="ME6211C33", role="power", pins={"VIN": "+12V_IN", "VOUT": "+3.3V", "GND": "GND"}),
+            ComponentInfo(id="2", designator="C_INTER", device_name="C0603", value="1uF 10V", role="capacitor", pins={"1": "+12V_IN", "2": "+5V"}),
+            ComponentInfo(id="3", designator="C_BLOW", device_name="C0603", value="10uF 10V", role="capacitor", pins={"1": "+12V_IN", "2": "GND"}),
+            ComponentInfo(id="4", designator="C_BST", device_name="C0402", value="100nF 10V", role="capacitor", pins={"1": "+12V_IN", "2": "SW_NODE"}),
+            ComponentInfo(id="5", designator="LED1", device_name="LED_0603", role="led", pins={"A": "+5V", "K": "NET_L"}),
+            ComponentInfo(id="6", designator="R_SENSE", device_name="R0603", value="100mR", role="resistor", pins={"1": "NET_L", "2": "GND"}),
+        ],
+    )
+    rep = check_hardware_conflicts(ir)
+    assert any(c.code == "PB-LDO-VIN-013" and c.designator == "U_LDO" for c in rep.conflicts)
+    assert any(c.code == "PB-CAP-DERATE-016" and c.designator == "C_BLOW" and c.severity == "CRITICAL" for c in rep.conflicts)
+    assert not any(c.code == "PB-CAP-DERATE-016" and c.designator == "C_INTER" and c.severity == "CRITICAL" for c in rep.conflicts)
+    assert not any(c.code == "PB-CAP-DERATE-016" and c.designator == "C_BST" for c in rep.conflicts)
+    assert any(c.code == "PB-LED-CUR-014" and c.designator == "LED1" for c in rep.conflicts)
+
+    # 4. Standalone non-MCU expansion board flash plan must NOT fake esp32-s3-devkitc-1
+    plan = build_flash_plan(ir, rep)
+    assert plan["family"] == "none"
+    assert plan["pio_board"] == "N/A"
