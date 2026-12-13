@@ -332,6 +332,62 @@ for (const action of ecoPlan) {{
         status: 'applied',
       }});
     }}
+  }} else if (action.action_type === 'fix_hv_pullup_to_3v3' && action.from_pin) {{
+    const {{ comp, pins }} = await getComponentAndGeom(action.target_designator);
+    const hvPin = pins.find(p => p.pinName === action.from_pin || String(p.pinNumber) === String(action.from_pin)) || pins[1] || pins[0];
+    if (hvPin) {{
+      await eda.sch_SourcePrimitiveWire.removePinWires({{ ...identity, primitiveId: comp.primitiveId, pinId: hvPin.pinId }});
+      const [endX, endY] = outwardStub(hvPin, 25);
+      await eda.sch_SourcePrimitiveWire.add({{ ...identity, line: [[hvPin.x, hvPin.y], [endX, endY]], net: action.to_pin || '3V3' }});
+      await eda.sch_SourcePrimitiveAttribute.addNetLabel({{ ...identity, x: endX, y: endY, net: action.to_pin || '3V3' }});
+      applied.push({{
+        action_id: action.action_id,
+        action_type: action.action_type,
+        target: action.target_designator,
+        pin: hvPin.pinName,
+        new_net: action.to_pin || '3V3',
+        mode: 'live_cli_sch_source',
+        status: 'applied',
+      }});
+    }}
+  }} else if (action.action_type === 'split_i2c_bus' && action.to_pin && action.net_name) {{
+    const [newSdaNet, newSclNet] = String(action.net_name).split(',');
+    const [newSdaPin, newSclPin] = String(action.to_pin).split(',');
+    const devCtx = await getComponentAndGeom(action.target_designator);
+    const sdaP = devCtx.pins.find(p => /SDA/i.test(p.pinName));
+    const sclP = devCtx.pins.find(p => /SCL/i.test(p.pinName));
+    if (sdaP && newSdaNet) {{
+      await eda.sch_SourcePrimitiveWire.removePinWires({{ ...identity, primitiveId: devCtx.comp.primitiveId, pinId: sdaP.pinId }});
+      const [ax, ay] = outwardStub(sdaP, 25);
+      await eda.sch_SourcePrimitiveWire.add({{ ...identity, line: [[sdaP.x, sdaP.y], [ax, ay]], net: newSdaNet }});
+      await eda.sch_SourcePrimitiveAttribute.addNetLabel({{ ...identity, x: ax, y: ay, net: newSdaNet }});
+    }}
+    if (sclP && newSclNet) {{
+      await eda.sch_SourcePrimitiveWire.removePinWires({{ ...identity, primitiveId: devCtx.comp.primitiveId, pinId: sclP.pinId }});
+      const [bx, by] = outwardStub(sclP, 25);
+      await eda.sch_SourcePrimitiveWire.add({{ ...identity, line: [[sclP.x, sclP.y], [bx, by]], net: newSclNet }});
+      await eda.sch_SourcePrimitiveAttribute.addNetLabel({{ ...identity, x: bx, y: by, net: newSclNet }});
+    }}
+    if (action.from_pin) {{
+      const mcuCtx = await getComponentAndGeom(action.from_pin);
+      for (const [mpName, mNet] of [[newSdaPin, newSdaNet], [newSclPin, newSclNet]]) {{
+        const mp = mcuCtx.pins.find(p => p.pinName === mpName);
+        if (mp && mNet) {{
+          const [mx, my] = outwardStub(mp, 30);
+          await eda.sch_SourcePrimitiveWire.add({{ ...identity, line: [[mp.x, mp.y], [mx, my]], net: mNet }});
+          await eda.sch_SourcePrimitiveAttribute.addNetLabel({{ ...identity, x: mx, y: my, net: mNet }});
+        }}
+      }}
+    }}
+    applied.push({{
+      action_id: action.action_id,
+      action_type: action.action_type,
+      target: action.target_designator,
+      new_nets: [newSdaNet, newSclNet],
+      mcu_pins: [newSdaPin, newSclPin],
+      mode: 'live_cli_sch_source',
+      status: 'applied',
+    }});
   }}
 }}
 
@@ -571,6 +627,8 @@ def apply_eco_to_project_copy(
         pulldown_actions = [e for e in eco_plan if e.action_type == "add_pulldown_resistor"]
         uart_swap_actions = [e for e in eco_plan if e.action_type == "swap_uart_tx_rx" and e.from_pin and e.to_pin]
         reset_fix_actions = [e for e in eco_plan if e.action_type == "fix_reset_pullup" and e.from_pin]
+        hv_fix_actions = [e for e in eco_plan if e.action_type == "fix_hv_pullup_to_3v3" and e.from_pin]
+        split_i2c_actions = [e for e in eco_plan if e.action_type == "split_i2c_bus" and e.to_pin and "," in e.net_name]
 
         from pinbridge.eda.eprj3_parser import _transform_pin, parse_record_stream
 
@@ -654,6 +712,32 @@ def apply_eco_to_project_copy(
                 wire_net_override_by_coord[pin_coords[k_rst]] = act.net_name
                 patched_notes.append(f"{act.action_id}: 已将复位脚 {k_rst} 断开 GND 短路并改接 {act.net_name} + 10kΩ 上拉至 3V3")
 
+        for act in hv_fix_actions:
+            k_hv = f"{act.target_designator}.{act.from_pin}"
+            if k_hv in pin_coords:
+                wire_net_override_by_coord[pin_coords[k_hv]] = act.to_pin or "3V3"
+                patched_notes.append(f"{act.action_id}: 已将高压上拉电阻 {k_hv} 改接至安全电源轨 {act.to_pin or '3V3'}")
+
+        new_mcu_stubs: list[tuple[tuple[float, float], str, str]] = []
+        for act in split_i2c_actions:
+            new_sda_net, new_scl_net = [s.strip() for s in act.net_name.split(",", 1)]
+            new_sda_pin, new_scl_pin = [s.strip() for s in (act.to_pin or "").split(",", 1)]
+            for pname, xy in pin_coords.items():
+                if pname.startswith(f"{act.target_designator}."):
+                    p_short = pname.split(".", 1)[1].upper()
+                    if "SDA" in p_short:
+                        wire_net_override_by_coord[xy] = new_sda_net
+                    elif "SCL" in p_short:
+                        wire_net_override_by_coord[xy] = new_scl_net
+            mcu_des = act.from_pin or "U1"
+            for mp, mn in ((new_sda_pin, new_sda_net), (new_scl_pin, new_scl_net)):
+                k_mp = f"{mcu_des}.{mp}"
+                if k_mp in pin_coords:
+                    new_mcu_stubs.append((pin_coords[k_mp], mn, f"{act.action_id}_{mp}"))
+            patched_notes.append(
+                f"{act.action_id}: 已将 {act.target_designator} 拆分为独立总线 {new_sda_net}/{new_scl_net} ({mcu_des}.{new_sda_pin}/{new_scl_pin})"
+            )
+
         # Find wire IDs touching any coordinate whose net needs to be overridden
         wire_net_override_by_wid: dict[str, str] = {}
         if wire_net_override_by_coord:
@@ -716,6 +800,22 @@ def apply_eco_to_project_copy(
                         if changed:
                             raw_ln = f"{json.dumps(head, separators=(',', ':'))}||{json.dumps(body, separators=(',', ':'))}{trail}"
             updated_lines.append(raw_ln)
+
+        # Append MCU stub wires + net labels for newly split I2C buses
+        for stub_idx, ((sx, sy), snet, stag) in enumerate(new_mcu_stubs, 1):
+            wid = f"eco_split_w_{stub_idx}_{stag}"
+            max_ticket += 1
+            updated_lines.append(f'{{"type":"WIRE","ticket":{max_ticket},"id":"{wid}"}}||{{"zIndex":91,"yAxisDirection":"up"}}|')
+            max_ticket += 1
+            updated_lines.append(
+                f'{{"type":"LINE","ticket":{max_ticket},"id":"{wid}_l"}}||'
+                f'{{"fillColor":null,"fillStyle":null,"strokeColor":null,"strokeStyle":null,"strokeWidth":null,"startX":{sx},"startY":{sy},"endX":{round(sx + 25, 2)},"endY":{sy},"lineGroup":"{wid}","yAxisDirection":"up"}}|'
+            )
+            max_ticket += 1
+            updated_lines.append(
+                f'{{"type":"ATTR","ticket":{max_ticket},"id":"{wid}_n"}}||'
+                f'{{"x":{round(sx + 25, 2)},"y":{sy},"rotation":0,"color":null,"fontFamily":null,"fontSize":null,"fontWeight":null,"italic":null,"underline":null,"align":"LEFT_MIDDLE","value":"{snet}","keyVisible":false,"valueVisible":true,"key":"NET","fillColor":null,"parentId":"{wid}","zIndex":7,"yAxisDirection":"up"}}|'
+            )
 
         # For pull-up / pull-down / reset pull-up resistors: append clean resistor symbol instances + wires in SCH_PAGE
         all_res_adds: list[tuple[EcoAction, str, str]] = (

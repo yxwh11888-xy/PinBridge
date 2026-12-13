@@ -233,9 +233,15 @@ def _build_mcu_pinout_view(ir: Any, check: Any) -> list[dict[str, Any]]:
     return pinout
 
 
+_LATEST_AI_BY_PROJECT: dict[str, dict[str, Any]] = {}
+
+
 @app.get("/", response_class=HTMLResponse)
-def index() -> str:
-    return (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+def index() -> HTMLResponse:
+    return HTMLResponse(
+        content=(STATIC_DIR / "index.html").read_text(encoding="utf-8"),
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"},
+    )
 
 
 @app.get("/favicon.svg")
@@ -552,11 +558,17 @@ def api_ai_advise(req: ProjectReq) -> dict[str, Any]:
     proj = _resolve_project(req.project_path)
     ir = parse_eprj3_project(proj)
     check = check_hardware_conflicts(ir)
-    return call_llm_hardware_advisor(
+    res = call_llm_hardware_advisor(
         ir_summary={"project": ir.project_name, "mcu": ir.mcu_chip, "peripherals": [p.model_dump() for p in ir.peripherals]},
         check_summary=check.model_dump(),
         provider_id=req.provider_id,
     )
+    if res.get("ok") and res.get("advice"):
+        _LATEST_AI_BY_PROJECT[str(proj)] = {
+            "summary_md": str(res["advice"]),
+            "meta": {"vendor": res.get("vendor"), "model": res.get("model")},
+        }
+    return res
 
 
 @app.post("/api/config/relay")
@@ -922,6 +934,14 @@ def api_agent_chat(req: AgentChatReq) -> dict[str, Any]:
     res["intent"] = "codesign_agent"
     res["artifacts"] = arts
     res["clean_steps"] = clean_steps
+    if res.get("user_reply"):
+        cache_entry = {
+            "summary_md": str(res["user_reply"]),
+            "meta": {"vendor": res.get("provider"), "model": res.get("model")},
+        }
+        _LATEST_AI_BY_PROJECT[str(proj)] = cache_entry
+        if res.get("final_project_path"):
+            _LATEST_AI_BY_PROJECT[str(Path(res["final_project_path"]).resolve())] = cache_entry
     return res
 
 
@@ -961,19 +981,33 @@ def _render_report_for_path(project_path: str) -> str:
             }
         )
         step_no += 1
-    return generate_pre_tapeout_html_report(ir, check, smoke_checklist=smoke_checklist)
+    cached_ai = _LATEST_AI_BY_PROJECT.get(str(proj)) or {}
+    return generate_pre_tapeout_html_report(
+        ir,
+        check,
+        smoke_checklist=smoke_checklist,
+        ai_summary_md=cached_ai.get("summary_md"),
+        ai_meta=cached_ai.get("meta"),
+        project_path=str(proj).replace("\\", "/"),
+    )
 
 
 @app.get("/api/report/html", response_class=HTMLResponse)
-def api_report_html_get(project_path: str) -> str:
+def api_report_html_get(project_path: str) -> HTMLResponse:
     """Open self-contained print-ready pre-tapeout review report directly in browser tab (never popup-blocked)."""
-    return _render_report_for_path(project_path)
+    return HTMLResponse(
+        content=_render_report_for_path(project_path),
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"},
+    )
 
 
 @app.post("/api/report/html", response_class=HTMLResponse)
-def api_report_html(req: ProjectReq) -> str:
+def api_report_html(req: ProjectReq) -> HTMLResponse:
     """Export self-contained print-ready pre-tapeout hardware-software review report."""
-    return _render_report_for_path(req.project_path)
+    return HTMLResponse(
+        content=_render_report_for_path(req.project_path),
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"},
+    )
 
 
 @app.get("/api/mcp/info")

@@ -351,8 +351,8 @@ def test_phase2_moat_reverse_audit_power_health_and_review_report() -> None:
 
     r_rep = client.post("/api/report/html", json={"project_path": "esp32s3_ai_badge"})
     assert r_rep.status_code == 200
-    assert "PinBridge 打样前软硬协同评审报告" in r_rep.text
-    assert "PASS · 允许打样与首板验证" in r_rep.text
+    assert "PinBridge AI 软硬协同诊断与修复报告" in r_rep.text
+    assert "可以放心打板" in r_rep.text
 
     # 4. Real-world hardening: 14 MCUs, family-prefix package resolution, and STM32CubeMX paired Pin/Port audit
     reg = ChipRegistry()

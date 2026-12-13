@@ -107,7 +107,7 @@ def test_bringup_serial_log_verifier_pass_and_fault(tmp_path: Path):
     chk = check_hardware_conflicts(ir)
     html = generate_pre_tapeout_html_report(ir, chk, smoke_checklist=fw.smoke_checklist)
     assert "Type-C CC" in html
-    assert "推荐烧录工具与命令" in html
+    assert "烧录命令" in html
 
 
 def test_mcp_tenth_tool_flash_bringup():

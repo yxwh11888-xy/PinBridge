@@ -107,6 +107,8 @@ def validate_proposed_eco_actions(
         "add_pulldown_resistor",
         "swap_uart_tx_rx",
         "fix_reset_pullup",
+        "fix_hv_pullup_to_3v3",
+        "split_i2c_bus",
         "remove_pulldown",
         "add_schematic_note",
     }

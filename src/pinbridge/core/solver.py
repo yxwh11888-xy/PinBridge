@@ -1072,6 +1072,23 @@ def check_hardware_conflicts(
             _, _, hv_pullups = _find_pull_resistors(ir, net)
             if hv_pullups:
                 res_str = ", ".join(f"{r}→{rail}" for r, rail in hv_pullups)
+                first_hv_eco: EcoAction | None = None
+                for res_desig, hv_rail in hv_pullups:
+                    rc = comp_map_all.get(res_desig)
+                    hv_pin = next((pk for pk, pn in (rc.pins.items() if rc else []) if pn == hv_rail), None)
+                    hv_eco = EcoAction(
+                        action_id=f"ECO-{eco_idx:03d}",
+                        action_type="fix_hv_pullup_to_3v3",
+                        target_designator=res_desig,
+                        net_name="3V3",
+                        from_pin=hv_pin or "2",
+                        to_pin="3V3",
+                        rationale=f"将高危上拉电阻 {res_desig} 的供电端从 {hv_rail} 改接至安全电源轨 3V3，消除倒灌烧毁主控 {mpin} 的风险",
+                    )
+                    eco_idx += 1
+                    eco_plan.append(hv_eco)
+                    if first_hv_eco is None:
+                        first_hv_eco = hv_eco
                 conflicts.append(
                     ConflictItem(
                         code="PB-VOLT-005",
@@ -1082,6 +1099,7 @@ def check_hardware_conflicts(
                         net_name=net,
                         detail=f"网络 {net} 接入 {ir.mcu_chip} 引脚 {mpin}（最大耐压 {chip_data.get('vdd_max', 3.6)}V），但检测到高电压上拉电阻 {res_str}！请改上拉至 3V3 或加电平转换芯片。",
                         datasheet_ref=ds_ref,
+                        suggested_eco=first_hv_eco,
                     )
                 )
 
@@ -1095,6 +1113,7 @@ def check_hardware_conflicts(
         if sda_net or scl_net:
             i2c_bus_devices[(sda_net, scl_net)].append((pb.designator, pb.device_name, pb.i2c_address))
 
+    i2c_split_idx = 1
     for (sda_net, scl_net), devs in i2c_bus_devices.items():
         by_addr: dict[str, list[tuple[str, str]]] = defaultdict(list)
         for desig, dname, addr in devs:
@@ -1102,6 +1121,43 @@ def check_hardware_conflicts(
         for addr, colliding in by_addr.items():
             if len(colliding) > 1:
                 names = ", ".join(f"{d}({n})" for d, n in colliding)
+                first_split_eco: EcoAction | None = None
+                for sec_desig, sec_name in colliding[1:]:
+                    new_sda = _pick_safe_replacement_pin(chip_data, used_mcu_pins, "I2C", symbol_pins)
+                    if new_sda:
+                        used_mcu_pins.add(new_sda)
+                    new_scl = _pick_safe_replacement_pin(chip_data, used_mcu_pins, "I2C", symbol_pins)
+                    if new_scl:
+                        used_mcu_pins.add(new_scl)
+                    if new_sda and new_scl:
+                        new_sda_net = f"I2C{i2c_split_idx}_SDA"
+                        new_scl_net = f"I2C{i2c_split_idx}_SCL"
+                        i2c_split_idx += 1
+                        split_eco = EcoAction(
+                            action_id=f"ECO-{eco_idx:03d}",
+                            action_type="split_i2c_bus",
+                            target_designator=sec_desig,
+                            net_name=f"{new_sda_net},{new_scl_net}",
+                            from_pin=ir.mcu_designator,
+                            to_pin=f"{new_sda},{new_scl}",
+                            rationale=f"将重复地址外设 {sec_desig}({sec_name}) 拆分为独立 I²C 总线（{new_sda_net}→{new_sda}、{new_scl_net}→{new_scl}，并自动补 4.7kΩ 上拉），彻底解决 {addr} 地址撞车",
+                        )
+                        eco_idx += 1
+                        eco_plan.append(split_eco)
+                        if first_split_eco is None:
+                            first_split_eco = split_eco
+                        # Automatically add 4.7kΩ pull-ups for the newly created independent I2C bus!
+                        for pnet in (new_sda_net, new_scl_net):
+                            pu_eco = EcoAction(
+                                action_id=f"ECO-{eco_idx:03d}",
+                                action_type="add_pullup_resistor",
+                                target_designator=sec_desig,
+                                net_name=pnet,
+                                resistor_value="4.7k",
+                                rationale=f"为拆分后的独立总线 {pnet} 补充 4.7kΩ 上拉电阻至 3V3",
+                            )
+                            eco_idx += 1
+                            eco_plan.append(pu_eco)
                 conflicts.append(
                     ConflictItem(
                         code="PB-I2C-ADDR-006",
@@ -1109,8 +1165,9 @@ def check_hardware_conflicts(
                         title=f"同一 I2C 总线存在重复从机地址 {addr}",
                         designator=",".join(d for d, _ in colliding),
                         net_name=sda_net or scl_net,
-                        detail=f"I2C 总线 ({sda_net}/{scl_net}) 上同时挂载了多个地址为 {addr} 的器件：{names}。请更改其中一个器件的 ADDR/SA0 跳线电阻或改接独立 I2C 总线/TCA9548A 多路复用器。",
+                        detail=f"I2C 总线 ({sda_net}/{scl_net}) 上同时挂载了多个地址为 {addr} 的器件：{names}。两颗器件地址撞车会导致通信互相打架、屏幕乱码或无响应。",
                         datasheet_ref="I2C-bus specification UM10204 (7-bit addressing uniqueness)",
+                        suggested_eco=first_split_eco,
                     )
                 )
 

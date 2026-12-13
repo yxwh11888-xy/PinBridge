@@ -306,3 +306,27 @@ def test_studio_fix_clean_and_chat_and_mcp_error_flag() -> None:
     assert mcp_resp is not None
     assert mcp_resp["result"]["isError"] is True
     assert mcp_resp["result"]["structuredContent"]["blocked"] is True
+
+
+def test_all_three_fault_boards_one_click_fix_to_zero_and_ai_report_no_cache() -> None:
+    client = TestClient(studio_app)
+    r_home = client.get("/")
+    assert r_home.status_code == 200
+    assert "no-store" in r_home.headers.get("cache-control", "")
+    assert "AI 硬件助手" in r_home.text
+    assert "启动 ReAct" not in r_home.text
+
+    for board in ("esp32s3_fault_strapping_i2c", "esp32s3_flash_power_fault", "esp32_classic_smart_relay"):
+        r_fix = client.post("/api/fix", json={"project_path": board, "prefer_live_cli": False})
+        assert r_fix.status_code == 200, f"{board}: {r_fix.text}"
+        d = r_fix.json()
+        assert d["recheck"]["passed"] is True, f"{board} still had conflicts: {d['recheck']['conflicts']}"
+        assert d["recheck"]["critical_count"] == 0
+
+    r_rep = client.get("/api/report/html?project_path=esp32_classic_smart_relay")
+    assert r_rep.status_code == 200
+    assert "no-store" in r_rep.headers.get("cache-control", "")
+    assert "让 AI 一键直接修好原理图" in r_rep.text
+    assert "不改会怎样" in r_rep.text
+    assert "人工复核确认" not in r_rep.text
+
