@@ -36,6 +36,7 @@ description: 面向嘉立创EDA专业版（.eprj3 / .epro2）的神经符号软�
   - 调用 `pinbridge_apply_eco`（对 `.eprj3` 自动在隔离副本上执行离线或嘉立创真机 `SCH_Source*` 写回并立即复验；对只读 `.epro2` 自动生成可执行 `SCH_Source*` JS 脚本）；
   - 若用户提出开放式改板需求（如“把 LED1 改到空闲 GPIO14 并补 2.2kΩ 上拉”），调用 `pinbridge_nl_eco`（经过安全引脚/阻值校验器后落盘）。
   - **严禁在 `recheck.passed == false` 时继续生成固件！**
+- **无主控扩展板/电源板/USB-串口小板分支**：若 Step 1 检出 `mcu_chip == null`（独立板级工程，如纯 CAN 模块、CH340 小板、电源扩展板），完成 Step 2 体检与 Step 3 ECO 修复后，**直接跳过 Step 4–6（固件/驱动/串口烧录）**，直接向用户交付修复后的原理图/脚本与打样前评审结论即可！
 
 ### Step 4：生成防幻觉 BSP 并合成真实外设业务驱动（反审自愈闭环）
 - 调用 `pinbridge_generate_firmware` 生成 `include/board_pins.h`、`src/bsp_init.cpp`、`src/smoke_test.cpp`、`docs/PINOUT_HANDOFF.md`、`docs/SMOKE_CHECKLIST.md` 与 `flash_board.bat`。

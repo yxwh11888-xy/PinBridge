@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import subprocess
 import time
 from datetime import datetime
 from pathlib import Path
@@ -26,9 +28,15 @@ from pinbridge.core.chips import ChipRegistry
 from pinbridge.core.firmware_audit import audit_firmware_against_schematic
 from pinbridge.core.flash_bringup import parse_bringup_serial_log
 from pinbridge.core.models import EcoAction, SemanticNetlistIR
-from pinbridge.core.solver import _parse_ohms, check_hardware_conflicts
+from pinbridge.core.solver import (
+    _is_5v_net,
+    _is_gnd_net,
+    _is_power_net,
+    _parse_ohms,
+    check_hardware_conflicts,
+)
 from pinbridge.eda.cli_eco import apply_eco_to_project_copy, generate_cli_eco_js
-from pinbridge.eda.detector import detect_environment
+from pinbridge.eda.detector import detect_environment, find_pio_executable
 from pinbridge.eda.eprj3_parser import parse_eprj3_project
 
 
@@ -83,6 +91,7 @@ def validate_proposed_eco_actions(
     chip = reg.resolve(ir.mcu_chip) if ir.mcu_chip else None
     pins_spec: dict[str, Any] = (chip or {}).get("pins", {})
     comp_by_desig = {c.designator.upper(): c for c in ir.components}
+    net_by_upper = {n.upper(): n for n in ir.nets}
     mcu_comp = comp_by_desig.get((ir.mcu_designator or "").upper())
     used_mcu_pins = {
         p.upper()
@@ -114,11 +123,21 @@ def validate_proposed_eco_actions(
         if target.upper() not in comp_by_desig:
             rejected.append(f"动作 #{idx} 目标器件 `{target}` 不存在于当前原理图中（防幻觉拦截）。")
             continue
-        real_target = comp_by_desig[target.upper()].designator
+        real_comp = comp_by_desig[target.upper()]
+        real_target = real_comp.designator
+        comp_pins_up = {p.upper(): p for p in real_comp.pins}
         net_name = str(item.get("net_name") or "").strip()
         if not net_name:
             rejected.append(f"动作 #{idx} 缺少目标网络名 net_name，已拦截。")
             continue
+
+        # Canonicalize & verify net existence on real schematic (except fix_reset_pullup / add_schematic_note)
+        real_net = net_by_upper.get(net_name.upper())
+        if atype in ("remap_mcu_pin", "add_pullup_resistor", "add_pulldown_resistor", "remove_pulldown"):
+            if real_net is None:
+                rejected.append(f"动作 #{idx} 目标网络 `{net_name}` 不存在于当前原理图网表中（防幻觉拦截）。")
+                continue
+            net_name = real_net
 
         from_pin = str(item.get("from_pin") or "").strip() or None
         to_pin = str(item.get("to_pin") or "").strip() or None
@@ -128,6 +147,17 @@ def validate_proposed_eco_actions(
             if not from_pin or not to_pin:
                 rejected.append(f"动作 #{idx} remap_mcu_pin 缺少 from_pin 或 to_pin。")
                 continue
+            real_from = comp_pins_up.get(from_pin.upper())
+            if not real_from:
+                rejected.append(f"动作 #{idx} 源引脚 `{from_pin}` 不存在于器件 `{real_target}` 上（防幻觉拦截）。")
+                continue
+            cur_from_net = real_comp.pins.get(real_from, "")
+            if cur_from_net and cur_from_net.upper() != net_name.upper():
+                rejected.append(
+                    f"动作 #{idx} 器件 `{real_target}.{real_from}` 当前连接网络为 `{cur_from_net}`，与请求网络 `{net_name}` 不一致，已拦截。"
+                )
+                continue
+            from_pin = real_from
             if pins_spec:
                 spec = pins_spec.get(to_pin) or pins_spec.get(to_pin.upper())
                 if not spec:
@@ -144,8 +174,23 @@ def validate_proposed_eco_actions(
                 continue
             used_mcu_pins.add(to_pin.upper())
 
+        if atype == "swap_uart_tx_rx":
+            has_tx = any(any(t in pu for t in ("TXD", "TX", "UTX")) for pu in comp_pins_up)
+            has_rx = any(any(t in pu for t in ("RXD", "RX", "URX")) for pu in comp_pins_up)
+            if not (has_tx and has_rx):
+                rejected.append(f"动作 #{idx} 器件 `{real_target}` 不具备 UART TX/RX 引脚，禁止执行 swap_uart_tx_rx！")
+                continue
+
         if atype in ("add_pullup_resistor", "add_pulldown_resistor", "fix_reset_pullup"):
-            ohms = _parse_ohms(res_val or "4.7k")
+            if atype in ("add_pullup_resistor", "add_pulldown_resistor") and (
+                _is_gnd_net(net_name) or _is_power_net(net_name) or _is_5v_net(net_name)
+            ):
+                rejected.append(f"动作 #{idx} 禁止对电源/地网络 `{net_name}` 盲目添加上下拉电阻（短路风险）！")
+                continue
+            if not res_val:
+                rejected.append(f"动作 #{idx} 缺少明确的电阻值 resistor_value，禁止静默猜测阻值！")
+                continue
+            ohms = _parse_ohms(res_val)
             if ohms is None or not (1000.0 <= ohms <= 100_000.0):
                 rejected.append(f"动作 #{idx} 电阻值 `{res_val}` 超出安全上下拉区间（1kΩ–100kΩ），已拦截。")
                 continue
@@ -266,6 +311,7 @@ def plan_and_apply_nl_eco(
     }
 
     if apply_changes and valid_actions and proj.is_dir() and list(proj.glob("*.eprj3")):
+        before_chk = check_hardware_conflicts(ir, registry=reg)
         env = detect_environment(check_doctor=False)
         ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:19]
         out_copy = get_project_root() / ".pinbridge_tmp" / f"{_safe_slug(proj.name)}_nleco_{ts}"
@@ -278,8 +324,20 @@ def plan_and_apply_nl_eco(
         )
         fixed_ir = parse_eprj3_project(eco_res["output_project_dir"], registry=reg)
         recheck = check_hardware_conflicts(fixed_ir, registry=reg)
-        result["eco_execution"] = eco_res
         result["recheck"] = recheck.model_dump()
+        if recheck.critical_count > before_chk.critical_count or (before_chk.passed and not recheck.passed):
+            # Roll back destructive NL-ECO that introduced new CRITICAL electrical faults!
+            shutil.rmtree(out_copy, ignore_errors=True)
+            result["ok"] = False
+            result["rolled_back"] = True
+            result["rollback_reason"] = (
+                f"改板后复验发现新增致命冲突（修复前 {before_chk.critical_count} 项 → 修改后 {recheck.critical_count} 项），"
+                f"已自动回滚并拒收该改板方案：{recheck.summary}"
+            )
+            result["summary"] = result["rollback_reason"]
+        else:
+            result["rolled_back"] = False
+            result["eco_execution"] = eco_res
 
     return result
 
@@ -323,6 +381,7 @@ def synthesize_drivers_with_self_heal(
     user_requirement: str = "为当前原理图上的所有外设编写可编译的 Arduino C++ 业务初始化与周期状态汇报驱动代码",
     provider_id: str | None = None,
     max_repair_rounds: int = 3,
+    run_compile: bool = False,
 ) -> dict[str, Any]:
     """Have the LLM synthesize real peripheral application code in `src/user_app.cpp`, then audit & self-heal!"""
     fw_path = Path(firmware_dir).resolve()
@@ -356,12 +415,19 @@ def synthesize_drivers_with_self_heal(
         },
     ]
 
+    _bare_pin_call_re = re.compile(
+        r"\b(pinMode|digitalWrite|digitalRead|analogRead|analogWrite|ledcAttachPin|ledcAttach|gpio_set_direction|gpio_set_level|Wire\d*\.begin|Wire\d*\.setSDA|Wire\d*\.setSCL)\s*\(\s*(?:\(\s*gpio_num_t\s*\)\s*)?(\d+)(?:\s*,\s*(\d+))?",
+        re.IGNORECASE,
+    )
+
     rounds_trace: list[dict[str, Any]] = []
     final_code: str | None = None
     final_audit: dict[str, Any] = {}
     used_mode = "live_llm_synthesized"
     provider_used = None
     model_used = None
+    compile_checked = False
+    compile_exit_code: int | None = None
 
     for rnd in range(1, max_repair_rounds + 1):
         t0 = time.perf_counter()
@@ -379,11 +445,23 @@ def synthesize_drivers_with_self_heal(
             ln for ln in cand_code.splitlines() if not re.match(r"^\s*#include\b", ln)
         ).strip()
 
-        # Run deterministic anti-hallucination verification on LLM-synthesized C++ code!
+        # Run deterministic anti-hallucination + syntax verification on LLM-synthesized C++ code!
         violations: list[str] = []
         if "pinbridge_user_setup" not in cand_clean or "pinbridge_user_loop" not in cand_clean:
             violations.append("缺少必须的 `void pinbridge_user_setup()` 或 `void pinbridge_user_loop()` 函数定义。")
-        used_pin_macros = set(re.findall(r"\b(PIN_[A-Z0-9_]+)\b", cand_clean))
+        if cand_clean.count("{") != cand_clean.count("}") or cand_clean.count("(") != cand_clean.count(")"):
+            violations.append("C++ 语法校验失败：花括号 `{}` 或圆括号 `()` 数量不匹配。")
+
+        # Guard against bare numeric GPIO literals bypassing PIN_* macros!
+        stripped_code = re.sub(r"/\*.*?\*/", "", cand_clean, flags=re.DOTALL)
+        stripped_code = "\n".join(ln.split("//", 1)[0] for ln in stripped_code.splitlines())
+        bare_hits = [m.group(0) for m in _bare_pin_call_re.finditer(stripped_code)]
+        if bare_hits:
+            violations.append(
+                f"检测到裸写数字引脚调用（禁止绕过 board_pins.h）：{', '.join(bare_hits[:5])}；请全部改用已定义的 PIN_* 宏！"
+            )
+
+        used_pin_macros = set(re.findall(r"\b(PIN_[A-Z0-9_]+)\b", stripped_code))
         invented_macros = sorted(used_pin_macros - defined_macros)
         if invented_macros:
             violations.append(f"检测到编造的未定义引脚宏（幻觉）：{', '.join(invented_macros)}；仅允许使用：{', '.join(sorted(defined_macros))}")
@@ -395,6 +473,35 @@ def synthesize_drivers_with_self_heal(
         for iss in audit_rep.issues:
             if iss.severity == "CRITICAL":
                 violations.append(f"[{iss.code}] {iss.title}（{iss.suggested_fix}）")
+
+        # Optional real PlatformIO compile verification inside self-healing loop!
+        if not violations and run_compile:
+            pio_exe = find_pio_executable()
+            if pio_exe:
+                compile_checked = True
+                trial_cpp = (
+                    '#include <Arduino.h>\n#include <Wire.h>\n#include "board_pins.h"\n#include "bsp_init.h"\n\n'
+                    f"{USER_BEGIN}\n{cand_clean}\n{USER_END}\n"
+                )
+                (fw_path / "src" / "user_app.cpp").write_text(trial_cpp, encoding="utf-8")
+                try:
+                    cproc = subprocess.run(
+                        [pio_exe, "run"],
+                        cwd=fw_path,
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        timeout=180,
+                        check=False,
+                    )
+                    compile_exit_code = cproc.returncode
+                    if cproc.returncode != 0:
+                        err_tail = (cproc.stderr or cproc.stdout or "")[-700:]
+                        violations.append(f"PlatformIO 编译失败 (exit={cproc.returncode})：{err_tail}")
+                except (OSError, subprocess.SubprocessError) as exc:
+                    compile_exit_code = -1
+                    violations.append(f"PlatformIO 编译执行异常：{exc}")
 
         rounds_trace.append(
             {
@@ -434,11 +541,13 @@ def synthesize_drivers_with_self_heal(
     user_app_path.write_text(user_app_cpp, encoding="utf-8")
 
     return {
-        "ok": True,
+        "ok": bool(final_audit.get("passed", True)) and (not compile_checked or compile_exit_code == 0),
         "mode": used_mode,
         "provider": provider_used,
         "model": model_used,
         "self_healed": len(rounds_trace) > 1 and rounds_trace[-1].get("ok", False),
+        "compile_checked": compile_checked,
+        "compile_exit_code": compile_exit_code,
         "rounds": rounds_trace,
         "audit": final_audit,
         "user_app_path": str(user_app_path).replace("\\", "/"),
@@ -492,13 +601,92 @@ def run_codesign_agent(
 
     state: dict[str, Any] = {
         "active_project": active_proj,
+        "original_project": active_proj,
         "ir": None,
+        "initial_check": None,
         "check": None,
         "eco": None,
+        "eco_actions_applied": [],
         "firmware": None,
         "drivers": None,
         "report_path": None,
     }
+
+    def _check_summary_hallucinations(summary_text: str) -> list[str]:
+        """Verify final summary does not fabricate component designators or non-existent GPIO pins."""
+        ir_now: SemanticNetlistIR | None = state.get("ir")
+        if ir_now is None:
+            return []
+        issues_found: list[str] = []
+        known_desigs = {c.designator.upper() for c in ir_now.components}
+        mentioned_desigs = set(re.findall(r"\b((?:U|R|C|J|LED|SW|TP)\d+)\b", summary_text, flags=re.IGNORECASE))
+        # Ignore common ECO-created resistor names (R_ECO1, R_CC1) and standard voltage tokens
+        fab_desigs = sorted(
+            {m.upper() for m in mentioned_desigs if m.upper() not in known_desigs and not m.upper().startswith(("C23", "C25", "C41"))}
+        )
+        if fab_desigs:
+            issues_found.append(f"总结中出现了原理图不存在的虚构器件位号：{', '.join(fab_desigs)}")
+        chip = reg.resolve(ir_now.mcu_chip) if ir_now.mcu_chip else None
+        chip_pins = {k.upper() for k in (chip or {}).get("pins", {})}
+        if chip_pins:
+            mentioned_gpios = set(re.findall(r"\b(GPIO\d+)\b", summary_text, flags=re.IGNORECASE))
+            fab_gpios = sorted({g.upper() for g in mentioned_gpios if g.upper() not in chip_pins})
+            if fab_gpios:
+                issues_found.append(f"总结中出现了 {ir_now.mcu_chip} 不存在的虚构引脚：{', '.join(fab_gpios)}")
+        return issues_found
+
+    def _build_human_reply(summary_text: str, completed_ok: bool, llm_err: str | None = None) -> str:
+        """Build a clean, jargon-free Chinese conversational reply grounded in verified actions."""
+        ir_now: SemanticNetlistIR | None = state.get("ir")
+        init_chk = state.get("initial_check")
+        cur_chk = state.get("check")
+        eco = state.get("eco")
+        fw = state.get("firmware")
+        drv = state.get("drivers")
+        lines: list[str] = []
+
+        if ir_now:
+            lines.append(f"已为你完成工程 **{ir_now.project_name}**（主控：`{ir_now.mcu_chip or '无主控扩展板'}`）的软硬协同处理：")
+        if summary_text and summary_text != "Agent 闭环执行完成。":
+            lines.append("")
+            lines.append(summary_text)
+
+        lines.append("")
+        lines.append("### 处理结果清单")
+        if init_chk and init_chk.critical_count > 0:
+            fault_titles = "；".join(c.title for c in init_chk.conflicts if c.severity == "CRITICAL")
+            lines.append(f"- **发现的风险（共 {init_chk.critical_count} 项致命问题）**：{fault_titles}")
+        elif cur_chk and cur_chk.passed:
+            lines.append("- **硬件防炸板体检**：通过，未发现通电短路、烧录锁死或引脚冲突问题。")
+        elif cur_chk and not cur_chk.passed:
+            rem_titles = "；".join(c.title for c in cur_chk.conflicts if c.severity == "CRITICAL")
+            lines.append(f"- **仍未解除的致命风险（{cur_chk.critical_count} 项）**：{rem_titles}")
+
+        if eco:
+            eco_mode = eco.get("mode", "")
+            eco_dir = eco.get("output_project_dir", "")
+            acts = state.get("eco_actions_applied") or []
+            act_desc = "；".join(a.rationale for a in acts[:4]) if acts else "已按规范重映射冲突引脚并补齐缺失电阻"
+            if eco_mode == "live_lceda_cli":
+                lines.append(f"- **原理图已直接修改（嘉立创 EDA 真机内核写回）**：{act_desc}。修复后的新工程位于 `{eco_dir}`（已自动在当前画布加载，复验冲突已归零）。")
+            elif eco_mode == "eco_script_only":
+                lines.append("- **只读 .epro2 改图方案**：已生成嘉立创专业版一键修复脚本，可在立创 EDA 客户端中直接执行写回原图。")
+            else:
+                lines.append(f"- **原理图已直接修改（安全副本模式，防止损坏原稿）**：{act_desc}。修复后的完整 `.eprj3` 工程已保存至 `{eco_dir}` 并自动载入画布；如需覆盖原工程，可点击下方【应用到原工程】。")
+        elif cur_chk and not cur_chk.passed:
+            lines.append("- **原理图状态**：尚未修改完成，需先处理上述致命故障后再生成固件。")
+
+        if fw:
+            lines.append(f"- **底层固件已生成**：已输出 `board_pins.h`、`bsp_init.cpp`、`smoke_test.cpp` 与上电防炸板检查表（目录：`{fw.output_dir}`）。")
+        if drv:
+            audit_ok = bool((drv.get("audit") or {}).get("passed", False))
+            lines.append(
+                f"- **外设业务驱动代码**：已自动编写 `src/user_app.cpp` 并通过防幻觉反向核对（{'通过' if audit_ok else '存在告警'}，可直接点击下方【查看生成代码】复制或打包下载）。"
+            )
+        if llm_err and not completed_ok:
+            lines.append(f"- **模型调用提示**：中途接口异常（{llm_err}），部分步骤未能完成，请稍后重试或切换其他已连通模型。")
+
+        return "\n".join(lines)
 
     def _exec_tool(tool_name: str, tool_args: dict[str, Any]) -> tuple[dict[str, Any], bool]:
         """Run one deterministic hardware tool; returns (observation_dict, guardrail_triggered)."""
@@ -525,6 +713,8 @@ def run_codesign_agent(
             if state["ir"] is None:
                 state["ir"] = parse_eprj3_project(state["active_project"], registry=reg)
             chk = check_hardware_conflicts(state["ir"], registry=reg)
+            if state["initial_check"] is None:
+                state["initial_check"] = chk
             state["check"] = chk
             return (
                 {
@@ -573,6 +763,7 @@ def run_codesign_agent(
             state["ir"] = fixed_ir
             state["check"] = recheck
             state["eco"] = eco_res
+            state["eco_actions_applied"] = list(chk.eco_plan)
             return (
                 {
                     "ok": True,
@@ -703,6 +894,10 @@ def run_codesign_agent(
     model_used = None
     final_summary = ""
     llm_failed = False
+    llm_error: str | None = None
+    finished_cleanly = False
+    last_call_sig: str | None = None
+    repeat_streak = 0
 
     for step_idx in range(1, max_steps + 1):
         t0 = time.perf_counter()
@@ -713,6 +908,7 @@ def run_codesign_agent(
 
         if not llm_res.get("ok"):
             llm_failed = True
+            llm_error = str(llm_res.get("error") or "远端模型接口调用失败")
             break
 
         decision = _extract_json_block(llm_res.get("content", ""))
@@ -738,7 +934,39 @@ def run_codesign_agent(
         args = decision.get("args") if isinstance(decision.get("args"), dict) else {}
 
         if action == "finish":
-            final_summary = str(args.get("summary") or thought or "Agent 已完成全部闭环任务。")
+            cand_summary = str(args.get("summary") or thought or "").strip()
+            finish_blocks: list[str] = []
+            if state["check"] is None:
+                finish_blocks.append("尚未执行硬件规则体检（check_hardware_rules），禁止提前结束！")
+            else:
+                if not state["check"].passed:
+                    false_pass_tokens = ("全部检查通过", "已全部通过", "无任何冲突", "0 冲突", "可直接上电", "可直接通电", "可直接打样", "安全上电无风险")
+                    if any(tok in cand_summary for tok in false_pass_tokens):
+                        finish_blocks.append(
+                            f"严重违规早退：当前工程仍有 {state['check'].critical_count} 项未解决致命冲突，严禁宣称通过或可上电打样！请先调用 apply_hardware_eco 修复或如实汇报剩余致命缺陷。"
+                        )
+                fab_errs = _check_summary_hallucinations(cand_summary)
+                finish_blocks.extend(fab_errs)
+
+            if finish_blocks:
+                block_msg = "；".join(finish_blocks)
+                trace.append(
+                    {
+                        "step": step_idx,
+                        "thought": thought,
+                        "action": "finish",
+                        "args": args,
+                        "guardrail_triggered": True,
+                        "latency_ms": llm_ms,
+                        "observation": {"ok": False, "blocked": True, "reason": block_msg},
+                    }
+                )
+                messages.append({"role": "assistant", "content": json.dumps(decision, ensure_ascii=False)})
+                messages.append({"role": "user", "content": f"[护栏拦截] {block_msg}\n请修正决策并输出下一步 JSON。"})
+                continue
+
+            final_summary = cand_summary or "已完成当前硬件工程协同任务。"
+            finished_cleanly = True
             trace.append(
                 {
                     "step": step_idx,
@@ -751,6 +979,28 @@ def run_codesign_agent(
                 }
             )
             break
+
+        # Duplicate-action loop guard: prevent weak models from spinning on identical calls until max_steps
+        call_sig = f"{action}:{json.dumps(args, sort_keys=True, ensure_ascii=False)}"
+        if call_sig == last_call_sig:
+            repeat_streak += 1
+            nudge_msg = f"你刚刚已经连续调用过相同的 `{action}`（重复第 {repeat_streak + 1} 次），禁止原地空转！请依据上一步返回结果推进到下一工具或调用 finish。"
+            trace.append(
+                {
+                    "step": step_idx,
+                    "thought": thought,
+                    "action": action,
+                    "args": args,
+                    "guardrail_triggered": True,
+                    "latency_ms": llm_ms,
+                    "observation": {"ok": False, "blocked": True, "reason": nudge_msg},
+                }
+            )
+            messages.append({"role": "assistant", "content": json.dumps(decision, ensure_ascii=False)})
+            messages.append({"role": "user", "content": f"[防空转护栏] {nudge_msg}"})
+            continue
+        last_call_sig = call_sig
+        repeat_streak = 0
 
         obs, guardrail_hit = _exec_tool(action, args)
         trace.append(
@@ -772,7 +1022,7 @@ def run_codesign_agent(
             }
         )
 
-    # Clean, transparently labeled deterministic autopilot fallback ONLY if remote LLM API was unreachable
+    # Clean, transparently labeled deterministic autopilot fallback ONLY if remote LLM API was unreachable at step 1
     if llm_failed and not trace:
         mode = "deterministic_autopilot_fallback"
         auto_plan = ["inspect_schematic", "check_hardware_rules"]
@@ -794,28 +1044,44 @@ def run_codesign_agent(
         step_n += 1
         obs, gh = _exec_tool("export_review_report", {})
         trace.append({"step": step_n, "thought": "[离线兜底] 导出离线 A4 工程签核报告", "action": "export_review_report", "args": {}, "guardrail_triggered": gh, "latency_ms": 0.0, "observation": obs})
+        finished_cleanly = True
         final_summary = (
-            f"【离线确定性兜底编排 · 远端大模型未连通】已完成 `{state['ir'].project_name}` 全链路体检、"
-            f"{'ECO 修复与' if state['eco'] else ''}固件/驱动产物交付与 A4 报告导出。"
+            f"当前远端模型未连通，已自动切换本地确定性引擎完成 `{state['ir'].project_name}` 全链路体检、"
+            f"{'原理图自动修复与' if state['eco'] else ''}固件/驱动代码交付与评审报告导出。"
         )
+    elif llm_failed and trace:
+        # Mid-loop API failure (e.g. HTTP 429 / network drop): NEVER masquerade as ok=True!
+        mode = "partial_llm_error"
+        final_summary = f"远端模型在第 {len(trace) + 1} 步调用失败（{llm_error}），任务未能完整收尾。"
+
+    completed_ok = bool(finished_cleanly and not (llm_failed and mode == "partial_llm_error"))
+    if not completed_ok and not final_summary:
+        final_summary = f"达到最大规划步数（{max_steps} 步）仍未完成收敛，已中止执行。"
+
+    human_reply = _build_human_reply(final_summary, completed_ok=completed_ok, llm_err=llm_error)
 
     return {
-        "ok": True,
+        "ok": completed_ok,
         "mode": mode,
         "provider": provider_used,
         "model": model_used,
+        "error": llm_error if not completed_ok else None,
         "user_goal": user_goal,
+        "original_project_path": str(state["original_project"]).replace("\\", "/"),
         "final_project_path": str(state["active_project"]).replace("\\", "/"),
+        "schematic_modified": bool(state["eco"] and state["eco"].get("mode") != "eco_script_only"),
         "passed": bool(state["check"].passed) if state["check"] else False,
         "steps_count": len(trace),
         "guardrails_triggered": sum(1 for s in trace if s.get("guardrail_triggered")),
         "steps": trace,
         "artifacts": {
             "eco_dir": state["eco"]["output_project_dir"] if state["eco"] else None,
+            "eco_mode": state["eco"].get("mode") if state["eco"] else None,
             "firmware_dir": state["firmware"].output_dir if state["firmware"] else None,
             "user_app_path": state["drivers"]["user_app_path"] if state["drivers"] else None,
             "user_app_code": state["drivers"]["user_app_code"] if state["drivers"] else None,
             "review_report_path": state["report_path"],
         },
-        "final_summary": final_summary or "Agent 闭环执行完成。",
+        "final_summary": final_summary,
+        "user_reply": human_reply,
     }

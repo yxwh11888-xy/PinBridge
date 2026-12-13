@@ -48,23 +48,23 @@ def _parse_rail_voltage(net_name: str) -> float | None:
     # Match voltage tokens bounded by start/end or non-alphanumeric delimiters (+, _, -, /, space)
     b_l = r"(?:^|[^A-Z0-9])"
     b_r = r"(?:$|[^A-Z0-9])"
-    if re.search(rf"{b_l}(?:DC)?24V0?{b_r}|{b_l}V24{b_r}", u):
+    if re.search(rf"{b_l}(?:DC|PWR|VCC|VIN|USB|SYS|V)?24V0?{b_r}|{b_l}V24{b_r}", u):
         return 24.0
-    if re.search(rf"{b_l}(?:DC)?12V0?{b_r}|{b_l}V12{b_r}", u):
+    if re.search(rf"{b_l}(?:DC|PWR|VCC|VIN|USB|SYS|V)?12V0?{b_r}|{b_l}V12{b_r}", u):
         return 12.0
-    if re.search(rf"{b_l}(?:DC)?9V0?{b_r}|{b_l}V9{b_r}", u):
+    if re.search(rf"{b_l}(?:DC|PWR|VCC|VIN|USB|SYS|V)?9V0?{b_r}|{b_l}V9{b_r}", u):
         return 9.0
-    if re.search(rf"{b_l}(?:DC)?(?:5V0?|5\.0V|VBUS|V5){b_r}", u):
+    if re.search(rf"{b_l}(?:DC|PWR|VCC|VIN|USB|SYS|V)?(?:5V0?|5\.0V){b_r}|{b_l}(?:VBUS|V5){b_r}", u):
         return 5.0
-    if re.search(rf"{b_l}(?:4V2|4\.2V){b_r}", u):
+    if re.search(rf"{b_l}(?:DC|PWR|VCC|VIN|V)?(?:4V2|4\.2V){b_r}", u):
         return 4.2
     if re.search(rf"{b_l}VBAT{b_r}", u):
         return 3.7
-    if re.search(rf"{b_l}(?:3V3|3\.3V|V3V3){b_r}", u):
+    if re.search(rf"{b_l}(?:DC|PWR|VCC|VIN|V)?(?:3V3|3\.3V){b_r}|{b_l}V3V3{b_r}", u):
         return 3.3
-    if re.search(rf"{b_l}(?:2V8|2\.8V){b_r}", u):
+    if re.search(rf"{b_l}(?:DC|PWR|VCC|VIN|V)?(?:2V8|2\.8V){b_r}", u):
         return 2.8
-    if re.search(rf"{b_l}(?:1V8|1\.8V){b_r}", u):
+    if re.search(rf"{b_l}(?:DC|PWR|VCC|VIN|V)?(?:1V8|1\.8V){b_r}", u):
         return 1.8
     return None
 
@@ -269,20 +269,27 @@ def _audit_board_level_feasibility(
             if not pulldowns:
                 missing_cc.append((cp, cnet))
             else:
-                # Verify pulldown resistor value is in USB-C Rd range (4.5kΩ..5.6kΩ); unknown value is tolerated
+                # Verify pulldown resistor value is in USB-C Rd range (4.5kΩ..5.6kΩ).
+                # NEVER silently pass empty / DNP / NC / unparseable values, and NEVER let a valid Rd mask a parallel 0Ω short!
                 has_valid_rd = False
+                has_short_rd = False
                 bad_vals: list[str] = []
                 for rd_des in pulldowns:
                     rc = comp_by_desig.get(rd_des)
-                    val_s = (rc.value if rc else "") or ""
-                    ohms = _parse_ohms(val_s)
-                    if ohms is None or 4500.0 <= ohms <= 5600.0:
+                    val_s = ((rc.value if rc else "") or "").strip()
+                    val_up = val_s.upper()
+                    is_dnp = (not val_s) or any(tok in val_up for tok in ("DNP", "DNI", "NC", "NM", "NOT_MOUNT", "NO_FIT", "EMPTY"))
+                    ohms = None if is_dnp else _parse_ohms(val_s)
+                    if ohms is not None and 4500.0 <= ohms <= 5600.0:
                         has_valid_rd = True
+                    elif ohms is not None and ohms < 100.0:
+                        has_short_rd = True
+                        bad_vals.append(f"{rd_des}={val_s}(短路)")
                     else:
-                        bad_vals.append(f"{rd_des}={val_s}")
-                if not has_valid_rd:
+                        bad_vals.append(f"{rd_des}={val_s or '空值/未标阻值'}")
+                if not has_valid_rd or has_short_rd:
                     missing_cc.append((cp, cnet))
-                    bad_cc_details.append(f"{cp}({cnet}) 下拉阻值错误({', '.join(bad_vals)}，规范须为 5.1kΩ)")
+                    bad_cc_details.append(f"{cp}({cnet}) 下拉阻值异常({', '.join(bad_vals)}，规范须为独立 5.1kΩ)")
         if missing_cc:
             usbc_cc_status = "missing_5k1"
             miss_desc = ", ".join(f"{p}({n})" for p, n in missing_cc)
@@ -948,15 +955,21 @@ def check_hardware_conflicts(
             pullups, _, _ = _find_pull_resistors(ir, net, extra_vdd_nets=vdd_nets_on_mcu)
             bad_pu_vals: list[str] = []
             has_valid_pu = False
+            has_short_pu = False
             for pu_des in pullups:
                 rc = comp_map_all.get(pu_des)
-                val_s = (rc.value if rc else "") or ""
-                ohms = _parse_ohms(val_s)
-                if ohms is None or 1000.0 <= ohms <= 20_000.0:
+                val_s = ((rc.value if rc else "") or "").strip()
+                val_up = val_s.upper()
+                is_dnp = (not val_s) or any(tok in val_up for tok in ("DNP", "DNI", "NC", "NM", "NOT_MOUNT", "NO_FIT", "EMPTY"))
+                ohms = None if is_dnp else _parse_ohms(val_s)
+                if ohms is not None and 1000.0 <= ohms <= 20_000.0:
                     has_valid_pu = True
+                elif ohms is not None and ohms < 100.0:
+                    has_short_pu = True
+                    bad_pu_vals.append(f"{pu_des}={val_s}(短接死锁)")
                 else:
-                    bad_pu_vals.append(f"{pu_des}={val_s}")
-            if not pullups or not has_valid_pu:
+                    bad_pu_vals.append(f"{pu_des}={val_s or '空值/未标阻值'}")
+            if not pullups or not has_valid_pu or has_short_pu:
                 eco = EcoAction(
                     action_id=f"ECO-{eco_idx:03d}",
                     action_type="add_pullup_resistor",

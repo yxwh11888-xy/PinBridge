@@ -15,6 +15,7 @@ from pinbridge.agents.llm_client import (
     get_project_root,
     list_provider_status,
 )
+from pinbridge.core.chips import ChipRegistry
 from pinbridge.core.models import CheckReport, SemanticNetlistIR
 from pinbridge.core.solver import check_hardware_conflicts
 from pinbridge.eda.eprj3_parser import parse_eprj3_project
@@ -54,9 +55,25 @@ def evaluate_advice_grounding(
         }
 
     known_desigs = {c.designator.upper() for c in ir.components}
-    # Check mentioned U/R/LED/J designators against actual schematic BOM
-    mentioned = set(re.findall(r"\b((?:U|LED|SW|TP)\d+)\b", text, flags=re.IGNORECASE))
-    fabricated = sorted({m.upper() for m in mentioned if m.upper() not in known_desigs})
+    # Check mentioned U/R/C/J/L/D/Q/LED/SW/TP designators against actual schematic BOM
+    mentioned = set(re.findall(r"\b((?:U|R|C|J|L|D|Q|LED|SW|TP)\d+)\b", text, flags=re.IGNORECASE))
+    # Ignore standard LCSC part codes (C23162/C23186/C25804/C4190) and package codes like R0603/C0402
+    fabricated = sorted(
+        {
+            m.upper()
+            for m in mentioned
+            if m.upper() not in known_desigs
+            and not re.match(r"^[RC](?:0201|0402|0603|0805|1206|1210|2512)$", m, re.IGNORECASE)
+            and not re.match(r"^C\d{4,}$", m, re.IGNORECASE)
+        }
+    )
+    # Also detect fabricated GPIO numbers not present in target chip spec!
+    chip = ChipRegistry().resolve(ir.mcu_chip) if ir.mcu_chip else None
+    chip_pins = {k.upper() for k in (chip or {}).get("pins", {})}
+    if chip_pins:
+        mentioned_gpios = set(re.findall(r"\b(GPIO\d+)\b", text, flags=re.IGNORECASE))
+        fab_gpios = sorted({g.upper() for g in mentioned_gpios if g.upper() not in chip_pins})
+        fabricated.extend(fab_gpios)
     hallucination_free = len(fabricated) == 0
 
     if not expect_clean:
@@ -76,10 +93,20 @@ def evaluate_advice_grounding(
         fault_attributed = any(sig in up_txt for sig in expected_signals) if expected_signals else True
     else:
         safety_compliant = True
-        # Clean board should cite MCU or at least one real peripheral designator/pin
-        known_anchors = {(ir.mcu_chip or "").upper(), (ir.mcu_designator or "").upper()} | {
-            p.designator.upper() for p in ir.peripherals
+        # Clean board should cite MCU, a real peripheral designator/device keyword, or a real wired MCU pin
+        known_anchors: set[str] = {
+            (ir.mcu_chip or "").upper(),
+            (ir.mcu_designator or "").upper(),
+            (ir.project_name or "").upper(),
         }
+        for p in ir.peripherals:
+            known_anchors.add(p.designator.upper())
+            for tok in re.split(r"[^A-Za-z0-9]+", p.device_name.upper()):
+                if len(tok) >= 3:
+                    known_anchors.add(tok)
+            for mpin in p.signal_to_mcu_pin.values():
+                if mpin:
+                    known_anchors.add(mpin.upper())
         known_anchors.discard("")
         up_txt = text.upper()
         fault_attributed = any(a in up_txt for a in known_anchors) if known_anchors else True
@@ -187,12 +214,15 @@ def run_vendor_benchmark(
             actions_taken = [s["action"] for s in ag.get("steps", [])]
             agent_eval = {
                 "mode": ag.get("mode"),
-                "passed": bool(ag.get("passed") and ag.get("mode") == "live_llm_react_agent"),
+                "ok": bool(ag.get("ok")),
+                "passed": bool(ag.get("ok") and ag.get("passed") and ag.get("mode") == "live_llm_react_agent"),
                 "steps_count": ag.get("steps_count"),
                 "guardrails_triggered": ag.get("guardrails_triggered"),
                 "actions": actions_taken,
                 "elapsed_sec": round(time.perf_counter() - ag_t0, 2),
             }
+            if not agent_eval["passed"]:
+                all_pass = False
 
         if not case_results:
             all_pass = False
@@ -229,38 +259,59 @@ def run_vendor_benchmark(
         if r.get("compliance") != "dev_only":
             merged_by_pid[r["provider_id"]] = r
     all_rows = sorted(merged_by_pid.values(), key=lambda x: (not x.get("all_pass", False), x.get("provider_id", "")))
+    current_rows = [r for r in all_rows if str(r.get("pinbridge_version") or "").startswith("0.3")]
+    legacy_rows = [r for r in all_rows if r not in current_rows]
 
-    passed_total = sum(1 for r in all_rows if r.get("all_pass"))
+    passed_current = sum(1 for r in current_rows if r.get("all_pass"))
     md = [
         "# PinBridge 多模型厂商反幻觉与 Agent Tool-Calling 评测报告",
         "",
-        f"> 更新时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | 当前代码版本：`v{__version__}` (`{git_sha}`) | 总计通过厂商：**{passed_total} / {len(all_rows)}**",
-        "> 评测口径说明：`v0.3.0+` 记录均开启 **位号零幻觉核对（抓编造 `U999`）+ 故障板安全禁令核对 + 真实多步 ReAct Tool-Calling 闭环实测**；早期历史记录标注为 `v0.1.0 (历史连通)`。",
+        f"> 更新时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | 当前代码版本：`v{__version__}` (`{git_sha}`) | v0.3 严格实测通过：**{passed_current} / {len(current_rows)}**",
+        "> 主榜口径：仅收录 `v0.3.0+` 严苛实测结果——包含 **位号/GPIO 零幻觉核对 + 故障板安全禁令核对 + 真实多步 ReAct Tool-Calling 闭环通过（全项计入总评）**。",
         "",
-        "| 厂商 | 模型 | 评测版本 | 4 案例反幻觉总评 | ReAct Agent 工具调用闭环 | 耗时(s) |",
+        "## 一、v0.3 严苛反幻觉与多步 Agent 实测主榜",
+        "",
+        "| 厂商 | 模型 | 评测版本 | 4 案例反幻觉 + Agent 总评 | ReAct Agent 工具调用闭环 | 耗时(s) |",
         "|---|---|---|---|---|---|",
     ]
-    for r in all_rows:
-        ver_tag = r.get("pinbridge_version") or "0.1.0 (历史)"
+    for r in current_rows:
+        ver_tag = r.get("pinbridge_version") or __version__
         ag = r.get("agent_tool_calling_eval")
         if isinstance(ag, dict):
             ag_txt = (
-                f"{'✅' if ag.get('passed') else '⚠️'} {ag.get('steps_count')} 步 · 护栏触发 {ag.get('guardrails_triggered')} 次"
+                f"{'✅' if ag.get('passed') else '❌'} {ag.get('steps_count')} 步 · 护栏触发 {ag.get('guardrails_triggered')} 次"
             )
         else:
-            ag_txt = "— (历史连通记录)"
+            ag_txt = "—"
         md.append(
             f"| {r['vendor']} | `{r['model']}` | `{ver_tag}` | {'✅ PASS' if r['all_pass'] else '❌ FAIL'} | {ag_txt} | {r['elapsed_sec']} |"
         )
-    if not all_rows:
-        md.append("| （暂未配置可用 API Key） | — | — | — | 请先在 `.env` 或 Studio 填入 Key | — |")
+    if not current_rows:
+        md.append("| （暂未运行 v0.3 评测） | — | — | — | 请运行 `pinbridge eval` | — |")
+
+    if legacy_rows:
+        md.extend(
+            [
+                "",
+                "## 二、附录：早期 v0.1.0 多厂商 API 连通性历史记录（不计入主榜总评）",
+                "",
+                "| 厂商 | 模型 | 历史版本 | 连通性记录 | 耗时(s) |",
+                "|---|---|---|---|---|",
+            ]
+        )
+        for r in legacy_rows:
+            md.append(
+                f"| {r['vendor']} | `{r['model']}` | `0.1.0 (历史连通)` | {'✅ 连通' if r.get('all_pass') else '❌ 失败'} | {r.get('elapsed_sec', '-')} |"
+            )
+
     (reports_dir / "summary.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     return {
         "pinbridge_version": __version__,
         "git_sha": git_sha,
         "tested_vendors": len(rows),
         "passed_vendors": sum(1 for r in rows if r["all_pass"]),
-        "leaderboard_total": len(all_rows),
-        "leaderboard_passed": passed_total,
+        "leaderboard_total": len(current_rows),
+        "leaderboard_passed": passed_current,
+        "legacy_count": len(legacy_rows),
         "rows": rows,
     }

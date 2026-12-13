@@ -285,20 +285,29 @@ def agent(
         run_compile=compile_fw,
     )
     console.print_json(json.dumps(res, ensure_ascii=False, indent=2))
+    if not res.get("ok"):
+        raise typer.Exit(code=1)
 
 
 @app.command("nl-eco")
 def nl_eco(
     project: str = typer.Argument(..., help=".eprj3 / .epro2 工程路径"),
-    instruction: str = typer.Option(..., "--instruction", "-i", help="自然语言改板指令"),
+    instruction_pos: str | None = typer.Argument(None, help="自然语言改板指令（位置参数，与 --instruction / -i 二选一）"),
+    instruction_opt: str | None = typer.Option(None, "--instruction", "-i", help="自然语言改板指令（命名参数）"),
     provider: str = typer.Option("", "--provider", help="可选：指定模型厂商 ID"),
     apply_changes: bool = typer.Option(True, "--apply/--plan-only", help="是否在隔离副本落盘执行"),
 ) -> None:
     """开放式自然语言改板：LLM 规划结构化 ECO → 确定性引脚/阻值安全校验 → 隔离副本写回。"""
     from pinbridge.agents.codesign_agent import plan_and_apply_nl_eco
 
+    instruction = (instruction_opt or instruction_pos or "").strip()
+    if not instruction:
+        console.print("[bold red]请提供自然语言改板指令（位置参数或 --instruction / -i）[/bold red]")
+        raise typer.Exit(code=2)
     res = plan_and_apply_nl_eco(project, instruction=instruction, provider_id=provider or None, apply_changes=apply_changes)
     console.print_json(json.dumps(res, ensure_ascii=False, indent=2))
+    if not res.get("ok"):
+        raise typer.Exit(code=1)
 
 
 @app.command("synth-drivers")

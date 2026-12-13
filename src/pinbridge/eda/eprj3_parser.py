@@ -371,17 +371,33 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
                     f"`{proj_path.name}` 不是有效的 `.epro2` ZIP 工程包（文件可能已损坏或下载不完整），请在嘉立创EDA专业版重新导出后再试。"
                 ) from exc
             with zf_ctx as zf:
+                max_uncompressed = 80 * 1024 * 1024  # 80MB zip-bomb guard
+
+                def _safe_zip_read(member_name: str, limit: int = max_uncompressed) -> bytes:
+                    info = zf.getinfo(member_name)
+                    if info.file_size > limit:
+                        raise ValueError(
+                            f"压缩包成员 `{member_name}` 声明解压体积过大（{info.file_size} bytes > {limit} bytes），已触发防炸弹保护！"
+                        )
+                    with zf.open(info, "r") as stream:
+                        data = stream.read(limit + 1)
+                    if len(data) > limit:
+                        raise ValueError(
+                            f"压缩包成员 `{member_name}` 实际解压体积超出安全上限（>{limit} bytes），已拦截！"
+                        )
+                    return data
+
                 epru_names = [n for n in zf.namelist() if n.lower().endswith(".epru")]
                 if not epru_names:
                     raise ValueError(f"压缩包 `{proj_path.name}` 中未找到 V3 `.epru` 工程数据流。")
                 if "project2.json" in zf.namelist():
                     try:
-                        p2 = json.loads(zf.read("project2.json").decode("utf-8", errors="replace"))
-                        if p2.get("title"):
+                        p2 = json.loads(_safe_zip_read("project2.json", limit=4 * 1024 * 1024).decode("utf-8", errors="replace"))
+                        if isinstance(p2, dict) and p2.get("title"):
                             project_name = str(p2["title"])
                     except json.JSONDecodeError:
                         pass
-                unified_docs = parse_record_stream(zf.read(epru_names[0]).decode("utf-8", errors="replace"))
+                unified_docs = parse_record_stream(_safe_zip_read(epru_names[0]).decode("utf-8", errors="replace"))
         elif suf == ".epru":
             p2_file = proj_path.parent / "project2.json"
             if p2_file.is_file():

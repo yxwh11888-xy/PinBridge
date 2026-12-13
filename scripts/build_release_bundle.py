@@ -207,6 +207,8 @@ def build_windows_quickstart_zip(eext_path: Path) -> Path:
                 if any(part in skip_parts or part.endswith(".egg-info") for part in fp.parts):
                     continue
                 low_name = fp.name.lower()
+                if dname == "config" and low_name != "providers.example.yaml":
+                    continue
                 if (
                     low_name == ".env"
                     or low_name.startswith(".env.")

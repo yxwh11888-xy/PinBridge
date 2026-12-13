@@ -1,0 +1,35 @@
+{
+  "chip_id": "CH32V003F4P6",
+  "aliases": ["CH32V003", "CH32V003F4P6", "CH32V003A4M6", "CH32V003J4M6"],
+  "family": "ch32v",
+  "datasheet_ref": "WCH CH32V003DS0 数据手册 (沁恒超低成本 RISC-V 48MHz MCU)",
+  "vdd_nominal": 3.3,
+  "vdd_max": 5.5,
+  "platformio": {
+    "platform": "ch32v",
+    "board": "genericCH32V003F4P6",
+    "framework": "arduino"
+  },
+  "pins": {
+    "PA1": { "pin_num": "5", "functions": ["GPIO", "ADC", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PA2": { "pin_num": "6", "functions": ["GPIO", "ADC", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PC0": { "pin_num": "10", "functions": ["GPIO", "PWM", "SPI"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PC1": { "pin_num": "11", "functions": ["GPIO", "I2C", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PC2": { "pin_num": "12", "functions": ["GPIO", "I2C", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PC3": { "pin_num": "13", "functions": ["GPIO", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PC4": { "pin_num": "14", "functions": ["GPIO", "ADC", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PC5": { "pin_num": "15", "functions": ["GPIO", "SPI", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PC6": { "pin_num": "16", "functions": ["GPIO", "SPI", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PC7": { "pin_num": "17", "functions": ["GPIO", "SPI", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PD0": { "pin_num": "8", "functions": ["GPIO", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PD1": { "pin_num": "18", "functions": ["SWDIO"], "direction": "reserved", "reserved_reason": "WCH 单线调试口 SWIO，普通外设占用会导致芯片彻底锁死无法二次烧录！", "five_volt_tolerant": true },
+    "PD2": { "pin_num": "19", "functions": ["GPIO", "ADC", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PD3": { "pin_num": "20", "functions": ["GPIO", "ADC", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PD4": { "pin_num": "1", "functions": ["GPIO", "ADC", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PD5": { "pin_num": "2", "functions": ["GPIO", "UART", "ADC"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PD6": { "pin_num": "3", "functions": ["GPIO", "UART", "ADC"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PD7": { "pin_num": "4", "functions": ["RESET", "GPIO"], "direction": "reset", "five_volt_tolerant": true },
+    "3V3": { "pin_num": "9", "functions": ["POWER"], "direction": "power", "five_volt_tolerant": true },
+    "GND": { "pin_num": "7", "functions": ["GND"], "direction": "power", "five_volt_tolerant": true }
+  }
+}

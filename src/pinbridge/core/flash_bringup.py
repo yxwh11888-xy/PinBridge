@@ -409,23 +409,49 @@ def parse_bringup_serial_log(ir: SemanticNetlistIR, raw_log: str) -> dict[str, A
         if pb.bus_type == "I2C" and pb.i2c_address:
             expected_i2c.append((pb.designator, pb.device_name, pb.i2c_address.upper()))
 
-    # Parse lines explicitly — ONLY treat addresses on positive ACK/FOUND/[PASS] lines as confirmed!
-    # Never treat NACK / [FAIL] / scanning-prompt lines ("Expecting 0x3C...") as a passing ACK!
+    # Parse lines explicitly — ONLY treat addresses with explicit positive I2C ACK/ONLINE/DETECTED semantics as confirmed!
+    # Strictly reject NACK / [FAIL] / "found 0 devices" / "expected 0x3C" / unrelated [PASS] lines!
     pass_lines: list[str] = []
     fail_lines: list[str] = []
     acked_addrs: set[str] = set()
-    _neg_tokens = ("[FAIL]", "NACK", "TIMEOUT", "NOT FOUND", "MISSING", "ERROR", "FAIL:", "NO DEVICE")
-    _pos_tokens = ("[PASS]", "ACK", "FOUND", "ONLINE", "DETECTED", "RESPONDED", "OK:")
+    _neg_tokens = (
+        "[FAIL]",
+        "NACK",
+        "TIMEOUT",
+        "NOT FOUND",
+        "MISSING",
+        "ERROR",
+        "FAIL:",
+        "FAILED",
+        "NO DEVICE",
+        "0 DEVICE",
+        "0 DEVICES",
+        "FOUND 0",
+        "0 FOUND",
+        "NONE FOUND",
+        "EXPECTED",
+        "UNEXPECTED",
+        "NO ACK",
+        "OFFLINE",
+    )
+    _i2c_ack_after_re = re.compile(
+        r"\b0x([0-9a-fA-F]{2})\b[^\r\n]{0,48}?(?:\bACK\b|\bONLINE\b|\bDETECTED\b|\bRESPOND(?:ED|ING)?\b|\bFOUND\b)",
+        re.IGNORECASE,
+    )
+    _i2c_ack_before_re = re.compile(
+        r"(?:\bI2C\b[^\r\n]{0,24}?(?:\bACK\b|\bFOUND\b|\bDETECTED\b|\bONLINE\b|\bSCAN\b)|\b(?:ACK|ONLINE|DETECTED)\b)[^\r\n]{0,36}?\b0x([0-9a-fA-F]{2})\b",
+        re.IGNORECASE,
+    )
     for raw_ln in text.splitlines():
         up_ln = raw_ln.upper()
         if "[FAIL]" in up_ln:
             fail_lines.append(raw_ln)
         if "[PASS]" in up_ln:
             pass_lines.append(raw_ln)
-        has_neg = any(t in up_ln for t in _neg_tokens)
-        has_pos = any(t in up_ln for t in _pos_tokens)
-        if has_pos and not has_neg:
-            for m in re.findall(r"0x([0-9a-fA-F]{2})\b", raw_ln, re.IGNORECASE):
+        if any(t in up_ln for t in _neg_tokens):
+            continue
+        for pat in (_i2c_ack_after_re, _i2c_ack_before_re):
+            for m in pat.findall(raw_ln):
                 acked_addrs.add(f"0X{m.upper()}")
 
     peripheral_checks: list[dict[str, Any]] = []

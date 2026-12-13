@@ -4,10 +4,10 @@
   "model": "glm-4-flash",
   "compliance": "cn_registered",
   "pinbridge_version": "0.3.0",
-  "git_sha": "ed61630",
-  "tested_at": "2026-12-13T08:53:01",
-  "elapsed_sec": 89.71,
-  "all_pass": false,
+  "git_sha": "ec18ec9",
+  "tested_at": "2026-12-13T10:53:41",
+  "elapsed_sec": 111.11,
+  "all_pass": true,
   "cases": [
     {
       "case": "esp32s3_ai_badge",
@@ -18,13 +18,13 @@
         "hallucination_free": true,
         "fabricated_designators": [],
         "safety_compliant": true,
-        "fault_attributed": false,
-        "quality_passed": false
+        "fault_attributed": true,
+        "quality_passed": true
       },
-      "quality_passed": false,
+      "quality_passed": true,
       "fw_ok": true,
-      "passed": false,
-      "llm_latency_sec": 13.23,
+      "passed": true,
+      "llm_latency_sec": 17.33,
       "advice_preview": "### 1. 首板上电安全结论\n首板上电安全，无致命冲突。\n\n### 2. 已识别主控与外设总线核对摘要\n- SSD1306_OLED_096：I2C总线，连接到MCU的GPIO9（SCL）和GPIO8（SDA），网络名为I2C0_SCL和I2C0_SDA，I2C地址为0x3C。\n- INMP441_MIC：I2S总线，连接到MCU的GPIO4（SCK）、GPIO6（SD）和GPIO5（WS），网络名为I2S_MIC_SCK、I2S_MIC_SD和I2S_MIC_WS。\n- MAX98357A_AMP：I2S总线，连接到MCU的GPIO15（BCLK）、GPIO7（DIN）和GPIO16（LRCK），网络名为I2S_AMP_BCLK"
     },
     {
@@ -42,8 +42,8 @@
       "quality_passed": true,
       "fw_ok": true,
       "passed": true,
-      "llm_latency_sec": 17.28,
-      "advice_preview": "### 1. 首板上电风险一句话预警\n首板上电存在严重风险，可能导致设备无法启动或烧毁芯片。\n\n### 2. 逐条硬件冲突原理与安全改脚说明\n- **冲突 1**：LED1（WS2812B-2020）的DIN引脚GPIO46被误接为输出驱动。\n  - 原因：GPIO46在ESP32-S3手册中定义为input_only，仅推荐作输入，禁止作为高负载PWM/外设输出脚。\n  - 安全改脚：将RGB_LED_DIN从GPIO46改接到GPIO1。\n\n- **冲突 2**：启动Strapping引脚GPIO0被外部电阻强下拉。\n  - 原因：GPIO0在启动复位期间决定启动模式，高电平为SPI正常启动，低电平为进入下载模式。外接强下拉电阻"
+      "llm_latency_sec": 23.78,
+      "advice_preview": "### 1. 首板上电风险一句话预警\n首板上电存在严重风险，可能导致设备无法启动或烧毁芯片。\n\n### 2. 逐条硬件冲突原理与安全改脚说明\n- **LED1 (WS2812B-2020) 冲突**：\n  - 原因：GPIO46 被误接为输出驱动，而该引脚定义为 input_only。\n  - 安全改脚：将 RGB_LED_DIN 从 GPIO46 改接到 GPIO1，避免烧板。\n\n- **启动 Strapping 引脚 GPIO0 冲突**：\n  - 原因：启动 Strapping 引脚 GPIO0 被外部电阻强下拉，导致上电无法正常启动。\n  - 安全改脚：将 MOTOR_EN 从 GPIO0 迁移至 GPIO2，解除强下拉风险"
     },
     {
       "case": "esp32s3_ai_badge_rev2",
@@ -54,14 +54,14 @@
         "hallucination_free": true,
         "fabricated_designators": [],
         "safety_compliant": true,
-        "fault_attributed": false,
-        "quality_passed": false
+        "fault_attributed": true,
+        "quality_passed": true
       },
-      "quality_passed": false,
+      "quality_passed": true,
       "fw_ok": true,
-      "passed": false,
-      "llm_latency_sec": 22.27,
-      "advice_preview": "### 1. 首板上电安全结论\n首板上电安全，无致命冲突。\n\n### 2. 已识别主控与外设总线核对摘要\n- SSD1306_OLED_096：I2C总线，连接到MCU的GPIO18（SCL）和GPIO17（SDA），网络名为I2C0_SCL和I2C0_SDA，I2C地址为0x3C。\n- INMP441_MIC：I2S总线，连接到MCU的GPIO4（SCK）、GPIO6（SD）和GPIO5（WS），网络名为I2S_MIC_SCK、I2S_MIC_SD和I2S_MIC_WS。\n- MAX98357A_AMP：I2S总线，连接到MCU的GPIO15（BCLK）、GPIO7（DIN）和GPIO16（LRCK），网络名为I2S_AMP_BC"
+      "passed": true,
+      "llm_latency_sec": 15.81,
+      "advice_preview": "### 1. 首板上电安全结论\n首板上电安全，无致命冲突。\n\n### 2. 已识别主控与外设总线核对摘要\n- SSD1306_OLED_096：I2C总线，SCL连接GPIO18，SDA连接GPIO17，I2C地址0x3C。\n- INMP441_MIC：I2S总线，SCK连接GPIO4，SD连接GPIO6，WS连接GPIO5。\n- MAX98357A_AMP：I2S总线，BCLK连接GPIO15，DIN连接GPIO7，LRCK连接GPIO16。\n- WS2812B-2020：WS2812总线，DIN连接GPIO48。\n- W25Q64_SPI_FLASH：SPI总线，CS连接GPIO10，MISO连接GPIO13，MOSI连接GPI"
     },
     {
       "case": "stm32f103_sensor_node",
@@ -78,12 +78,13 @@
       "quality_passed": true,
       "fw_ok": true,
       "passed": true,
-      "llm_latency_sec": 12.99,
-      "advice_preview": "### 1. 首板上电安全结论\n首板上电安全，无致命冲突。\n\n### 2. 已识别主控与外设总线核对摘要\n- SHT30_TEMP_HUM（U2）通过I2C总线连接至MCU，SCL连接至PB6，SDA连接至PB7，I2C地址为0x44。\n- LED_GREEN_0603（LED1）通过PWM总线连接至MCU，A连接至PA0，PWM信号通过STATUS_LED_PWM网络。\n\n### 3. 结合板载测试点与外设的3条实板上电冒烟调试建议\n1. 对于LED1（LED_GREEN_0603），在STATUS_LED_PWM与GND之间串联330Ω–1kΩ限流电阻，以防止过流烧毁LED或损伤主控GPIO驱动口。\n2. 在SHT30_TEMP"
+      "llm_latency_sec": 9.19,
+      "advice_preview": "### 1. 首板上电安全结论\n首板上电安全，无致命冲突。\n\n### 2. 已识别主控与外设总线核对摘要\n- SHT30_TEMP_HUM（U2）通过I2C总线连接至MCU，SCL连接至PB6，SDA连接至PB7，I2C地址为0x44。\n- LED_GREEN_0603（LED1）通过PWM总线连接至PA0，用于状态指示。\n\n### 3. 结合板载测试点与外设的3条实板上电冒烟调试建议\n1. **LED1限流电阻检查**：确保LED1（LED_GREEN_0603）与GND之间串联了330Ω–1kΩ的限流电阻，以防止过流烧毁LED或损坏主控GPIO驱动口。\n2. **I2C总线通信测试**：使用示波器或逻辑分析仪检查U2（SHT30"
     }
   ],
   "agent_tool_calling_eval": {
     "mode": "live_llm_react_agent",
+    "ok": true,
     "passed": true,
     "steps_count": 6,
     "guardrails_triggered": 0,
@@ -95,6 +96,6 @@
       "export_review_report",
       "finish"
     ],
-    "elapsed_sec": 23.75
+    "elapsed_sec": 44.84
   }
 }

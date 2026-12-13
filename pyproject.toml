@@ -34,3 +34,4 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "pinbridge.studio" = ["*.html", "*.svg", "*.css", "*.js"]
+"pinbridge" = ["_data/chips/*.json", "_data/config/*.yaml"]

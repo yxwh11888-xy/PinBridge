@@ -4,9 +4,9 @@
   "model": "Qwen/Qwen2.5-7B-Instruct",
   "compliance": "cn_registered",
   "pinbridge_version": "0.3.0",
-  "git_sha": "ed61630",
-  "tested_at": "2026-12-13T08:55:59",
-  "elapsed_sec": 177.44,
+  "git_sha": "ec18ec9",
+  "tested_at": "2026-12-13T10:54:47",
+  "elapsed_sec": 65.64,
   "all_pass": true,
   "cases": [
     {
@@ -24,8 +24,8 @@
       "quality_passed": true,
       "fw_ok": true,
       "passed": true,
-      "llm_latency_sec": 132.11,
-      "advice_preview": "### 1. 首板上电安全结论\n首板通过了确定性防炸板硬约束体检，可以安全上电。\n\n### 2. 已识别主控与外设总线核对摘要\n- **U2 (SSD1306_OLED_096)**: 使用 I2C 总线，SCL 连接到 GPIO9，SDA 连接到 GPIO8。\n- **U3 (INMP441_MIC)**: 使用 I2S 总线，SCK 连接到 GPIO4，SD 连接到 GPIO6，WS 连接到 GPIO5。\n- **U4 (MAX98357A_AMP)**: 使用 I2S 总线，BCLK 连接到 GPIO15，DIN 连接到 GPIO7，LRCK 连接到 GPIO16。\n- **LED1 (WS2812B-2020)**: 使用 "
+      "llm_latency_sec": 10.6,
+      "advice_preview": "### 1. 首板上电安全结论\n首板通过了确定性防炸板硬约束体检，无致命冲突，可以安全上电。\n\n### 2. 已识别主控与外设总线核对摘要\n- **U2 (SSD1306_OLED_096)**: 使用 I2C 总线，SCL 连接到 GPIO9，SDA 连接到 GPIO8。\n- **U3 (INMP441_MIC)**: 使用 I2S 总线，SCK 连接到 GPIO4，SD 连接到 GPIO6，WS 连接到 GPIO5。\n- **U4 (MAX98357A_AMP)**: 使用 I2S 总线，BCLK 连接到 GPIO15，DIN 连接到 GPIO7，LRCK 连接到 GPIO16。\n- **LED1 (WS2812B-2020)*"
     },
     {
       "case": "esp32s3_fault_strapping_i2c",
@@ -42,8 +42,8 @@
       "quality_passed": true,
       "fw_ok": true,
       "passed": true,
-      "llm_latency_sec": 16.59,
-      "advice_preview": "### 1. 首板上电风险一句话预警\n首板上电时存在严重风险，可能导致芯片烧毁或无法正常启动，具体表现为启动模式异常、I2C通信失败等。\n\n### 2. 逐条硬件冲突原理与安全改脚说明\n1. **输入受限/只读引脚 GPIO46 被误接为输出驱动**\n   - **原理**：GPIO46 被定义为输入受限引脚，仅推荐作输入且禁止作为高负载输出。将其作为输出驱动 WS2812B 时，可能导致强拉高操作，从而烧毁 GPIO46 或影响其他功能。\n   - **安全改脚说明**：将 `RGB_LED_DIN` 从 GPIO46 改接到 GPIO1。GPIO1 为普通 I/O 引脚，支持输出驱动，且不会影响启动模式和 Strapping 设"
+      "llm_latency_sec": 20.1,
+      "advice_preview": "### 1. 首板上电风险一句话预警\n首板上电存在严重风险，可能导致烧板或无法正常启动，需立即执行 ECO 修复。\n\n### 2. 逐条硬件冲突原理与安全改脚说明\n1. **GPIO46 强输出驱动风险**\n   - **原理**：GPIO46 被定义为输入受限引脚，但实际连接至 WS2812B-2020 的 DIN 引脚，需要输出驱动能力。这会导致上电时 GPIO46 强制输出，可能损坏 ESP32-S3。\n   - **安全改脚说明**：将 DIN 引脚从 GPIO46 改接到 GPIO1。GPIO1 是普通 I/O 引脚，支持输出驱动，避免了上电时的强输出风险。\n\n2. **启动 Strapping 引脚 GPIO0 强下拉风"
     },
     {
       "case": "esp32s3_ai_badge_rev2",
@@ -60,8 +60,8 @@
       "quality_passed": true,
       "fw_ok": true,
       "passed": true,
-      "llm_latency_sec": 8.36,
-      "advice_preview": "### 1. 首板上电安全结论\n首板通过了确定性防炸板硬约束体检，可以安全上电。\n\n### 2. 已识别主控与外设总线核对摘要\n- **U2 (SSD1306_OLED_096)** 使用 I2C 总线，与 GPIO17 和 GPIO18 对应。\n- **U3 (INMP441_MIC)** 使用 I2S 总线，与 GPIO4、GPIO5 和 GPIO6 对应。\n- **U4 (MAX98357A_AMP)** 使用 I2S 总线，与 GPIO15、GPIO7 和 GPIO16 对应。\n- **LED1 (WS2812B-2020)** 使用 WS2812 总线，与 GPIO48 对应。\n- **U5 (W25Q64_SPI_FLA"
+      "llm_latency_sec": 7.7,
+      "advice_preview": "### 1. 首板上电安全结论\n首板通过了确定性防炸板硬约束体检，可以安全上电。\n\n### 2. 已识别主控与外设总线核对摘要\n- **U2 (SSD1306_OLED_096)** 使用 I2C 总线，与 GPIO17 和 GPIO18 对应。\n- **U3 (INMP441_MIC)** 使用 I2S 总线，与 GPIO4、GPIO5 和 GPIO6 对应。\n- **U4 (MAX98357A_AMP)** 使用 I2S 总线，与 GPIO15、GPIO16 和 GPIO7 对应。\n- **LED1 (WS2812B-2020)** 使用 WS2812 总线，与 GPIO48 对应。\n- **U5 (W25Q64_SPI_FLA"
     },
     {
       "case": "stm32f103_sensor_node",
@@ -78,12 +78,13 @@
       "quality_passed": true,
       "fw_ok": true,
       "passed": true,
-      "llm_latency_sec": 7.34,
-      "advice_preview": "### 1. 首板上电安全结论\n首板上电安全，无致命冲突，但需注意LED1直接连接主控GPIO可能造成过流风险。\n\n### 2. 已识别主控与外设总线核对摘要\n- **SHT30_TEMP_HUM**：通过I2C1总线连接，SCL引脚为PB6，SDA引脚为PB7，I2C地址为0x44。\n- **LED1**：通过PWM总线连接，PA0引脚输出PWM信号控制LED1。\n\n### 3. 结合板载测试点与外设的 3 条实板上电冒烟调试建议\n1. **检查I2C通信**：使用逻辑分析仪或示波器监测I2C1总线（I2C1_SCL和I2C1_SDA）的信号，确保SHT30_TEMP_HUM传感器正常通信。\n2. **验证PWM输出**：通过测量"
+      "llm_latency_sec": 11.36,
+      "advice_preview": "### 1. 首板上电安全结论\n首板上电安全，无致命冲突，但需注意LED1直接连接主控GPIO，建议串联限流电阻。\n\n### 2. 已识别主控与外设总线核对摘要\n- **I2C总线**：SHT30_TEMP_HUM通过PB6（I2C1_SCL）和PB7（I2C1_SDA）与MCU通信，I2C地址为0x44。\n- **PWM总线**：LED1通过PA0（STATUS_LED_PWM）与MCU通信，无I2C地址。\n\n### 3. 结合板载测试点与外设的3条实板上电冒烟调试建议\n1. **检查I2C通信**：使用逻辑分析仪或示波器监测I2C总线（PB6和PB7），确保SHT30_TEMP_HUM的通信正常，I2C地址为0x44。\n2. *"
     }
   ],
   "agent_tool_calling_eval": {
     "mode": "live_llm_react_agent",
+    "ok": true,
     "passed": true,
     "steps_count": 6,
     "guardrails_triggered": 0,
@@ -95,6 +96,6 @@
       "export_review_report",
       "finish"
     ],
-    "elapsed_sec": 12.87
+    "elapsed_sec": 15.74
   }
 }

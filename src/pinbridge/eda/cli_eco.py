@@ -163,9 +163,20 @@ for (const action of ecoPlan) {{
     const desig = `R_ECO${{puIdx}}`;
     const rx = 920;
     const ry = 660 - (puIdx - 1) * 90;
+    const reqVal = String(action.resistor_value || '4.7k').trim();
+    const lcscMap = {{
+      '1k': 'C21190', '1.0k': 'C21190', '1k0': 'C21190',
+      '2.2k': 'C4190', '2k2': 'C4190',
+      '4.7k': 'C23162', '4k7': 'C23162',
+      '5.1k': 'C23186', '5k1': 'C23186',
+      '10k': 'C25804', '10.0k': 'C25804',
+      '20k': 'C25765', '47k': 'C25819', '100k': 'C25803',
+    }};
+    const normValKey = reqVal.toLowerCase().replace(/[ωΩr\\s]/g, '');
+    const targetLcsc = lcscMap[normValKey] || '';
     let placedRes = null;
     try {{
-      const found = await findResistorDevice('C23162', '4.7k 0603');
+      const found = await findResistorDevice(targetLcsc, `${{reqVal}} 0603`);
       if (found) {{
         const addRes = await eda.sch_SourcePrimitiveComponent.add({{
           ...identity,
@@ -187,7 +198,7 @@ for (const action of ecoPlan) {{
             await eda.sch_SourcePrimitiveAttribute.addNetLabel({{ ...identity, x: ax, y: ay, net: action.net_name }});
             await eda.sch_SourcePrimitiveWire.add({{ ...identity, line: [[pinB.x, pinB.y], [bx, by]], net: '3V3' }});
             await eda.sch_SourcePrimitiveAttribute.addNetLabel({{ ...identity, x: bx, y: by, net: '3V3' }});
-            placedRes = {{ designator: desig, device: found.dev.name, lcsc: 'C23162', primitiveId: pid }};
+            placedRes = {{ designator: desig, device: found.dev.name, lcsc: targetLcsc || found.dev.lcsc || reqVal, requested_value: reqVal, primitiveId: pid }};
           }}
         }}
       }}
@@ -198,7 +209,7 @@ for (const action of ecoPlan) {{
       action_id: action.action_id,
       action_type: action.action_type,
       net_name: action.net_name,
-      resistor_value: action.resistor_value || '4.7k',
+      resistor_value: reqVal,
       placed: placedRes,
       mode: 'live_cli_sch_source',
       status: placedRes && placedRes.primitiveId ? 'applied' : 'queued_bom_pullup',
@@ -208,9 +219,17 @@ for (const action of ecoPlan) {{
     const desig = `R_CC${{pdIdx}}`;
     const rx = 280;
     const ry = 760 - (pdIdx - 1) * 90;
+    const reqVal = String(action.resistor_value || '5.1k').trim();
+    const lcscMap = {{
+      '1k': 'C21190', '2.2k': 'C4190', '4.7k': 'C23162',
+      '5.1k': 'C23186', '5k1': 'C23186', '10k': 'C25804',
+      '47k': 'C25819', '100k': 'C25803',
+    }};
+    const normValKey = reqVal.toLowerCase().replace(/[ωΩr\\s]/g, '');
+    const targetLcsc = lcscMap[normValKey] || '';
     let placedRes = null;
     try {{
-      const found = await findResistorDevice('C23186', '5.1k 0603');
+      const found = await findResistorDevice(targetLcsc, `${{reqVal}} 0603`);
       if (found) {{
         const addRes = await eda.sch_SourcePrimitiveComponent.add({{
           ...identity,
@@ -232,7 +251,7 @@ for (const action of ecoPlan) {{
             await eda.sch_SourcePrimitiveAttribute.addNetLabel({{ ...identity, x: ax, y: ay, net: action.net_name }});
             await eda.sch_SourcePrimitiveWire.add({{ ...identity, line: [[pinB.x, pinB.y], [bx, by]], net: 'GND' }});
             await eda.sch_SourcePrimitiveAttribute.addNetLabel({{ ...identity, x: bx, y: by, net: 'GND' }});
-            placedRes = {{ designator: desig, device: found.dev.name, lcsc: 'C23186', primitiveId: pid }};
+            placedRes = {{ designator: desig, device: found.dev.name, lcsc: targetLcsc || found.dev.lcsc || reqVal, requested_value: reqVal, primitiveId: pid }};
           }}
         }}
       }}
@@ -243,7 +262,7 @@ for (const action of ecoPlan) {{
       action_id: action.action_id,
       action_type: action.action_type,
       net_name: action.net_name,
-      resistor_value: action.resistor_value || '5.1k',
+      resistor_value: reqVal,
       placed: placedRes,
       mode: 'live_cli_sch_source',
       status: placedRes && placedRes.primitiveId ? 'applied' : 'queued_bom_pulldown',
@@ -378,19 +397,32 @@ def _prepare_safe_eco_copy(src_dir: Path, output_dir: str | Path | None, suffix:
         )
 
     # Guard 2: if caller passed an existing directory, refuse to blindly wipe unrelated user data!
+    sentinel_name = ".pinbridge_managed_copy.json"
     if dst_resolved.exists():
+        sentinel_file = dst_resolved / sentinel_name
+        has_valid_sentinel = False
+        if sentinel_file.is_file():
+            try:
+                meta = json.loads(sentinel_file.read_text(encoding="utf-8"))
+                has_valid_sentinel = isinstance(meta, dict) and meta.get("managed_by") == "pinbridge"
+            except (OSError, json.JSONDecodeError):
+                has_valid_sentinel = False
         is_pinbridge_managed = (
-            (dst_resolved / ".pinbridge_eco_cli.js").is_file()
+            has_valid_sentinel
             or ".pinbridge_tmp" in dst_resolved.parts
             or not any(dst_resolved.iterdir())
         )
         if not is_pinbridge_managed:
             raise FileExistsError(
-                f"目标目录 `{dst_resolved}` 已存在且非空的非 PinBridge 临时目录，拒绝自动清空；请指定新目录。"
+                f"目标目录 `{dst_resolved}` 已存在且非空的非 PinBridge 托管目录，拒绝自动清空；请指定新目录。"
             )
         shutil.rmtree(dst_resolved)
 
     shutil.copytree(src_resolved, dst_resolved)
+    (dst_resolved / sentinel_name).write_text(
+        json.dumps({"managed_by": "pinbridge", "source": str(src_resolved), "timestamp": ts}, ensure_ascii=False),
+        encoding="utf-8",
+    )
     return dst_resolved, ts
 
 

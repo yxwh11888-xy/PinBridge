@@ -237,11 +237,23 @@ void loop() {{
     (out / "src" / "smoke_test.cpp").write_text(smoke_cpp, encoding="utf-8")
     generated_files.append("src/smoke_test.cpp")
 
-    # 5. src/user_app.cpp (PRESERVES USER CODE ON INCREMENTAL SYNC!)
+    # 5. src/user_app.cpp (PRESERVES USER CODE ON INCREMENTAL SYNC — NEVER WIPE UNMARKED HANDWRITTEN CODE!)
     user_app_path = out / "src" / "user_app.cpp"
-    preserved = _extract_preserved_user_block(user_app_path)
-    if preserved is None:
-        preserved = """
+    if user_app_path.is_file():
+        preserved = _extract_preserved_user_block(user_app_path)
+        if preserved is not None:
+            user_app_cpp = f"""#include <Arduino.h>
+#include "board_pins.h"
+#include "bsp_init.h"
+
+{USER_BEGIN}{preserved}{USER_END}
+"""
+            user_app_path.write_text(user_app_cpp, encoding="utf-8")
+        else:
+            # Existing custom file without PinBridge markers: keep it 100% untouched to prevent data loss!
+            pass
+    else:
+        default_body = """
 void pinbridge_user_setup() {
     Serial.println("[USER_APP] Ready for your product logic!");
 }
@@ -250,13 +262,13 @@ void pinbridge_user_loop() {
     delay(1000);
 }
 """
-    user_app_cpp = f"""#include <Arduino.h>
+        user_app_cpp = f"""#include <Arduino.h>
 #include "board_pins.h"
 #include "bsp_init.h"
 
-{USER_BEGIN}{preserved}{USER_END}
+{USER_BEGIN}{default_body}{USER_END}
 """
-    user_app_path.write_text(user_app_cpp, encoding="utf-8")
+        user_app_path.write_text(user_app_cpp, encoding="utf-8")
     generated_files.append("src/user_app.cpp")
 
     # 6. docs/SMOKE_CHECKLIST.md (防炸板清单 + PCB测试点排障导引)

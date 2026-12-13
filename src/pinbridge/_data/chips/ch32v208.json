@@ -1,0 +1,39 @@
+{
+  "chip_id": "CH32V208GBU6",
+  "aliases": ["CH32V208", "CH32V208GBU6", "CH32V208WBU6", "CH32V208CBU6", "CH32V208RBT6", "CH32V203"],
+  "family": "ch32v",
+  "datasheet_ref": "WCH CH32V208DS0 数据手册 (沁恒国产 32 位 RISC-V 无线 BLE + 以太网 MCU)",
+  "vdd_nominal": 3.3,
+  "vdd_max": 3.6,
+  "platformio": {
+    "platform": "ch32v",
+    "board": "genericCH32V208WBU6",
+    "framework": "arduino"
+  },
+  "pins": {
+    "PA0": { "pin_num": "7", "functions": ["GPIO", "ADC", "PWM", "UART"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA1": { "pin_num": "8", "functions": ["GPIO", "ADC", "PWM", "UART"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA2": { "pin_num": "9", "functions": ["GPIO", "ADC", "UART", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA3": { "pin_num": "10", "functions": ["GPIO", "ADC", "UART", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA4": { "pin_num": "11", "functions": ["GPIO", "ADC", "SPI"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA5": { "pin_num": "12", "functions": ["GPIO", "ADC", "SPI"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA6": { "pin_num": "13", "functions": ["GPIO", "ADC", "SPI", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA7": { "pin_num": "14", "functions": ["GPIO", "ADC", "SPI", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA9": { "pin_num": "21", "functions": ["GPIO", "UART", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PA10": { "pin_num": "22", "functions": ["GPIO", "UART", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PA11": { "pin_num": "23", "functions": ["GPIO", "USB", "CAN"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PA12": { "pin_num": "24", "functions": ["GPIO", "USB", "CAN"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PA13": { "pin_num": "25", "functions": ["SWDIO"], "direction": "reserved", "reserved_reason": "WCH-Link 调试口 SWDIO，普通 IO 复用会导致无法下载仿真。", "five_volt_tolerant": true },
+    "PA14": { "pin_num": "27", "functions": ["SWCLK"], "direction": "reserved", "reserved_reason": "WCH-Link 调试口 SWCLK，普通 IO 复用会导致无法下载仿真。", "five_volt_tolerant": true },
+    "PB6": { "pin_num": "28", "functions": ["GPIO", "I2C", "UART", "USB"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PB7": { "pin_num": "29", "functions": ["GPIO", "I2C", "UART", "USB"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PB8": { "pin_num": "30", "functions": ["GPIO", "BOOT", "I2C"], "direction": "io", "strapping": true, "strapping_rule": "BOOT0 复用脚：正常运行需保持低电平。", "strapping_forbidden_pull": "pull_up", "five_volt_tolerant": true },
+    "PC6": { "pin_num": "17", "functions": ["GPIO", "ETH"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PC7": { "pin_num": "18", "functions": ["GPIO", "ETH"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PC8": { "pin_num": "19", "functions": ["GPIO", "ETH"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PC9": { "pin_num": "20", "functions": ["GPIO", "ETH"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "NRST": { "pin_num": "5", "functions": ["RESET"], "direction": "reset", "five_volt_tolerant": false },
+    "VDD": { "pin_num": "16", "functions": ["POWER"], "direction": "power", "five_volt_tolerant": false },
+    "VSS": { "pin_num": "15", "functions": ["GND"], "direction": "power", "five_volt_tolerant": false }
+  }
+}

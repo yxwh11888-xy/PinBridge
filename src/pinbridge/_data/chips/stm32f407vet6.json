@@ -1,0 +1,49 @@
+{
+  "chip_id": "STM32F407VET6",
+  "aliases": ["STM32F407", "STM32F407VET6", "STM32F407VGT6", "STM32F407ZGT6", "STM32F405RGT6", "STM32F405"],
+  "family": "stm32",
+  "datasheet_ref": "ST STM32F407xx Datasheet DS8626 (Table 7 Pin Definitions & FT 5V-Tolerant IOs)",
+  "vdd_nominal": 3.3,
+  "vdd_max": 3.6,
+  "platformio": {
+    "platform": "ststm32",
+    "board": "black_f407ve",
+    "framework": "arduino"
+  },
+  "pins": {
+    "PA0": { "pin_num": "23", "functions": ["GPIO", "ADC", "PWM", "UART"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA1": { "pin_num": "24", "functions": ["GPIO", "ADC", "PWM", "UART"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA2": { "pin_num": "25", "functions": ["GPIO", "ADC", "UART", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA3": { "pin_num": "26", "functions": ["GPIO", "ADC", "UART", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA4": { "pin_num": "29", "functions": ["GPIO", "ADC", "SPI", "DAC"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA5": { "pin_num": "30", "functions": ["GPIO", "ADC", "SPI", "DAC"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA6": { "pin_num": "31", "functions": ["GPIO", "ADC", "SPI", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA7": { "pin_num": "32", "functions": ["GPIO", "ADC", "SPI", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA8": { "pin_num": "67", "functions": ["GPIO", "PWM", "I2C"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PA9": { "pin_num": "68", "functions": ["GPIO", "UART", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PA10": { "pin_num": "69", "functions": ["GPIO", "UART", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PA11": { "pin_num": "70", "functions": ["USB_DN", "GPIO", "CAN"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PA12": { "pin_num": "71", "functions": ["USB_DP", "GPIO", "CAN"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PA13": { "pin_num": "72", "functions": ["SWDIO"], "direction": "reserved", "reserved_reason": "SWD 调试口 SWDIO，禁止普通外设复用。", "five_volt_tolerant": true },
+    "PA14": { "pin_num": "76", "functions": ["SWCLK"], "direction": "reserved", "reserved_reason": "SWD 调试口 SWCLK，禁止普通外设复用。", "five_volt_tolerant": true },
+    "PB6": { "pin_num": "92", "functions": ["GPIO", "I2C", "PWM", "UART"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PB7": { "pin_num": "93", "functions": ["GPIO", "I2C", "PWM", "UART"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PB8": { "pin_num": "95", "functions": ["GPIO", "I2C", "PWM", "CAN"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PB9": { "pin_num": "96", "functions": ["GPIO", "I2C", "PWM", "CAN"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PB10": { "pin_num": "47", "functions": ["GPIO", "I2C", "SPI", "UART", "I2S"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PB11": { "pin_num": "48", "functions": ["GPIO", "I2C", "UART"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PB12": { "pin_num": "51", "functions": ["GPIO", "SPI", "I2S", "CAN"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PB13": { "pin_num": "52", "functions": ["GPIO", "SPI", "I2S", "CAN"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PB14": { "pin_num": "53", "functions": ["GPIO", "SPI", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PB15": { "pin_num": "54", "functions": ["GPIO", "SPI", "I2S", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PC13": { "pin_num": "7", "functions": ["GPIO"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "BOOT0": {
+      "pin_num": "94", "functions": ["BOOT"], "direction": "io",
+      "strapping": true, "strapping_rule": "BOOT0 启动脚：正常 Flash 运行须下拉至 GND，严禁强上拉。",
+      "strapping_forbidden_pull": "pull_up", "five_volt_tolerant": false
+    },
+    "NRST": { "pin_num": "14", "functions": ["RESET"], "direction": "reset", "five_volt_tolerant": false },
+    "3V3": { "pin_num": "11", "functions": ["POWER"], "direction": "power", "five_volt_tolerant": false },
+    "GND": { "pin_num": "10", "functions": ["GND"], "direction": "power", "five_volt_tolerant": false }
+  }
+}

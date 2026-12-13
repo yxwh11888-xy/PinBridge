@@ -462,11 +462,12 @@ def handle_jsonrpc_message(msg: dict[str, Any]) -> dict[str, Any] | None:
 
     try:
         if method == "initialize":
+            req_proto = params.get("protocolVersion") if isinstance(params, dict) else None
             return {
                 "jsonrpc": "2.0",
                 "id": msg_id,
                 "result": {
-                    "protocolVersion": PROTOCOL_VERSION,
+                    "protocolVersion": str(req_proto) if req_proto else PROTOCOL_VERSION,
                     "capabilities": {"tools": {"listChanged": False}},
                     "serverInfo": {"name": "pinbridge-mcp", "version": __version__},
                 },
@@ -498,7 +499,7 @@ def handle_jsonrpc_message(msg: dict[str, Any]) -> dict[str, Any] | None:
                 "result": {
                     "content": content_blocks,
                     "structuredContent": payload if isinstance(payload, dict) else {"value": payload},
-                    "isError": False,
+                    "isError": is_biz_blocked,
                 },
             }
 

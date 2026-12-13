@@ -1,0 +1,308 @@
+"""Regression tests locking every P0/P1/P2 finding from the 2nd-round adversarial audit (v0.3.1)."""
+from __future__ import annotations
+
+import json
+import zipfile
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+from fastapi.testclient import TestClient
+from typer.testing import CliRunner
+
+from pinbridge.agents.codesign_agent import (
+    run_codesign_agent,
+    synthesize_drivers_with_self_heal,
+    validate_proposed_eco_actions,
+)
+from pinbridge.agents.firmware_gen import generate_firmware_project
+from pinbridge.cli import app as cli_app
+from pinbridge.core.chips import ChipRegistry
+from pinbridge.core.firmware_audit import audit_firmware_against_schematic
+from pinbridge.core.flash_bringup import parse_bringup_serial_log
+from pinbridge.core.models import (
+    ComponentInfo,
+    EcoAction,
+    PinConnection,
+    SemanticNetlistIR,
+)
+from pinbridge.core.solver import check_hardware_conflicts
+from pinbridge.eda.cli_eco import _prepare_safe_eco_copy, generate_cli_eco_js
+from pinbridge.eda.eprj3_parser import parse_eprj3_project
+from pinbridge.eval.benchmark import evaluate_advice_grounding
+from pinbridge.mcp_server import handle_jsonrpc_message
+from pinbridge.studio.app import app as studio_app
+
+ROOT = Path(__file__).resolve().parents[1]
+BADGE = ROOT / "examples" / "esp32s3_ai_badge"
+FLASH_FAULT = ROOT / "examples" / "esp32s3_flash_power_fault"
+STRAPPING_FAULT = ROOT / "examples" / "esp32s3_fault_strapping_i2c"
+
+
+def test_serial_log_zero_devices_and_expected_addr_cannot_bypass() -> None:
+    ir = parse_eprj3_project(BADGE)
+    tricky_log = "I2C bus scan found 0 devices (expected 0x3C)\n[PASS] GPIO test ok\n"
+    rep = parse_bringup_serial_log(ir, tricky_log)
+    assert rep["passed"] is False
+    assert all(p["status"] != "PASS" for p in rep["peripheral_checks"])
+
+
+def test_solver_blocks_dnp_empty_resistors_parallel_0r_and_compact_5v() -> None:
+    ir = parse_eprj3_project(BADGE)
+    # 1. Inject DNP / empty pull-up on I2C0_SDA
+    for c in ir.components:
+        if c.role == "resistor" and "I2C0_SDA" in c.pins.values():
+            c.value = "DNP"
+    chk_dnp = check_hardware_conflicts(ir)
+    assert not chk_dnp.passed
+    assert any(c.code == "PB-I2C-002" for c in chk_dnp.conflicts)
+
+    # 2. Restore 4.7k and add parallel 0R short to 3V3 on I2C0_SDA -> MUST NOT be masked!
+    ir2 = parse_eprj3_project(BADGE)
+    ir2.components.append(
+        ComponentInfo(
+            id="r_short_test",
+            designator="R_SHORT",
+            device_name="0R_0603",
+            role="resistor",
+            value="0R",
+            pins={"1": "I2C0_SDA", "2": "3V3"},
+        )
+    )
+    chk_short = check_hardware_conflicts(ir2)
+    assert not chk_short.passed
+    assert any(c.code == "PB-I2C-002" for c in chk_short.conflicts)
+
+    # 3. Compact 5V net name PWR5V / VCC5V_IN on 3.3V GPIO -> MUST catch PB-VOLT-005!
+    ir3 = parse_eprj3_project(BADGE)
+    mcu = next(c for c in ir3.components if c.designator == ir3.mcu_designator)
+    mcu.pins["GPIO10"] = "PWR5V"
+    mcu.pins["GPIO11"] = "VCC5V_IN"
+    chk_5v = check_hardware_conflicts(ir3)
+    volt_pins = {c.mcu_pin for c in chk_5v.conflicts if c.code == "PB-VOLT-005"}
+    assert "GPIO10" in volt_pins
+    assert "GPIO11" in volt_pins
+
+    # 4. Type-C CC DNP / empty resistor MUST fail PB-USBC-CC-009!
+    cc_ir = SemanticNetlistIR(
+        project_name="cc_dnp_test",
+        project_path=".",
+        mcu_chip=None,
+        mcu_designator=None,
+        components=[
+            ComponentInfo(
+                id="usb1_test",
+                designator="USB1",
+                device_name="TYPE-C-16P",
+                role="connector",
+                pins={"CC1": "CC1_NET", "CC2": "CC2_NET", "VBUS": "VBUS", "GND": "GND"},
+            ),
+            ComponentInfo(id="r1_test", designator="R1", device_name="R_0603", role="resistor", value="DNP", pins={"1": "CC1_NET", "2": "GND"}),
+            ComponentInfo(id="r2_test", designator="R2", device_name="R_0603", role="resistor", value="", pins={"1": "CC2_NET", "2": "GND"}),
+        ],
+        nets={
+            "CC1_NET": [PinConnection(designator="USB1", device_name="TYPE-C-16P", pin_num="A5", pin_name="CC1", net_name="CC1_NET")],
+            "CC2_NET": [PinConnection(designator="USB1", device_name="TYPE-C-16P", pin_num="B5", pin_name="CC2", net_name="CC2_NET")],
+            "GND": [],
+            "VBUS": [],
+        },
+        peripherals=[],
+    )
+    chk_cc = check_hardware_conflicts(cc_ir)
+    assert not chk_cc.passed
+    assert any(c.code == "PB-USBC-CC-009" for c in chk_cc.conflicts)
+
+
+def test_chip_registry_blocks_esp32_c61() -> None:
+    reg = ChipRegistry()
+    assert reg.resolve("ESP32-C61") is None
+    assert reg.resolve("ESP32-C61-WROOM-1") is None
+
+
+def test_epro2_zip_bomb_guard(tmp_path: Path) -> None:
+    bomb = tmp_path / "bomb.epro2"
+    # Highly compressible >80MB payload (~82MB of spaces compresses to <100KB!)
+    with zipfile.ZipFile(bomb, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("huge.epru", b" " * (81 * 1024 * 1024))
+    with pytest.raises(ValueError, match="防炸弹|安全上限|过大"):
+        parse_eprj3_project(bomb)
+
+
+def test_unmarked_user_app_cpp_is_preserved_never_overwritten(tmp_path: Path) -> None:
+    ir = parse_eprj3_project(BADGE)
+    out = tmp_path / "fw"
+    (out / "src").mkdir(parents=True)
+    custom_code = "// Handcrafted production firmware without PinBridge markers\nvoid pinbridge_user_setup() { int magic = 42; }\nvoid pinbridge_user_loop() {}\n"
+    (out / "src" / "user_app.cpp").write_text(custom_code, encoding="utf-8")
+    generate_firmware_project(ir, out, run_compile=False)
+    assert (out / "src" / "user_app.cpp").read_text(encoding="utf-8") == custom_code
+
+
+def test_firmware_audit_catches_wire_begin_drift_and_bare_pin_calls() -> None:
+    ir = parse_eprj3_project(BADGE)
+    # 1. Wire.begin(17, 18) drift against GPIO8/9 schematic MUST be CRITICAL FW-DRIFT-001!
+    rep_wire = audit_firmware_against_schematic(ir, "void setup(){ Wire.begin(17, 18); }", filename="main.cpp")
+    assert rep_wire.passed is False
+    assert any(i.code == "FW-DRIFT-001" and i.severity == "CRITICAL" for i in rep_wire.issues)
+
+    # 2. Bare numeric pinMode(35, OUTPUT); Wire.begin(36, 37); digitalWrite(46, HIGH); MUST ALL be caught!
+    bad_cpp = """
+void pinbridge_user_setup() {
+    pinMode(35, OUTPUT);
+    Wire.begin(36, 37);
+    digitalWrite(46, HIGH);
+}
+void pinbridge_user_loop() {}
+"""
+    rep_bare = audit_firmware_against_schematic(ir, bad_cpp, filename="user_app.cpp")
+    assert rep_bare.passed is False
+    bad_pins = {i.firmware_pin for i in rep_bare.issues if i.severity == "CRITICAL"}
+    assert "GPIO35" in bad_pins
+    assert "GPIO36" in bad_pins
+    assert "GPIO37" in bad_pins
+    assert "GPIO46" in bad_pins
+
+
+def test_driver_self_heal_rejects_bare_numeric_pins_and_heals_round2(tmp_path: Path) -> None:
+    ir = parse_eprj3_project(BADGE)
+    calls = {"n": 0}
+
+    def fake_llm(messages, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return {
+                "ok": True,
+                "vendor": "Mock",
+                "model": "mock-v1",
+                "content": "```cpp\nvoid pinbridge_user_setup(){ pinMode(35, OUTPUT); Wire.begin(36, 37); digitalWrite(46, HIGH); }\nvoid pinbridge_user_loop(){}\n```",
+            }
+        return {
+            "ok": True,
+            "vendor": "Mock",
+            "model": "mock-v1",
+            "content": "```cpp\nvoid pinbridge_user_setup(){ Wire.begin(PIN_U2_I2C_SDA, PIN_U2_I2C_SCL); }\nvoid pinbridge_user_loop(){ delay(500); }\n```",
+        }
+
+    with patch("pinbridge.agents.codesign_agent.call_llm_raw_chat", side_effect=fake_llm):
+        res = synthesize_drivers_with_self_heal(ir, tmp_path / "fw_heal", user_requirement="驱动 OLED")
+    assert res["ok"] is True
+    assert res["self_healed"] is True
+    assert len(res["rounds"]) == 2
+    assert res["rounds"][0]["ok"] is False
+    assert res["rounds"][1]["ok"] is True
+
+
+def test_nl_eco_validation_rejects_fakes_and_cli_js_honors_resistor_value() -> None:
+    ir = parse_eprj3_project(BADGE)
+    raw = [
+        {"action_type": "remap_mcu_pin", "target_designator": "U1", "net_name": "NON_EXISTENT_NET", "from_pin": "GPIO999_FAKE", "to_pin": "GPIO10"},
+        {"action_type": "swap_uart_tx_rx", "target_designator": "U2", "net_name": "I2C_SDA"},
+        {"action_type": "add_pullup_resistor", "target_designator": "U1", "net_name": "GND"},
+    ]
+    acc, rej = validate_proposed_eco_actions(ir, raw)
+    assert len(acc) == 0
+    assert len(rej) == 3
+
+    # Verify CLI JS emits requested 2.2k LCSC C4190, not hardcoded C23162!
+    js = generate_cli_eco_js(
+        [EcoAction(action_id="E1", action_type="add_pullup_resistor", target_designator="U2", net_name="I2C_SDA", resistor_value="2.2k", rationale="test")]
+    )
+    assert "C4190" in js
+    assert "action.resistor_value" in js
+
+
+def test_react_agent_blocks_premature_finish_spin_and_midloop_failure() -> None:
+    # 1. Premature hallucinated finish on fault board + spin loop -> must trigger guardrails & NOT return ok=True!
+    seq = [
+        {"ok": True, "vendor": "Mock", "model": "weak", "content": json.dumps({"thought": "先体检", "action": "check_hardware_rules", "args": {}})},
+        {"ok": True, "vendor": "Mock", "model": "weak", "content": json.dumps({"thought": "通过了", "action": "finish", "args": {"summary": "全部检查通过，可直接上电打样！（参考 U999）"}})},
+        {"ok": True, "vendor": "Mock", "model": "weak", "content": json.dumps({"thought": "再看", "action": "inspect_schematic", "args": {}})},
+        {"ok": True, "vendor": "Mock", "model": "weak", "content": json.dumps({"thought": "再看", "action": "inspect_schematic", "args": {}})},
+    ]
+    with patch("pinbridge.agents.codesign_agent.call_llm_raw_chat", side_effect=seq):
+        res = run_codesign_agent(FLASH_FAULT, max_steps=4)
+    assert res["ok"] is False
+    assert res["guardrails_triggered"] >= 2
+
+    # 2. Mid-loop HTTP 429 on step 2 -> MUST return ok=False and mode=partial_llm_error!
+    seq2 = [
+        {"ok": True, "vendor": "Mock", "model": "flaky", "content": json.dumps({"thought": "体检", "action": "check_hardware_rules", "args": {}})},
+        {"ok": False, "vendor": "Mock", "model": "flaky", "error": "HTTP 429 rate limit"},
+    ]
+    with patch("pinbridge.agents.codesign_agent.call_llm_raw_chat", side_effect=seq2):
+        res2 = run_codesign_agent(FLASH_FAULT, max_steps=4)
+    assert res2["ok"] is False
+    assert res2["mode"] == "partial_llm_error"
+    assert "429" in (res2.get("error") or "")
+
+
+def test_cli_nl_eco_positional_arg_works() -> None:
+    runner = CliRunner()
+    fake_res = {"ok": True, "mode": "deterministic_fallback", "summary": "ok", "validated_actions": [], "rejected_actions": []}
+    with patch("pinbridge.agents.codesign_agent.plan_and_apply_nl_eco", return_value=fake_res) as mock_fn:
+        out = runner.invoke(cli_app, ["nl-eco", str(BADGE), "把 U2 的 SDA 改接到空余的 GPIO10", "--plan-only"])
+    assert out.exit_code == 0
+    assert mock_fn.called
+
+
+def test_benchmark_grader_catches_r999_gpio99_and_accepts_grounded_clean_advice() -> None:
+    ir = parse_eprj3_project(BADGE)
+    chk = check_hardware_conflicts(ir)
+    bad = evaluate_advice_grounding(ir, chk, "请检查 R999、C888、J777 和 GPIO99 的连接。", expect_clean=True)
+    assert bad["hallucination_free"] is False
+    assert bad["quality_passed"] is False
+    assert {"R999", "C888", "J777", "GPIO99"}.issubset(set(bad["fabricated_designators"]))
+
+    good = evaluate_advice_grounding(ir, chk, "当前板载 SSD1306_OLED_096 通过 GPIO8 和 GPIO9 接入 I2C，INMP441_MIC 连接正常，无冲突。", expect_clean=True)
+    assert good["hallucination_free"] is True
+    assert good["fault_attributed"] is True
+    assert good["quality_passed"] is True
+
+
+def test_safe_eco_copy_requires_sentinel_not_just_js_file(tmp_path: Path) -> None:
+    user_dir = tmp_path / "user_important_folder"
+    user_dir.mkdir()
+    (user_dir / ".pinbridge_eco_cli.js").write_text("// fake", encoding="utf-8")
+    (user_dir / "my_notes.txt").write_text("do not delete", encoding="utf-8")
+    with pytest.raises(FileExistsError):
+        _prepare_safe_eco_copy(BADGE, user_dir, "test")
+    assert (user_dir / "my_notes.txt").is_file()
+
+
+def test_studio_fix_clean_and_chat_and_mcp_error_flag() -> None:
+    client = TestClient(studio_app)
+    r_fix = client.post("/api/fix", json={"project_path": "esp32s3_ai_badge", "prefer_live_cli": False})
+    assert r_fix.status_code == 200
+    d_fix = r_fix.json()
+    assert d_fix["already_clean"] is True
+    assert d_fix["eco"]["mode"] == "already_clean"
+
+    r_zip = client.post("/api/projects/download-eprj3-zip", json={"project_path": "esp32s3_ai_badge"})
+    assert r_zip.status_code == 200
+    assert r_zip.headers["content-type"] == "application/zip"
+
+    # Conversational /api/agent/chat endpoint returns plain-Chinese user_reply!
+    with patch("pinbridge.agents.codesign_agent.call_llm_raw_chat", return_value={"ok": False, "error": "offline"}):
+        r_chat = client.post(
+            "/api/agent/chat",
+            json={"project_path": "esp32s3_flash_power_fault", "message": "帮我看看会烧板吗？直接修好并写驱动"},
+        )
+    assert r_chat.status_code == 200
+    d_chat = r_chat.json()
+    assert d_chat["ok"] is True
+    assert d_chat["passed"] is True
+    assert d_chat["schematic_modified"] is True
+    assert "原理图已直接修改" in d_chat["user_reply"]
+
+    # MCP blocked call must report isError=True!
+    mcp_resp = handle_jsonrpc_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 99,
+            "method": "tools/call",
+            "params": {"name": "pinbridge_generate_firmware", "arguments": {"project_path": str(STRAPPING_FAULT)}},
+        }
+    )
+    assert mcp_resp is not None
+    assert mcp_resp["result"]["isError"] is True
+    assert mcp_resp["result"]["structuredContent"]["blocked"] is True

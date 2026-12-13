@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import io
+import re
 import sys
 import zipfile
 from datetime import datetime
@@ -156,6 +157,14 @@ class NlEcoReq(BaseModel):
     instruction: str
     provider_id: str | None = None
     apply_changes: bool = True
+
+
+class AgentChatReq(BaseModel):
+    project_path: str
+    message: str
+    provider_id: str | None = None
+    prefer_live_cli: bool = False
+    run_compile: bool = False
 
 
 class SynthDriversReq(BaseModel):
@@ -335,7 +344,20 @@ def api_fix(req: ProjectReq) -> dict[str, Any]:
     ir = _parse_cached(proj)
     check = check_hardware_conflicts(ir, registry=_CHIP_REGISTRY)
     if check.passed:
-        return {"already_clean": True, "check": check.model_dump(), "pinout": _build_mcu_pinout_view(ir, check)}
+        return {
+            "already_clean": True,
+            "eco": {
+                "ok": True,
+                "mode": "already_clean",
+                "output_project_dir": str(proj).replace("\\", "/"),
+                "message": "当前工程已通过全部电气与烧录安全门禁，无需修改。",
+            },
+            "cli_js": "",
+            "fixed_ir": ir.model_dump(),
+            "recheck": check.model_dump(),
+            "check": check.model_dump(),
+            "pinout": _build_mcu_pinout_view(ir, check),
+        }
     if proj.is_file() or not list(proj.glob("*.eprj3")):
         cli_js = generate_cli_eco_js(check.eco_plan)
         return {
@@ -681,6 +703,226 @@ def api_agent_nl_eco(req: NlEcoReq) -> dict[str, Any]:
         provider_id=req.provider_id,
         apply_changes=req.apply_changes,
     )
+
+
+@app.post("/api/projects/download-eprj3-zip")
+def api_download_eprj3_zip(req: ProjectReq) -> StreamingResponse:
+    """Download a modified .eprj3 schematic folder as a ZIP ready to open directly in JLCEDA Pro."""
+    proj = _resolve_project(req.project_path)
+    if not proj.is_dir() or not list(proj.glob("*.eprj3")):
+        raise HTTPException(status_code=400, detail="当前路径不是可打包的 .eprj3 工程目录（只读 .epro2 请使用立创写回脚本）。")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for fp in sorted(proj.rglob("*")):
+            if fp.is_file() and fp.name != ".pinbridge_managed_copy.json":
+                zf.write(fp, arcname=f"{proj.name}/{fp.relative_to(proj).as_posix()}")
+    buf.seek(0)
+    safe_name = _safe_dir_slug(proj.name)
+    return StreamingResponse(
+        buf,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}_fixed_eprj3.zip"'},
+    )
+
+
+@app.post("/api/agent/chat")
+def api_agent_chat(req: AgentChatReq) -> dict[str, Any]:
+    """Conversational hardware-software AI assistant with smart routing and plain-Chinese replies."""
+    from pinbridge.agents.codesign_agent import (
+        plan_and_apply_nl_eco,
+        run_codesign_agent,
+        synthesize_drivers_with_self_heal,
+    )
+
+    proj = _resolve_project(req.project_path)
+    msg = (req.message or "").strip()
+    if not msg:
+        raise HTTPException(status_code=400, detail="请输入你的问题或改板需求。")
+
+    # Route 1: Direct pin-remap / resistor-edit natural language ECO request
+    is_pin_edit = bool(
+        re.search(r"(改接到|换到|改到|移到|迁到|加一个|补一个|上拉电阻|下拉电阻|交换.*TX.*RX)", msg, re.IGNORECASE)
+        and not re.search(r"(全面体检|全部|固件|驱动|报告|会烧吗|为什么)", msg)
+    )
+    if is_pin_edit:
+        nl = plan_and_apply_nl_eco(
+            proj,
+            instruction=msg,
+            provider_id=req.provider_id,
+            apply_changes=True,
+            prefer_live_cli=req.prefer_live_cli,
+        )
+        acc = nl.get("validated_actions") or []
+        rej = nl.get("rejected_actions") or []
+        eco_dir = (nl.get("eco_execution") or {}).get("output_project_dir")
+        reply_lines: list[str] = []
+        if nl.get("ok") and acc:
+            reply_lines.append("已按你的要求完成安全校验并直接修改了原理图：")
+            for a in acc:
+                reply_lines.append(
+                    f"- **{a.get('target_designator', '')}.{a.get('net_name', '')}**：{a.get('rationale', '')}"
+                )
+            if eco_dir:
+                reply_lines.append(f"\n修复后的新原理图已保存在 `{eco_dir}` 并自动载入左侧画布，可以直接下载并在嘉立创 EDA 中打开。")
+        else:
+            reply_lines.append(f"本次改板请求未通过电气安全护栏，已保护原图未做破坏性修改：{nl.get('summary', '')}")
+        if rej:
+            reply_lines.append("\n**被安全护栏拦截的风险项：**")
+            for r in rej:
+                reply_lines.append(f"- {r}")
+        return {
+            "ok": bool(nl.get("ok")),
+            "intent": "nl_eco",
+            "mode": nl.get("mode"),
+            "provider": nl.get("provider"),
+            "model": nl.get("model"),
+            "passed": bool((nl.get("recheck") or {}).get("passed", nl.get("ok"))),
+            "final_project_path": eco_dir or str(proj).replace("\\", "/"),
+            "schematic_modified": bool(eco_dir),
+            "user_reply": "\n".join(reply_lines),
+            "artifacts": {
+                "eco_dir": eco_dir,
+                "cli_js": nl.get("cli_js") or "",
+                "firmware_dir": None,
+                "user_app_path": None,
+                "user_app_code": None,
+                "review_report_path": None,
+            },
+            "steps": [
+                {
+                    "step": 1,
+                    "title": "自然语言改板安全规划与写回",
+                    "action": "plan_nl_eco",
+                    "guardrail_triggered": bool(rej or nl.get("rolled_back")),
+                    "summary": nl.get("summary") or "",
+                }
+            ],
+        }
+
+    # Route 2: Pure driver code synthesis request
+    is_driver_only = bool(
+        re.search(r"(只写驱动|写一套.*驱动|合成.*驱动|编写.*业务代码|生成.*user_app)", msg, re.IGNORECASE)
+        and not re.search(r"(体检|修复|修好|改板|改图|ECO|会烧吗)", msg, re.IGNORECASE)
+    )
+    if is_driver_only:
+        ir = _parse_cached(proj)
+        chk = check_hardware_conflicts(ir, registry=_CHIP_REGISTRY)
+        if not chk.passed:
+            return {
+                "ok": False,
+                "intent": "synth_drivers",
+                "mode": "gate_blocked",
+                "passed": False,
+                "final_project_path": str(proj).replace("\\", "/"),
+                "schematic_modified": False,
+                "user_reply": (
+                    f"当前原理图还存在 **{chk.critical_count} 项致命电气/烧录隐患**（{chk.conflicts[0].title}），"
+                    "为了防止烧板或代码引脚错乱，安全门禁已拦截直接写驱动。\n\n"
+                    "你可以直接回复：**「先帮我把原理图冲突修好，再写驱动」**，我会自动帮你改好原理图并生成代码。"
+                ),
+                "artifacts": {},
+                "steps": [
+                    {
+                        "step": 1,
+                        "title": "电气安全门禁拦截",
+                        "action": "check_hardware_rules",
+                        "guardrail_triggered": True,
+                        "summary": chk.summary,
+                    }
+                ],
+            }
+        out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{_safe_dir_slug(ir.project_name)}"
+        drv = synthesize_drivers_with_self_heal(ir, out_dir, user_requirement=msg, provider_id=req.provider_id)
+        rnds = drv.get("rounds") or []
+        audit_ok = bool((drv.get("audit") or {}).get("passed", False))
+        return {
+            "ok": bool(drv.get("ok")),
+            "intent": "synth_drivers",
+            "mode": drv.get("mode"),
+            "provider": drv.get("provider"),
+            "model": drv.get("model"),
+            "passed": audit_ok,
+            "final_project_path": str(proj).replace("\\", "/"),
+            "schematic_modified": False,
+            "user_reply": (
+                f"已根据 **{ir.project_name}**（`{ir.mcu_chip}`）的真实原理图引脚为你写好外设驱动代码 `src/user_app.cpp`：\n\n"
+                f"- **反向防幻觉审计**：{'通过（全部使用 board_pins.h 真实引脚宏，0 保留脚误用）' if audit_ok else '存在告警，请查看代码明细'}\n"
+                f"- **自愈迭代轮次**：{len(rnds) or 1} 轮\n\n"
+                "点击下方按钮即可直接查看或打包下载完整可编译工程。"
+            ),
+            "artifacts": {
+                "eco_dir": None,
+                "firmware_dir": str(out_dir).replace("\\", "/"),
+                "user_app_path": drv.get("user_app_path"),
+                "user_app_code": drv.get("user_app_code"),
+                "review_report_path": None,
+            },
+            "steps": [
+                {
+                    "step": r.get("round", i),
+                    "title": f"外设驱动生成与防幻觉反审（第 {r.get('round', i)} 轮）",
+                    "action": "synthesize_peripheral_drivers",
+                    "guardrail_triggered": bool(r.get("violations")),
+                    "summary": "通过校验" if r.get("ok") else "；".join(r.get("violations") or [str(r.get("error") or "")]),
+                }
+                for i, r in enumerate(rnds, start=1)
+            ],
+        }
+
+    # Route 3: Full autonomous hardware-software co-design agent
+    res = run_codesign_agent(
+        proj,
+        user_goal=msg,
+        provider_id=req.provider_id,
+        max_steps=7,
+        prefer_live_cli=req.prefer_live_cli,
+        run_compile=req.run_compile,
+    )
+    # Build human-readable step summaries (no raw English JSON dumps!)
+    action_cn = {
+        "inspect_schematic": "解析原理图网表与外设清单",
+        "check_hardware_rules": "执行 20 项防炸板与烧录体检",
+        "apply_hardware_eco": "直接修改原理图（自动重映射引脚 / 补齐电阻）",
+        "plan_nl_eco": "执行自然语言改板与安全护栏校验",
+        "generate_bsp_firmware": "生成底层引脚定义与上电自检固件",
+        "synthesize_peripheral_drivers": "编写外设业务驱动并执行反幻觉核对",
+        "export_review_report": "生成打样前评审报告",
+        "finish": "整理最终交付结论",
+    }
+    clean_steps = []
+    for st in res.get("steps") or []:
+        act = str(st.get("action") or "")
+        obs = st.get("observation") or {}
+        obs_msg = (
+            obs.get("recheck_summary")
+            or obs.get("summary")
+            or obs.get("reason")
+            or obs.get("message")
+            or ("执行完成" if obs.get("ok") else "触发安全拦截")
+        )
+        clean_steps.append(
+            {
+                "step": st.get("step"),
+                "title": action_cn.get(act, act),
+                "action": act,
+                "thought": st.get("thought") or "",
+                "guardrail_triggered": bool(st.get("guardrail_triggered")),
+                "summary": str(obs_msg),
+            }
+        )
+
+    # Also attach CLI JS script if an ECO folder was produced
+    arts = dict(res.get("artifacts") or {})
+    eco_dir = arts.get("eco_dir")
+    if eco_dir:
+        js_file = Path(eco_dir) / ".pinbridge_eco_cli.js"
+        if js_file.is_file():
+            arts["cli_js"] = js_file.read_text(encoding="utf-8", errors="replace")
+
+    res["intent"] = "codesign_agent"
+    res["artifacts"] = arts
+    res["clean_steps"] = clean_steps
+    return res
 
 
 @app.post("/api/agent/synthesize-drivers")

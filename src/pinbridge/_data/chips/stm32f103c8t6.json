@@ -1,0 +1,56 @@
+{
+  "chip_id": "STM32F103C8T6",
+  "aliases": ["STM32F103C8T6", "STM32F103", "STM32F103CBT6"],
+  "family": "stm32",
+  "datasheet_ref": "ST DS5319 Rev 19 (Table 5 Medium-density STM32F103xx pin definitions)",
+  "vdd_nominal": 3.3,
+  "vdd_max": 3.6,
+  "platformio": {
+    "platform": "ststm32",
+    "board": "bluepill_f103c8",
+    "framework": "arduino"
+  },
+  "pins": {
+    "PA0": { "pin_num": "10", "functions": ["GPIO", "ADC1", "PWM", "UART2_CTS"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA1": { "pin_num": "11", "functions": ["GPIO", "ADC1", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA2": { "pin_num": "12", "functions": ["GPIO", "ADC1", "PWM", "UART"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA3": { "pin_num": "13", "functions": ["GPIO", "ADC1", "PWM", "UART"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA4": { "pin_num": "14", "functions": ["GPIO", "ADC1", "SPI"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA5": { "pin_num": "15", "functions": ["GPIO", "ADC1", "SPI"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA6": { "pin_num": "16", "functions": ["GPIO", "ADC1", "PWM", "SPI"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA7": { "pin_num": "17", "functions": ["GPIO", "ADC1", "PWM", "SPI"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PA8": { "pin_num": "29", "functions": ["GPIO", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PA9": { "pin_num": "30", "functions": ["GPIO", "UART", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PA10": { "pin_num": "31", "functions": ["GPIO", "UART", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PA13": { "pin_num": "34", "functions": ["SWDIO"], "direction": "reserved", "reserved_reason": "SWD 调试下载引脚（SWDIO），普通功能复用会导致板卡变砖无法再次烧录！", "five_volt_tolerant": true },
+    "PA14": { "pin_num": "37", "functions": ["SWCLK"], "direction": "reserved", "reserved_reason": "SWD 调试下载引脚（SWCLK），普通功能复用会导致无法再次烧录！", "five_volt_tolerant": true },
+    "PB0": { "pin_num": "18", "functions": ["GPIO", "ADC1", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PB1": { "pin_num": "19", "functions": ["GPIO", "ADC1", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
+    "PB2": {
+      "pin_num": "20",
+      "functions": ["GPIO", "BOOT1"],
+      "direction": "io",
+      "strapping": true,
+      "strapping_rule": "BOOT1 启动配置脚，建议通过 10k 电阻下拉，勿随意悬空或上拉。",
+      "strapping_forbidden_pull": "pull_up",
+      "five_volt_tolerant": true
+    },
+    "PB6": { "pin_num": "42", "functions": ["GPIO", "I2C", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true, "notes": "I2C1_SCL" },
+    "PB7": { "pin_num": "43", "functions": ["GPIO", "I2C", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true, "notes": "I2C1_SDA" },
+    "PB8": { "pin_num": "45", "functions": ["GPIO", "I2C", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PB9": { "pin_num": "46", "functions": ["GPIO", "I2C", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": true },
+    "PC13": { "pin_num": "2", "functions": ["GPIO"], "direction": "io", "strapping": false, "five_volt_tolerant": false, "notes": "后备供电域 IO，驱动电流上限仅 3mA，禁止大电流驱动" },
+    "BOOT0": {
+      "pin_num": "44",
+      "functions": ["BOOT0"],
+      "direction": "input_only",
+      "strapping": true,
+      "strapping_rule": "BOOT0 正常从主 Flash 启动必须保持低电平，严禁悬空或被外设拉高。",
+      "strapping_forbidden_pull": "pull_up",
+      "five_volt_tolerant": false
+    },
+    "NRST": { "pin_num": "7", "functions": ["RESET"], "direction": "reset", "five_volt_tolerant": false },
+    "3V3": { "pin_num": "24", "functions": ["POWER"], "direction": "power", "five_volt_tolerant": false },
+    "GND": { "pin_num": "23", "functions": ["GND"], "direction": "power", "five_volt_tolerant": false }
+  }
+}

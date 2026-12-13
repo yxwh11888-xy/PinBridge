@@ -20,7 +20,12 @@ _CONST_RE = re.compile(
     r"^\s*(?:static\s+)?(?:constexpr|const)\s+(?:int|uint8_t|int8_t|uint16_t|gpio_num_t)\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*((?:GPIO_NUM_|GPIO|GP|IO)?\d+|P[A-G]\d+)\b"
 )
 _SDKCFG_RE = re.compile(r"^\s*(CONFIG_[A-Za-z0-9_]*(?:PIN|GPIO|SDA|SCL|MOSI|MISO|SCK|CS|TX|RX)[A-Za-z0-9_]*)=(\d+)\b")
-_WIRE_BEGIN_RE = re.compile(r"Wire\d*\.begin\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)")
+_WIRE_BEGIN_RE = re.compile(r"Wire\d*\.begin\s*\(\s*([A-Za-z0-9_]+)\s*,\s*([A-Za-z0-9_]+)\s*\)")
+_WIRE_SET_RE = re.compile(r"Wire\d*\.set(SDA|SCL)\s*\(\s*([A-Za-z0-9_]+)\s*\)")
+_GPIO_CALL_RE = re.compile(
+    r"\b(pinMode|digitalWrite|digitalRead|analogRead|analogWrite|ledcAttachPin|ledcAttach|gpio_set_direction|gpio_set_level)\s*\(\s*(?:\(\s*gpio_num_t\s*\)\s*)?([A-Za-z0-9_]+)(?:\s*,\s*([^,\)]+))?"
+)
+_ATTACH_IRQ_RE = re.compile(r"\battachInterrupt\s*\(\s*digitalPinToInterrupt\s*\(\s*([A-Za-z0-9_]+)\s*\)")
 
 # Keywords indicating a macro likely represents a pin definition (not baud rate, address, buffer size, etc.)
 _PIN_NAME_HINTS = (
@@ -260,8 +265,34 @@ def audit_firmware_against_schematic(
         if wb:
             sda_arg = raw_macros.get(wb.group(1), wb.group(1))
             scl_arg = raw_macros.get(wb.group(2), wb.group(2))
-            extracted.append((idx, "Wire.begin(SDA)", sda_arg))
-            extracted.append((idx, "Wire.begin(SCL)", scl_arg))
+            extracted.append((idx, "Wire.begin(I2C_SDA)", sda_arg))
+            extracted.append((idx, "Wire.begin(I2C_SCL)", scl_arg))
+
+        for ws in _WIRE_SET_RE.finditer(clean):
+            sig_kind = ws.group(1).upper()
+            arg_val = raw_macros.get(ws.group(2), ws.group(2))
+            extracted.append((idx, f"Wire.set{sig_kind}(I2C_{sig_kind})", arg_val))
+
+        for gc in _GPIO_CALL_RE.finditer(clean):
+            fn_name = gc.group(1)
+            raw_arg = gc.group(2)
+            arg2 = (gc.group(3) or "").strip().upper()
+            resolved_arg = raw_macros.get(raw_arg, raw_arg)
+            # Only audit numeric/GPIO/PA-PG pin arguments (skip arbitrary variable names like `i`)
+            if re.match(r"^(?:GPIO_NUM_|GPIO|GP|IO|P[A-G])?\d+$", resolved_arg.upper()):
+                is_output_use = (
+                    fn_name in ("digitalWrite", "analogWrite", "ledcAttachPin", "ledcAttach", "gpio_set_level")
+                    or (fn_name == "pinMode" and "OUTPUT" in arg2)
+                    or (fn_name == "gpio_set_direction" and "OUTPUT" in arg2)
+                )
+                tag = f"{fn_name}[OUTPUT]({raw_arg})" if is_output_use else f"{fn_name}({raw_arg})"
+                extracted.append((idx, tag, resolved_arg))
+
+        for irq_m in _ATTACH_IRQ_RE.finditer(clean):
+            raw_arg = irq_m.group(1)
+            resolved_arg = raw_macros.get(raw_arg, raw_arg)
+            if re.match(r"^(?:GPIO_NUM_|GPIO|GP|IO|P[A-G])?\d+$", resolved_arg.upper()):
+                extracted.append((idx, f"attachInterrupt({raw_arg})", resolved_arg))
 
     # Resolve 1-level alias indirection (e.g. #define MY_PIN 17; #define OLED_SDA MY_PIN)
     resolved_extracted: list[tuple[int, str, str]] = []
@@ -283,8 +314,23 @@ def audit_firmware_against_schematic(
         if not fw_pin:
             continue
 
-        # Check A: Does firmware hardcode a dangerous/reserved MCU pin?
+        # Check A: Does firmware hardcode a dangerous/reserved/input-only-as-output/non-existent MCU pin?
         spec = chip_pins.get(fw_pin)
+        if chip_pins and spec is None and ("(" in sym or sym.upper().startswith(("PIN_", "GPIO_"))):
+            issues.append(
+                FirmwareAuditIssue(
+                    code="FW-DANGER-002",
+                    severity="CRITICAL",
+                    line=line_no,
+                    symbol=sym,
+                    firmware_pin=fw_pin,
+                    schematic_pin=None,
+                    title=f"固件第 {line_no} 行引用了芯片不存在的幻觉引脚 {fw_pin}",
+                    detail=f"符号/调用 `{sym}` 指向 `{fw_pin}`，但目标主控 {ir.mcu_chip} 数据手册中不存在该引脚，烧录运行必异常！",
+                    suggested_fix="请改用 `board_pins.h` 中真实定义的 `PIN_*` 引脚宏。",
+                )
+            )
+            continue
         if spec and spec.get("direction") == "reserved":
             issues.append(
                 FirmwareAuditIssue(
@@ -297,6 +343,21 @@ def audit_firmware_against_schematic(
                     title=f"固件第 {line_no} 行硬编码了芯片保留脚 {fw_pin}",
                     detail=f"符号 `{sym}` 指向 `{fw_pin}`，但 {ir.mcu_chip} 数据手册将该脚定义为内部保留脚：{spec.get('reserved_reason', '严禁复用')}。烧录运行将直接触发崩溃或无法启动！",
                     suggested_fix="请对照最新原理图将该宏修改为安全可用 GPIO。",
+                )
+            )
+            continue
+        if spec and spec.get("direction") == "input_only" and "[OUTPUT]" in sym:
+            issues.append(
+                FirmwareAuditIssue(
+                    code="FW-DANGER-002",
+                    severity="CRITICAL",
+                    line=line_no,
+                    symbol=sym,
+                    firmware_pin=fw_pin,
+                    schematic_pin=None,
+                    title=f"固件第 {line_no} 行将仅输入/受限脚 {fw_pin} 作为输出驱动",
+                    detail=f"调用 `{sym}` 试图对 `{fw_pin}` 执行输出写操作，但 {ir.mcu_chip} 数据手册将其标注为 input_only/受限脚，无法正常输出驱动！",
+                    suggested_fix="请改用 `board_pins.h` 中具备输出能力的普通 GPIO 宏。",
                 )
             )
             continue

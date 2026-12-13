@@ -11,7 +11,11 @@ from dotenv import load_dotenv
 
 
 def get_project_root() -> Path:
-    return Path(__file__).resolve().parents[3]
+    candidate = Path(__file__).resolve().parents[3]
+    if (candidate / "pyproject.toml").is_file() or (candidate / "chips").is_dir():
+        return candidate
+    # Non-editable site-packages install: use current working directory for .env / temp outputs
+    return Path.cwd()
 
 
 def load_providers_config() -> dict[str, Any]:
@@ -19,7 +23,13 @@ def load_providers_config() -> dict[str, Any]:
     load_dotenv(root / ".env", override=True)
     local_cfg = root / "config" / "providers.local.yaml"
     example_cfg = root / "config" / "providers.example.yaml"
-    cfg_path = local_cfg if local_cfg.is_file() else example_cfg
+    pkg_cfg = Path(__file__).resolve().parent.parent / "_data" / "config" / "providers.example.yaml"
+    if local_cfg.is_file():
+        cfg_path = local_cfg
+    elif example_cfg.is_file():
+        cfg_path = example_cfg
+    else:
+        cfg_path = pkg_cfg
     return yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
 
 

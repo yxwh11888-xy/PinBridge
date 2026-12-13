@@ -6,7 +6,14 @@ from typing import Any
 
 
 def get_chips_dir() -> Path:
-    return Path(__file__).resolve().parents[3] / "chips"
+    repo_chips = Path(__file__).resolve().parents[3] / "chips"
+    if repo_chips.is_dir():
+        return repo_chips
+    # Non-editable wheel / site-packages install: fall back to bundled package data
+    pkg_chips = Path(__file__).resolve().parent.parent / "_data" / "chips"
+    if pkg_chips.is_dir():
+        return pkg_chips
+    return repo_chips
 
 
 class ChipRegistry:
@@ -50,8 +57,8 @@ class ChipRegistry:
         if key in self._alias_map:
             return self._chips[self._alias_map[key]]
         compact = key.replace("-", "").replace("_", "")
-        # Reject unknown distinct Espressif generations (ESP32-P4 / H2 / S2 / C2 / C5) from silently falling back to classic ESP32!
-        if any(unk in compact for unk in ("ESP32P4", "ESP32H2", "ESP32S2", "ESP32C2", "ESP32C5")):
+        # Reject unknown distinct Espressif generations (ESP32-P4 / H2 / S2 / C2 / C5 / C61) from silently falling back!
+        if any(unk in compact for unk in ("ESP32P4", "ESP32H2", "ESP32S2", "ESP32C2", "ESP32C5", "ESP32C61")):
             return None
         # Substring match for module names like "ESP32-S3-WROOM-1-N16R8" (skip bare "ESP32" if it's another gen)
         for alias, cid in sorted(self._alias_map.items(), key=lambda kv: len(kv[0]), reverse=True):
