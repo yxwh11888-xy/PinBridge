@@ -913,8 +913,10 @@ def api_agent_chat(req: AgentChatReq) -> dict[str, Any]:
             md_lines = []
             if da.get("board_purpose"):
                 md_lines.append(f"**电路架构识别**：{da['board_purpose']}")
+            filt_n = int(da.get("hallucinations_filtered") or 0)
+            filt_note = f"，已拦截 {filt_n} 条与实际网表连线矛盾的模型推测" if filt_n else ""
             md_lines.append(
-                f"\n**AI 深度拓扑发现（共 {len(findings)} 项，超越 Python 确定性规则，已通过网表真值核验）**："
+                f"\n**AI 深度拓扑发现（共 {len(findings)} 项，超越 Python 确定性规则，已通过网表连通性核验{filt_note}）**："
             )
             for idx, f in enumerate(findings, start=1):
                 refs = " / ".join((f.get("components") or []) + (f.get("nets") or []))
@@ -924,7 +926,15 @@ def api_agent_chat(req: AgentChatReq) -> dict[str, Any]:
                     + f"\n- **原理分析**：{f.get('engineering_reason')}"
                     + f"\n- **整改建议**：{f.get('actionable_fix')}"
                 )
+            md_lines.append(
+                "\n**能力边界提示**：涉及芯片换型（如无内置 DAC）、功率电感封装升级或新增保护器件的整改，无法靠自动改线脚本直接完成，请按上方参数清单在立创原理图中换型；若需复核模拟细节，建议挂载本机强 Agent（MCP 模式）做二次深审。"
+            )
             reply_text = "\n".join(md_lines)
+        elif da.get("ok") and int(da.get("hallucinations_filtered") or 0) > 0:
+            reply_text = (
+                f"本次深度审查中，确定性网表连通性核验共拦截了 **{da['hallucinations_filtered']} 条**与当前原理图连线矛盾的模型推测，剩余 0 条高可信规则外发现。\n\n"
+                "建议切换更强参数模型（如 DeepSeek / 本机 Agent 挂载 `pinbridge mcp`）对复杂模拟电路执行二次深审。"
+            )
         else:
             reply_text = f"深度电路审查调用未返回有效结果：{da.get('error') or '请检查模型配置或稍后重试。'}"
         _LATEST_AI_BY_PROJECT[str(proj)] = {

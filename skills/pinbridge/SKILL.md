@@ -1,60 +1,104 @@
 ---
 name: pinbridge
-description: 面向嘉立创EDA专业版（.eprj3 / .epro2）的神经符号软硬协同硬件 AI Agent Skill。为任何大模型与 AI 编程助手（Claude Code / Codex / Cursor / Antigravity / Trae / WorkBuddy / DeepSeek）装上 20 项确定性防炸板护栏、嘉立创 SCH_Source* 真机改线写回、防幻觉外设驱动合成与串口冒烟验收闭环。
+description: 面向嘉立创EDA专业版（.eprj3 / .epro2）的神经符号软硬协同硬件 AI Agent Skill。定义 Python 确定性底座、内置轻量模型与本机强 Agent 的三层能力分工、用户 6 类高频痛点问答 SOP、网表图连通性防幻觉拦截与诚实分级交付规范。
 ---
 
-# PinBridge — 嘉立创EDA 软硬协同确定性护栏 Skill (`v0.3.0`)
+# PinBridge — 嘉立创EDA 软硬协同 AI Agent 标准作业 Skill (`v0.4.0`)
 
-## 1. 适用场景与核心定位
+## 1. 三层能力分工（先搞清谁干什么，绝不混为一谈）
 
-当用户要求你审查、修复、改版、迁移或为**嘉立创EDA专业版工程（`.eprj3` 文件夹或立创开源平台 `.epro2` 压缩工程）**编写嵌入式固件与外设驱动时，**必须激活本 Skill**。
+不同能力的模型审查同一张电路图，结果天然不同。本 Skill 强制划分三层边界，禁止拿 Python 规则冒充 AI，也禁止放任大模型绕过网表事实自由发挥：
 
-> **核心工程哲学（Neuro-Symbolic Co-Design）**：
-> - **大模型负责**：理解需求、规划多步任务、合成真实外设业务驱动代码（`src/user_app.cpp`）、解读疑难电路与开放式改板规划；
-> - **PinBridge 确定性内核负责**：语义网表解析、**20 项电气/通电/烧录/降额硬约束门禁**、立创库 `SCH_Source*` 真机写回、**反幻觉代码审计**与 115200bps 串口冒烟验收。
-> - **绝对禁令**：严禁凭记忆编造原理图引脚号、器件位号或绕过致命电气冲突直接生成固件！
-
----
-
-## 2. 强制标准作业程序（Hardware-Software Co-Design SOP）
-
-请严格按以下 6 步顺序调用 PinBridge MCP 工具（或 CLI `pinbridge` 命令）：
-
-### Step 1：探测环境与锁定真实工程
-- 调用 `pinbridge_doctor`（确认嘉立创EDA专业版 CLI 与 PlatformIO 状态）与 `pinbridge_list_projects`（或直接使用用户提供的 `.eprj3`/`.epro2` 路径）。
-- 调用 `pinbridge_inspect_eprj3` 获取权威语义网表 IR（主控、外设、总线、测试点、I²C 实际硬件地址）。
-
-### Step 2：执行 20 项确定性防炸板体检（必经门禁！）
-- 调用 `pinbridge_check_conflicts`。
-- 重点核对：
-  - **主控防炸板（规则 1–8）**：Flash/SWD 保留脚、Strapping 启动脚强拉（`<100kΩ`）、I²C 上拉合规区间（`1kΩ–20kΩ`）、5V/12V 烧 3.3V IO、I²C 地址冲突、电源轨短路与去耦；
-  - **通电与烧录通道（规则 9–12）**：Type-C CC1/CC2 独立 `5.1kΩ`（严查 `0Ω` 短地与 `1MΩ` 错值）、EN/NRST 复位电路、CH340/CH343 TX/RX 跨串阻接反；
-  - **工程可行性与高频翻车陷阱（规则 13–20）**：LDO 过压/压差、LED 限流电阻、CH340E/N 缺 `DTR#`、电容对地/跨双轨耐压降额、ESP32 弱电流 LDO 欠压、CH340 `V3` 误接 5V/悬空、USB `D+/D-` 差分接反、STM32/CH32 `BOOT0` 悬空。
-
-### Step 3：致命冲突必须先 ECO 归零（严禁跳过！）
-- 若 `check.passed == false`（任何 `CRITICAL` 冲突）：
-  - 调用 `pinbridge_apply_eco`（对 `.eprj3` 自动在隔离副本上执行离线或嘉立创真机 `SCH_Source*` 写回并立即复验；对只读 `.epro2` 自动生成可执行 `SCH_Source*` JS 脚本）；
-  - 若用户提出开放式改板需求（如“把 LED1 改到空闲 GPIO14 并补 2.2kΩ 上拉”），调用 `pinbridge_nl_eco`（经过安全引脚/阻值校验器后落盘）。
-  - **严禁在 `recheck.passed == false` 时继续生成固件！**
-- **无主控扩展板/电源板/USB-串口小板分支**：若 Step 1 检出 `mcu_chip == null`（独立板级工程，如纯 CAN 模块、CH340 小板、电源扩展板），完成 Step 2 体检与 Step 3 ECO 修复后，**直接跳过 Step 4–6（固件/驱动/串口烧录）**，直接向用户交付修复后的原理图/脚本与打样前评审结论即可！
-
-### Step 4：生成防幻觉 BSP 并合成真实外设业务驱动（反审自愈闭环）
-- 调用 `pinbridge_generate_firmware` 生成 `include/board_pins.h`、`src/bsp_init.cpp`、`src/smoke_test.cpp`、`docs/PINOUT_HANDOFF.md`、`docs/SMOKE_CHECKLIST.md` 与 `flash_board.bat`。
-- 若用户需要真实业务驱动（如点亮 OLED、读 SHT30 温湿度、控制 WS2812/继电器）：
-  - 调用 `pinbridge_synthesize_drivers`（或编写 `src/user_app.cpp` 的 `PINBRIDGE:USER_CODE_BEGIN..END` 区域）；
-  - **写完后必须调用 `pinbridge_audit_firmware` 反向审计**：若发现任何 `FW-DRIFT-001`（引脚漂移）或 `FW-DANGER-002`（硬编码保留脚），必须立刻修正直至 `audit.passed == true`！
-
-### Step 5：改版同步 / 跨主控迁移
-- 原理图改版后调用 `pinbridge_sync_diff`（自动过门禁，增量更新 `board_pins.h` 并 100% 保护 `src/user_app.cpp` 业务区）；
-- 换芯片（如 STM32 → ESP32-C3 / CH32V307 / RP2040）调用 `pinbridge_migrate_mcu`。
-
-### Step 6：串口烧录与 115200bps 回板冒烟验收
-- 调用 `pinbridge_flash_bringup` 获取精确烧录命令、探测本机串口并解析回板串口日志：
-  - 只有当 0 项 `CRITICAL` 故障 **且** 全部原理图预期 I²C 外设均收到明确 `ACK/FOUND` 时，才允许向用户宣布验收通过！
+| 层级 | 执行引擎 | 擅长且必须承担的活 | 明确的能力边界 |
+|---|---|---|---|
+| **L1 确定性底座** | PinBridge Python 内核 | `.eprj3/.epro2` 精确网表解析、20 条电气/通电/烧录/降额硬红线、受控 ECO 写回脚本、固件引脚反审门禁（0.1s，0 幻觉） | 只覆盖已编码规则，无法理解模拟运放增益、芯片有无片内 DAC、电感饱和电流等语义设计问题 |
+| **L2 内置轻量模型** | Studio 网页端配置的云/本地模型（如 Qwen-7B / GLM-Flash / DeepSeek） | 在 L1 注入“已核验多跳拓扑事实”的前提下，做规则外电路风险初筛、按自然语言编写常规外设驱动并走反审自愈闭环 | 小参数模型仍可能出现跨网络连线幻觉，**所有结论必须过 L1 网表图连通性核验门禁**，未核验项自动拦截 |
+| **L3 本机强 Agent** | 挂载本 Skill + MCP 的前沿编程智能体（Antigravity / Claude Code / Cursor / OpenClaw，免额外 API） | 结合完整 50+ 器件网表与半导体数据手册知识，完成首席硬件工程师级拓扑深审（发现无 DAC、运放削顶、电感饱和、外设重映射等隐蔽致命坑）并编写完整工程级固件 | 仍不得脱离 L1 工具链凭记忆猜引脚，每次代码产出必须经 `pinbridge_audit_firmware` 核验归零 |
 
 ---
 
-## 3. MCP 快速接入配置（适配全部主流 AI 客户端）
+## 2. 真实用户的 6 类高频提问与标准应答 Playbook
+
+当用户带着一块立创开源板或自画工程提问时，必须先识别其真实意图，再按对应链路执行并按标准模板回复：
+
+### 意图 1：「通电会不会烧？能不能直接打样/烧录？」
+- **触发词**：会烧吗、炸板、通电、能不能烧录、可以打样吗、帮我体检
+- **标准执行链路**：
+  1. 调 `pinbridge_inspect_eprj3` → 调 `pinbridge_check_conflicts`（L1 20 项红线）；
+  2. 若存在 `CRITICAL`：立刻判定 **禁止直接打样/上电**，指出具体位号、网络与失效后果；
+  3. 若 `mcu_chip == null`（纯扩展板/接口小板）：明确说明已切入板级电源/Type-C/USB 体检模式，跳过固件步骤。
+- **标准回复结构**：先给明确结论（可打样 / 拦截 N 项）→ 列 L1 确定性隐患清单（位号 + 实测值 + 失效后果）→ 紧跟下一步可执行动作（直接修图 / 导出立创写回脚本 / 继续做规则外深审）。
+
+### 意图 2：「除了基础规则，还有没有模拟/耐压/选型/重映射等隐蔽坑？」
+- **触发词**：深度审查、规则之外、模拟电路、耐压、有没有隐藏问题、为什么板子不工作
+- **标准执行链路**：
+  1. 先运行 L1 确定性体检，列出已报项并**严禁在深度审查中重复复述**；
+  2. 提取全板主控能力约束（如 STM32F103C8T6 无片内 DAC、ESP32-S3 Octal PSRAM 占脚）、电源拓扑（Buck vs LDO）、分压网络与多跳终端电阻事实；
+  3. 进行规则外电路语义审查（模拟过压/削顶、电感饱和电流、外设 AFIO 重映射、控脚与 ESD）；
+  4. **强制过网表图连通性防幻觉门禁**（拦截编造位号、拦截把已接 GND 说成悬空、拦截把物理隔离网络说成直接相连）。
+- **标准回复结构**：
+  - `[确定性铁证]`：L1 规则底座已检出项；
+  - `[AI 深度发现 · 网表真值已核验]`：按 `HIGH / MEDIUM / INFO` 列出规则外真实隐患，每条必须附真实位号、真实网络、电路原理分析与量化整改值；
+  - `[防幻觉核验状态]`：注明是否过滤了模型幻觉条目，并提示“涉及模拟/器件选型项建议结合器件手册最终确认”。
+
+### 意图 3：「查出问题了，你能直接帮我修好 / 改掉原图吗？」
+- **触发词**：帮我修好、直接改原图、能不能自动修复、怎么改
+- **核心原则（绝不吹牛糊弄！）**：必须把问题清晰分成 **A / B / C 三类**，诚实交付：
+  - **A 类（`.eprj3` 可自动写回的常规电气冲突）**：如补 I²C 4.7kΩ 上拉、补 Type-C 5.1kΩ 下拉、挪开 Strapping/Flash 保留脚、对调 CH340 TX/RX、拆 5V 上拉改 3V3 → 调 `pinbridge_apply_eco` 在安全隔离副本自动写回 + 立即复验归零 + 提供修复版 `.eprj3` 下载。
+  - **B 类（只读 `.epro2` 压缩工程中的可自动 ECO 项）**：明确说明 `.epro2` 为只读归档，立即生成可直接运行的嘉立创专业版 `SCH_Source*` ECO JS 脚本，并告知在立创专业版另存为 `.eprj3` 目录后即可一键写回。
+  - **C 类（芯片选型/模拟架构级硬伤）**：例如主控选成无片内 DAC 的 `STM32F103C8T6`、功率电感封装过小饱和电流不足、需新增外置 DAC/TVS/电平转换芯片 → **必须诚实告知：“此类问题属于芯片换型或原理图拓扑重构，自动改线脚本无法凭空变出硬件外设”**，并直接交付 **精确换型对照表（替代型号 + 关键参数 + 原理图手工改动步骤 + 对应固件适配项）**。
+
+### 意图 4：「帮我把 XX 引脚改到空闲脚 / 补一颗指定阻值电阻」
+- **触发词**：改接到、挪脚、换个空闲引脚、补一颗 XX 阻值电阻
+- **标准执行链路**：调 `pinbridge_nl_eco` → 校验原引脚与网络真实存在、目标脚非保留/Strapping 脚 → 落盘修改副本 → **强制复验**；若改后新增任何 `CRITICAL` 冲突，自动回滚并向用户说明拒收原因。
+
+### 意图 5：「按我的需求直接写业务固件/驱动，能直接编译烧录吗？」
+- **触发词**：写驱动、编写固件、写业务代码、点亮 OLED、采集电压电流、CAN 通信
+- **标准执行链路**：
+  1. 先查门禁：`check.passed == false` 时先阻断（防烧板/防引脚错乱）；`mcu_chip == null` 时明确告知无主控无需写固件；
+  2. 调 `pinbridge_generate_firmware` 生成权威 `include/board_pins.h`；
+  3. 调 `pinbridge_synthesize_drivers`（或由本机强 Agent 编写 `src/user_app.cpp`），**强制只用 `board_pins.h` 宏，严禁硬编码裸数字引脚**；
+  4. 调 `pinbridge_audit_firmware` 反向审计，发现任何引脚漂移或保留脚误用则自动进入下一轮自愈重写，直至 `audit.passed == true`（可选 `pio run` 真实编译验证）。
+- **标准回复结构**：直接展示核心业务代码 + 已核验通过的引脚宏清单 + 自愈轮次 + 完整可编译工程下载/路径（若有硬件重映射要求如 `STM32 CAN1_REMAP`，必须显著提醒）。
+
+### 意图 6：「板子焊好了但串口没反应 / I²C 扫不到 / 改版后程序挂了」
+- **触发词**：串口没反应、扫不到地址、冒烟诊断、改版同步、代码反审
+- **标准执行链路**：
+  - 有旧固件代码 → 调 `pinbridge_audit_firmware` / `pinbridge_sync_diff`，揪出改版引脚漂移并安全更新 `board_pins.h`（100% 保留 `PINBRIDGE:USER_CODE_BEGIN..END` 业务代码）；
+  - 有上电串口输出 → 调 `pinbridge_flash_bringup` 严格按 `0xXX ACK/ONLINE` 规则逐项核验外设应答与欠压/启动模式日志，定位虚焊、缺上拉或电源跌落根因。
+
+---
+
+## 3. 防幻觉核验与纠偏协议（Hallucination Defense Protocol）
+
+任何大模型（尤其 7B/Flash 轻量模型）在做电路深审或写代码时都可能产生幻觉，本 Skill 强制执行 **4 道确定性拦截**：
+
+1. **位号与网络存在性拦截**：AI 引用的所有位号（如 `U999`）或网络名若不存在于真实网表，自动剔除；整条发现若无任何真实锚点，直接丢弃。
+2. **引脚状态矛盾拦截**：AI 若声称某控制脚（如 `U6.STBY`）“未接 GND/悬空”或某网络（如 `PB0`）“未使用”，但网表显示其已明确接 GND 或连接 ≥3 个有效引脚，直接拦截。
+3. **网表图连通性拦截**：AI 若声称“网络 A 直接连接到网络 B”（例如把隔离的 `CANH/CANL` 说成“通过电阻直接连接到 `24V`”），内核在无源器件跳数图上检查 `A` 与 `B` 是否存在真实电气通路；若完全不连通，直接判为连线幻觉并拦截。
+4. **代码裸引脚与漂移拦截**：AI 写的 C/C++ 代码若出现 `pinMode(35, ...)` 裸引脚字面量、编造的 `PIN_*` 宏或与原理图冲突的引脚号，立即打回触发自愈重写。
+
+> **当触发幻觉拦截时，应该怎么回复用户？**
+> - **不要**把被拦截的胡话展示给用户；
+> - **要透明告知**：“本次深度审查中，确定性网表核验拦截了 N 条与实际连线不符的模型推测，以下仅保留 100% 与当前原理图网表一致的结论”；
+> - 若过滤后剩余有效深度发现为 0，诚实建议切换更强模型（如 DeepSeek / 本机强 Agent MCP 接入）进行二次深审。
+
+---
+
+## 4. 强制 6 步标准执行顺序（MCP / CLI）
+
+1. **Step 1 锁定工程**：`pinbridge_doctor` → `pinbridge_inspect_eprj3`（确认主控、外设、总线、板层与尺寸）。
+2. **Step 2 红线体检**：`pinbridge_check_conflicts`（20 项确定性规则）。
+3. **Step 3 规则外深审 + 分级修复**：
+   - 有 `CRITICAL`：A/B 类调用 `pinbridge_apply_eco` / `pinbridge_nl_eco` 归零；C 类选型硬伤输出换型与手工改图清单；
+   - 独立扩展板（`mcu_chip == null`）：完成 Step 1–3 后直接交付，跳过 Step 4–6。
+4. **Step 4 生成 BSP 与自愈写驱动**：`pinbridge_generate_firmware` → `pinbridge_synthesize_drivers` → `pinbridge_audit_firmware` 确认 `passed == true`。
+5. **Step 5 改版同步 / 跨主控迁移**：`pinbridge_sync_diff` / `pinbridge_migrate_mcu`。
+6. **Step 6 烧录与冒烟验收**：`pinbridge_flash_bringup`（仅当 0 `CRITICAL` 且全部预期外设明确 `ACK` 才宣布通过）。
+
+---
+
+## 5. MCP 快速接入配置（本机强 Agent 免 API 接入）
 
 ```json
 {
@@ -75,11 +119,11 @@ description: 面向嘉立创EDA专业版（.eprj3 / .epro2）的神经符号软�
 | `pinbridge_inspect_eprj3` | 解析 `.eprj3`/`.epro2` 输出权威语义网表 IR |
 | `pinbridge_check_conflicts` | 执行 20 项确定性电气/通电/降额规则体检 |
 | `pinbridge_apply_eco` | 在安全隔离副本执行 ECO 写回（含只读 `.epro2` 降级） |
-| `pinbridge_nl_eco` | **自然语言开放式改板 → 安全校验 → ECO 执行** |
+| `pinbridge_nl_eco` | 自然语言开放式改板 → 安全校验 → ECO 执行与异常回滚 |
 | `pinbridge_generate_firmware` | 过门禁后生成可编译 PlatformIO BSP 与交接清单 |
-| `pinbridge_synthesize_drivers` | **AI 合成真实外设业务驱动 + 反向审计自愈闭环** |
-| `pinbridge_sync_diff` | 硬件改版 Diff 与过门禁增量同步（零破坏业务区） |
+| `pinbridge_synthesize_drivers` | AI 合成真实外设业务驱动 + 反向审计自愈闭环 |
+| `pinbridge_sync_diff` | 硬件改版 Diff 与过门禁增量同步（保护业务代码区） |
 | `pinbridge_migrate_mcu` | 跨 17 款 MCU 自动重映射、过门禁与固件迁移 |
 | `pinbridge_audit_firmware` | 反向审计已有 C/C++ 代码与最新原理图引脚一致性 |
 | `pinbridge_flash_bringup` | 本机串口探测、烧录计划与严格 I²C ACK 冒烟验收 |
-| `pinbridge_run_agent` | **一键启动内置多步 ReAct 软硬协同自主 Agent 闭环** |
+| `pinbridge_run_agent` | 一键启动多步 ReAct 软硬协同自主 Agent 闭环 |

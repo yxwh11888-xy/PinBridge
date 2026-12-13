@@ -437,9 +437,20 @@ def test_deep_audit_grounding_and_vinb_firmware_audit(monkeypatch: pytest.Monkey
             "engineering_reason": "U999_FAKE 会爆炸。",
             "actionable_fix": "无。",
         },
+        {
+            "severity": "HIGH",
+            "category": "模拟与耐压",
+            "components": ["U6"],
+            "nets": ["CANH", "24V"],
+            "title": "CAN 信号链路对 MCU 过压",
+            "engineering_reason": "CANH 和 CANL 通过电阻直接连接到 24V 电源，导致 MCU 过压。",
+            "actionable_fix": "加电阻。",
+        },
     ]
+    ir.nets["CANH"] = []
+    ir.nets["24V"] = []
     verified, dropped = _ground_deep_findings(ir, raw)
-    assert dropped == 2
+    assert dropped == 3
     assert len(verified) == 1
     assert verified[0]["components"] == ["U5", "U1"]
 

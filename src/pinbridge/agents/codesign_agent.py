@@ -1202,15 +1202,52 @@ def _build_topology_snapshot(ir: SemanticNetlistIR) -> dict[str, Any]:
     }
 
 
+def _build_passive_net_graph(ir: SemanticNetlistIR) -> dict[str, set[str]]:
+    """Build an undirected net graph where 2-pin passives/jumpers/diodes bridge non-GND nets."""
+    adj: dict[str, set[str]] = {}
+    gnd_like = {"GND", "AGND", "PGND", "VSS"}
+    for c in ir.components:
+        non_nc = sorted({n.upper() for n in c.pins.values() if n and not n.upper().startswith("NC")})
+        # Only 2-terminal components (resistors, jumpers, fuses, inductors, diodes, caps) bridge nets directly
+        if len(non_nc) == 2 and c.role in ("resistor", "capacitor", "other", "led"):
+            a, b = non_nc
+            if a not in gnd_like and b not in gnd_like:
+                adj.setdefault(a, set()).add(b)
+                adj.setdefault(b, set()).add(a)
+    return adj
+
+
+def _nets_connected_within(adj: dict[str, set[str]], src: str, dst: str, max_hops: int = 3) -> bool:
+    s, t = src.upper(), dst.upper()
+    if s == t:
+        return True
+    visited = {s}
+    frontier = {s}
+    for _ in range(max_hops):
+        nxt: set[str] = set()
+        for node in frontier:
+            for nb in adj.get(node, ()):
+                if nb == t:
+                    return True
+                if nb not in visited:
+                    visited.add(nb)
+                    nxt.add(nb)
+        if not nxt:
+            break
+        frontier = nxt
+    return False
+
+
 def _ground_deep_findings(
     ir: SemanticNetlistIR,
     raw_findings: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], int]:
-    """Deterministically verify every LLM deep-audit finding against real schematic components & nets."""
+    """Deterministically verify every LLM deep-audit finding against real schematic components, pins & netlist connectivity."""
     real_desigs = {c.designator.upper(): c.designator for c in ir.components}
     comp_by_upper = {c.designator.upper(): c for c in ir.components}
     real_nets = {n.upper(): n for n in ir.nets}
     real_pins = {p.upper() for c in ir.components for p in c.pins}
+    net_graph = _build_passive_net_graph(ir)
 
     verified_findings: list[dict[str, Any]] = []
     dropped_hallucinations = 0
@@ -1278,6 +1315,36 @@ def _ground_deep_findings(
                 conns = ir.nets.get(n_name, [])
                 non_tp = [x for x in conns if x.device_name != "Test-Point"]
                 if len(non_tp) >= 3 and re.search(rf"\b{re.escape(n_name)}\b.*?(未使用|悬空)", text_blob, re.IGNORECASE):
+                    contradicted = True
+                    break
+        # Gate 3: Electrical connectivity guard — block fabricated direct connections between disjoint nets
+        # (e.g. weak 7B LLM claiming "CANH 和 CANL 通过电阻直接连接到 24V 电源")
+        if not contradicted:
+            for clause in re.split(r"[。；，\n]+", text_blob):
+                m_verb = re.search(r"(?:直接连接到|连接到|短接到|连到|接到)", clause)
+                if not m_verb:
+                    continue
+                lhs = clause[: m_verb.start()]
+                rhs = clause[m_verb.end() :]
+                lhs_nets = [
+                    tok.upper()
+                    for tok in re.findall(r"(?<![A-Za-z0-9_])[A-Za-z0-9_+-]{2,16}(?![A-Za-z0-9_])", lhs)
+                    if tok.upper() in real_nets
+                ]
+                rhs_rails = [
+                    tok.upper()
+                    for tok in re.findall(
+                        r"(?<![A-Za-z0-9_])(?:\d+V(?:_[A-Z0-9]+)?|VBUS|VCC|VDD|3V3|5V)(?![A-Za-z0-9_])",
+                        rhs,
+                        re.IGNORECASE,
+                    )
+                    if tok.upper() in real_nets
+                ]
+                if any(
+                    not _nets_connected_within(net_graph, na, nb, max_hops=3)
+                    for na in lhs_nets
+                    for nb in rhs_rails
+                ):
                     contradicted = True
                     break
         if contradicted:
