@@ -329,6 +329,20 @@ def synth_drivers(
     console.print_json(json.dumps(res, ensure_ascii=False, indent=2))
 
 
+@app.command("deep-audit")
+def deep_audit(
+    project: str = typer.Argument(..., help=".eprj3 / .epro2 工程路径"),
+    provider: str = typer.Option("", "--provider", help="可选：指定模型厂商 ID（如 siliconflow / zhipu / deepseek）"),
+) -> None:
+    """执行超越 20 项确定性规则库的 AI 深度电路拓扑审查（带 3 重网表连通性反幻觉核验）。"""
+    from pinbridge.agents.codesign_agent import run_ai_deep_circuit_audit
+
+    res = run_ai_deep_circuit_audit(project, provider_id=provider or None)
+    console.print_json(json.dumps(res, ensure_ascii=False, indent=2))
+    if not res.get("ok"):
+        raise typer.Exit(code=1)
+
+
 @app.command()
 def mcp() -> None:
     """启动标准 MCP Server (JSON-RPC 2.0 over stdio)，供 Antigravity (Gemini) / 嘉立创 Agent 等客户端接入。"""

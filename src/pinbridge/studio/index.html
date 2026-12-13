@@ -1315,7 +1315,7 @@
           <button class="dock-tab" data-tab="flash" onclick="openDockTab('flash', this); loadFlashPlan();">烧录与串口</button>
           <button class="dock-tab" data-tab="diff" onclick="openDockTab('diff', this)">改版迁移</button>
           <button class="dock-tab" data-tab="cli" onclick="openDockTab('cli', this)">嘉立创 CLI</button>
-          <button class="dock-tab" data-tab="mcp" onclick="openDockTab('mcp', this); loadMcpInfo();">MCP (13)</button>
+          <button class="dock-tab" data-tab="mcp" id="dockTabMcp" onclick="openDockTab('mcp', this); loadMcpInfo();">MCP (14)</button>
           <button class="dock-tab" data-tab="agent" onclick="openDockTab('agent', this)">AI 硬件助手</button>
           <button class="dock-tab" data-tab="ai" onclick="openDockTab('ai', this)">AI 评审</button>
         </div>
@@ -1610,6 +1610,7 @@ let state = {
   activeCodeFile: "",
   mcpConfigText: "",
   browseCurrentPath: "",
+  chatHistory: [],
 };
 
 function escapeHtml(s) {
@@ -2841,6 +2842,7 @@ function sendChatPreset(text) {
 }
 
 function resetAgentChat() {
+  state.chatHistory = [];
   const stream = document.getElementById("agentChatStream");
   if (!stream) return;
   stream.innerHTML = `
@@ -2938,13 +2940,20 @@ async function sendAgentChat() {
     const res = await fetch("/api/agent/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ project_path: state.currentProject, message: msg, provider_id: pid || null }),
+      body: JSON.stringify({
+        project_path: state.currentProject,
+        message: msg,
+        provider_id: pid || null,
+        history: (state.chatHistory || []).slice(-6),
+      }),
     });
     const data = await res.json();
     if (!res.ok) {
       pendingBub.innerHTML = `<span style="color:var(--err);">${escapeHtml(data.detail || "处理失败，请稍后重试。")}</span>`;
       return;
     }
+
+    state.chatHistory = [...(state.chatHistory || []), { role: "user", content: msg.slice(0, 400) }, { role: "assistant", content: String(data.user_reply || data.final_summary || "").slice(0, 600) }].slice(-6);
 
     const arts = data.artifacts || {};
     const steps = data.clean_steps || data.steps || [];
@@ -2970,6 +2979,9 @@ async function sendAgentChat() {
     if (arts.review_report_path) {
       actBtns.push(`<button class="btn btn-soft" style="height:28px;font-size:11.5px;" data-action="open-report">打开评审报告</button>`);
     }
+    if (data.deep_audit && Array.isArray(data.deep_audit.findings) && data.deep_audit.findings.length > 0) {
+      actBtns.push(`<button class="btn btn-soft" style="height:28px;font-size:11.5px;" data-action="followup-fix">按 A/B/C 级说明如何修复刚才发现</button>`);
+    }
 
     const actionsHtml = actBtns.length ? `<div class="chat-actions-row">${actBtns.join("")}</div>` : "";
     const traceRows = steps.map(s => {
@@ -2991,6 +3003,7 @@ async function sendAgentChat() {
     pendingBub.querySelector('[data-action="view-code"]')?.addEventListener("click", () => showDockTab("code"));
     pendingBub.querySelector('[data-action="dl-fw"]')?.addEventListener("click", () => downloadFirmwareZip());
     pendingBub.querySelector('[data-action="open-report"]')?.addEventListener("click", () => openReviewReport());
+    pendingBub.querySelector('[data-action="followup-fix"]')?.addEventListener("click", () => sendChatPreset("刚才深度审查查出的这些问题，哪些能自动修、哪些需要换芯片或改 BOM？给我分级整改清单"));
 
     if (arts.cli_js) {
       document.getElementById("cliViewer").textContent = arts.cli_js;
@@ -3254,6 +3267,8 @@ async function verifySerialBringupLog() {
 async function loadMcpInfo() {
   const res = await fetch("/api/mcp/info");
   const d = await res.json();
+  const mcpTab = document.getElementById("dockTabMcp");
+  if (mcpTab && Array.isArray(d.tools)) mcpTab.textContent = `MCP (${d.tools.length})`;
   state.mcpConfigText = JSON.stringify(d.config_snippet, null, 2);
   document.getElementById("mcpConfigViewer").textContent = state.mcpConfigText;
   document.getElementById("mcpToolsGrid").innerHTML = (d.tools || []).map(t => `

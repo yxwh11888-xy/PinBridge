@@ -165,6 +165,7 @@ class AgentChatReq(BaseModel):
     provider_id: str | None = None
     prefer_live_cli: bool = False
     run_compile: bool = False
+    history: list[dict[str, str]] | None = None
 
 
 class SynthDriversReq(BaseModel):
@@ -234,6 +235,61 @@ def _build_mcu_pinout_view(ir: Any, check: Any) -> list[dict[str, Any]]:
 
 
 _LATEST_AI_BY_PROJECT: dict[str, dict[str, Any]] = {}
+_LATEST_DEEP_AUDIT_BY_PROJECT: dict[str, dict[str, Any]] = {}
+_CHAT_HISTORY_BY_PROJECT: dict[str, list[dict[str, str]]] = {}
+
+
+def _record_chat_turn(proj_key: str, user_msg: str, assistant_reply: str) -> None:
+    hist = _CHAT_HISTORY_BY_PROJECT.setdefault(proj_key, [])
+    hist.append({"role": "user", "content": user_msg[:400]})
+    hist.append({"role": "assistant", "content": assistant_reply[:600]})
+    if len(hist) > 6:
+        del hist[:-6]
+
+
+def _classify_followup_repair_tiers(
+    proj: Path,
+    ir: Any,
+    chk: Any,
+    latest_da: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Deterministically partition rule-level vs deep-audit findings into honest A/B/C repair tiers."""
+    is_eprj3_dir = bool(proj.is_dir() and list(proj.glob("*.eprj3")))
+    auto_fixable: list[dict[str, Any]] = []
+    script_only: list[dict[str, Any]] = []
+    manual_bom_required: list[dict[str, Any]] = []
+
+    for act in chk.eco_plan or []:
+        item = {
+            "source": "deterministic_rule",
+            "title": f"{act.target_designator} ({act.action_type})",
+            "detail": act.rationale,
+        }
+        if is_eprj3_dir:
+            auto_fixable.append(item)
+        else:
+            script_only.append(item)
+
+    for f in (latest_da or {}).get("findings") or []:
+        refs = " / ".join((f.get("components") or []) + (f.get("nets") or []))
+        manual_bom_required.append(
+            {
+                "source": "deep_audit",
+                "severity": f.get("severity") or "MEDIUM",
+                "category": f.get("category") or "电路拓扑",
+                "title": f.get("title") or "",
+                "refs": refs,
+                "reason": f.get("engineering_reason") or "",
+                "actionable_fix": f.get("actionable_fix") or "",
+            }
+        )
+
+    return {
+        "project_format": "eprj3_writable" if is_eprj3_dir else "epro2_readonly",
+        "auto_fixable": auto_fixable,
+        "script_only": script_only,
+        "manual_bom_required": manual_bom_required,
+    }
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -899,7 +955,101 @@ def api_agent_chat(req: AgentChatReq) -> dict[str, Any]:
             ],
         }
 
-    # Route 2.2: AI Deep Circuit Topology Audit (explicitly goes BEYOND Python's 12 deterministic rules)
+    # Route 2.1: Multi-turn follow-up on previous Deep Audit / C-tier honest capability boundaries
+    proj_key = str(proj)
+    latest_da = _LATEST_DEEP_AUDIT_BY_PROJECT.get(proj_key)
+    prior_hist = req.history if req.history is not None else _CHAT_HISTORY_BY_PROJECT.get(proj_key, [])
+    has_followup_action = bool(
+        re.search(
+            r"(能自动修|能直接修|直接改好|修好|怎么修|怎么改|怎么换|换芯片|整改清单|BOM|分级|怎么处理|处理这些)",
+            msg,
+            re.IGNORECASE,
+        )
+    )
+    has_prior_ref = bool(
+        re.search(
+            r"(刚才|上面|前面|这几个|那些|上述|深审|深度审查|能自动修|能直接修|换芯片|整改清单|BOM)",
+            msg,
+            re.IGNORECASE,
+        )
+    )
+    is_deep_followup = bool(
+        latest_da
+        and (latest_da.get("findings") or [])
+        and has_followup_action
+        and has_prior_ref
+        and not re.search(r"(重新深审|再做一次深审|写驱动|编写.*业务)", msg, re.IGNORECASE)
+    )
+    if is_deep_followup:
+        ir = _parse_cached(proj)
+        chk = check_hardware_conflicts(ir, registry=_CHIP_REGISTRY)
+        tiers = _classify_followup_repair_tiers(proj, ir, chk, latest_da)
+        cli_js = generate_cli_eco_js(chk.eco_plan) if chk.eco_plan else ""
+        lines: list[str] = [
+            f"已结合上一轮对 **{ir.project_name}** 的 AI 深度电路审查结果（共 {len(tiers['manual_bom_required'])} 项规则外发现），按可落地边界分级说明处理方式：\n"
+        ]
+        if tiers["auto_fixable"]:
+            lines.append(f"**A 级 · 可自动改图落盘（{len(tiers['auto_fixable'])} 项，规则层安全改线/补阻）**")
+            for item in tiers["auto_fixable"]:
+                lines.append(f"- {item['title']}：{item['detail']}")
+            lines.append("（回复「执行规则层自动 ECO」或点击顶部【自动修复】即可生成修复后 `.eprj3` 副本。）\n")
+        elif tiers["script_only"]:
+            lines.append(f"**B 级 · 只读 `.epro2` 写回脚本（{len(tiers['script_only'])} 项）**")
+            for item in tiers["script_only"]:
+                lines.append(f"- {item['title']}：{item['detail']}")
+            lines.append("当前文件是只读 `.epro2` 单文件，已生成立创专业版 `SCH_Source*` 脚本（可点击下方按钮查看），或在嘉立创另存为 `.eprj3` 目录后自动写回。\n")
+
+        lines.append(f"**C 级 · 需人工换型 / 原理图结构整改（{len(tiers['manual_bom_required'])} 项，禁止自动脚本强行改线）**")
+        lines.append("以下问题涉及芯片选型变更、功率器件封装/额定参数升级或外围模拟电路重算，自动化脚本无法代为增删芯片符号或更改 BOM 选型，请按以下清单在嘉立创 EDA 原理图中逐项修改：")
+        for idx, m in enumerate(tiers["manual_bom_required"], start=1):
+            ref_tag = f"（`{m['refs']}`）" if m["refs"] else ""
+            lines.append(
+                f"{idx}. **[{m['severity']} · {m['category']}] {m['title']}**{ref_tag}\n"
+                f"   - 根因：{m['reason']}\n"
+                f"   - 原理图/BOM 整改步骤：{m['actionable_fix']}"
+            )
+        lines.append("\n改完保存后重新拖入 PinBridge，可立即执行二次复检并生成与新电路严格对齐的固件与交接文档。")
+        reply_text = "\n".join(lines)
+        _record_chat_turn(proj_key, msg, reply_text)
+        return {
+            "ok": True,
+            "intent": "deep_audit_followup",
+            "mode": "honest_tier_boundary",
+            "provider": latest_da.get("provider") or "deterministic_guard",
+            "model": latest_da.get("model") or "tier_classifier",
+            "passed": chk.passed and len(tiers["manual_bom_required"]) == 0,
+            "final_project_path": str(proj).replace("\\", "/"),
+            "schematic_modified": False,
+            "repair_tiers": tiers,
+            "user_reply": reply_text,
+            "artifacts": {
+                "eco_dir": None,
+                "eco_mode": "eco_script_only" if cli_js else None,
+                "cli_js": cli_js,
+                "firmware_dir": None,
+                "user_app_path": None,
+                "user_app_code": None,
+                "review_report_path": None,
+            },
+            "clean_steps": [
+                {
+                    "step": 1,
+                    "title": "读取上轮深度审查上下文与最近对话记录",
+                    "action": "load_session_context",
+                    "guardrail_triggered": False,
+                    "summary": f"已关联上轮 {len(tiers['manual_bom_required'])} 项深度发现与 {len(prior_hist)} 条会话记录",
+                },
+                {
+                    "step": 2,
+                    "title": "执行 A/B/C 级能力边界判定（严禁编造自动换芯）",
+                    "action": "classify_repair_tiers",
+                    "guardrail_triggered": True,
+                    "summary": f"A级自动={len(tiers['auto_fixable'])}，B级脚本={len(tiers['script_only'])}，C级人工换型={len(tiers['manual_bom_required'])}",
+                },
+            ],
+        }
+
+    # Route 2.2: AI Deep Circuit Topology Audit (explicitly goes BEYOND Python's 20 deterministic rules)
     is_deep_audit = bool(
         re.search(r"(深度.*审|深审|规则之外|死规则|拓扑|模拟电路|耐压|隐蔽.*隐患|深层.*风险)", msg, re.IGNORECASE)
         and not re.search(r"(直接修好|自动修|帮我修好|写驱动|写代码)", msg, re.IGNORECASE)
@@ -937,10 +1087,12 @@ def api_agent_chat(req: AgentChatReq) -> dict[str, Any]:
             )
         else:
             reply_text = f"深度电路审查调用未返回有效结果：{da.get('error') or '请检查模型配置或稍后重试。'}"
+        _LATEST_DEEP_AUDIT_BY_PROJECT[str(proj)] = da
         _LATEST_AI_BY_PROJECT[str(proj)] = {
             "summary_md": reply_text,
             "meta": {"vendor": da.get("provider"), "model": da.get("model")},
         }
+        _record_chat_turn(str(proj), msg, reply_text)
         return {
             "ok": bool(da.get("ok")),
             "intent": "deep_audit",
@@ -1089,6 +1241,7 @@ def api_agent_chat(req: AgentChatReq) -> dict[str, Any]:
     res["artifacts"] = arts
     res["clean_steps"] = clean_steps
     if res.get("user_reply"):
+        _record_chat_turn(str(proj), msg, str(res["user_reply"]))
         cache_entry = {
             "summary_md": str(res["user_reply"]),
             "meta": {"vendor": res.get("provider"), "model": res.get("model")},
@@ -1106,6 +1259,7 @@ def api_agent_deep_audit(req: ProjectReq) -> dict[str, Any]:
 
     proj = _resolve_project(req.project_path)
     da = run_ai_deep_circuit_audit(proj, provider_id=req.provider_id)
+    _LATEST_DEEP_AUDIT_BY_PROJECT[str(proj)] = da
     if da.get("ok") and da.get("findings"):
         md_lines = [da.get("board_purpose") or ""] + [
             f"- [{f.get('severity')}] {f.get('title')}：{f.get('engineering_reason')} 建议：{f.get('actionable_fix')}"

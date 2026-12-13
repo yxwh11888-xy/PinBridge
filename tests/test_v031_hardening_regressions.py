@@ -477,4 +477,78 @@ def test_deep_audit_grounding_and_vinb_firmware_audit(monkeypatch: pytest.Monkey
     assert body["findings"][0]["components"] == ["U2"]
 
 
+def test_v040_deep_audit_cli_mcp_followup_skill_and_ablation(monkeypatch: pytest.MonkeyPatch) -> None:
+    from typer.testing import CliRunner
+
+    import pinbridge.agents.codesign_agent as ca
+    from pinbridge.cli import app as cli_app
+    from pinbridge.eval.benchmark import run_guardrail_ablation_suite
+    from pinbridge.mcp_server import TOOLS, call_tool
+
+    # 1. Three-document Skill package exists and references 14 MCP tools
+    skill_root = Path(__file__).resolve().parents[1] / "skills" / "pinbridge"
+    assert (skill_root / "SKILL.md").is_file()
+    assert (skill_root / "references" / "engineer_checklists.md").is_file()
+    assert (skill_root / "references" / "real_board_casebook.md").is_file()
+    skill_text = (skill_root / "SKILL.md").read_text(encoding="utf-8")
+    assert "pinbridge_deep_audit" in skill_text
+    assert "engineer_checklists.md" in skill_text
+    assert "real_board_casebook.md" in skill_text
+
+    # 2. Deterministic Gate 1/2/3 anti-hallucination ablation passes 100%
+    abl = run_guardrail_ablation_suite()
+    assert abl["passed"] is True
+    assert abl["hallucinations_blocked"] == 3
+    assert abl["true_findings_kept"] == 1
+
+    # 3. Mock LLM for MCP pinbridge_deep_audit + CLI deep-audit + Studio multi-turn C-tier follow-up
+    monkeypatch.setattr(
+        ca,
+        "call_llm_raw_chat",
+        lambda *args, **kwargs: {
+            "ok": True,
+            "vendor": "MockLLM",
+            "model": "mock-deep-v4",
+            "content": '{"board_purpose":"ESP32-S3 语音徽章","findings":[{"severity":"HIGH","category":"电源与选型","components":["U2"],"nets":["3V3"],"title":"缺少外置低噪声 LDO 供电隔离","engineering_reason":"U2 传感器与射频共用主 3V3 轨。","actionable_fix":"更换独立低噪声 LDO（如 LP5907-3.3）并补 100nF 去耦电容。"}]}',
+        },
+    )
+
+    assert len(TOOLS) == 14
+    assert any(t["name"] == "pinbridge_deep_audit" for t in TOOLS)
+    mcp_res = call_tool("pinbridge_deep_audit", {"project_path": "esp32s3_ai_badge"})
+    assert mcp_res["ok"] is True
+    assert len(mcp_res["findings"]) == 1
+
+    runner = CliRunner()
+    cli_res = runner.invoke(cli_app, ["deep-audit", str(Path(__file__).resolve().parents[1] / "examples" / "esp32s3_ai_badge")])
+    assert cli_res.exit_code == 0, cli_res.output
+    assert "LP5907" in cli_res.output
+
+    # 4. Studio multi-turn chat: Deep Audit -> Follow-up asks to fix -> Honest C-tier boundary reply!
+    client = TestClient(studio_app)
+    r1 = client.post(
+        "/api/agent/chat",
+        json={"project_path": "esp32s3_ai_badge", "message": "深度审查整板电路拓扑与模拟/供电耐压隐患"},
+    )
+    assert r1.status_code == 200
+    assert r1.json()["intent"] == "deep_audit"
+
+    r2 = client.post(
+        "/api/agent/chat",
+        json={
+            "project_path": "esp32s3_ai_badge",
+            "message": "刚才深度审查查出的这些问题，能直接自动修好吗？给我分级整改清单",
+            "history": [{"role": "user", "content": "深度审查"}, {"role": "assistant", "content": "已发现 1 项"}],
+        },
+    )
+    assert r2.status_code == 200
+    d2 = r2.json()
+    assert d2["intent"] == "deep_audit_followup"
+    assert d2["mode"] == "honest_tier_boundary"
+    assert len(d2["repair_tiers"]["manual_bom_required"]) == 1
+    assert "C 级" in d2["user_reply"]
+    assert "LP5907" in d2["user_reply"]
+
+
+
 

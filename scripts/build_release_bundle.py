@@ -185,8 +185,8 @@ def build_windows_quickstart_zip(eext_path: Path) -> Path:
         "  1. 打开嘉立创EDA专业版（v4.1.126+），点击顶部菜单：设置 → 扩展 → 扩展管理器。\n"
         f"  2. 点击【导入】，选择本目录中的 pinbridge-lceda-extension-v{VERSION}.eext。\n"
         "  3. 启用后顶部菜单栏会出现【PinBridge】菜单，一键体检当前工程、反审代码或导出 A4 评审报告。\n\n"
-        "三、接入 Antigravity / Cursor / Claude Code / Codex / Trae 等 AI 客户端（13 工具 MCP + SKILL.md）\n"
-        "  详见 docs/MCP_INTEGRATION_GUIDE.md 与 skills/pinbridge/SKILL.md。\n"
+        "三、接入 Antigravity / Cursor / Claude Code / Codex / Trae 等 AI 客户端（14 工具 MCP + 三文档 Skill）\n"
+        "  详见 docs/MCP_INTEGRATION_GUIDE.md 与 skills/pinbridge/SKILL.md（含 references/ 工程师审板清单与真实案例库）。\n"
     )
 
     with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as zf:

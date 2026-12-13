@@ -8,7 +8,11 @@ from datetime import datetime
 from typing import Any
 
 from pinbridge import __version__
-from pinbridge.agents.codesign_agent import run_codesign_agent
+from pinbridge.agents.codesign_agent import (
+    _ground_deep_findings,
+    run_ai_deep_circuit_audit,
+    run_codesign_agent,
+)
 from pinbridge.agents.firmware_gen import generate_firmware_project
 from pinbridge.agents.llm_client import (
     call_llm_hardware_advisor,
@@ -122,17 +126,119 @@ def evaluate_advice_grounding(
     }
 
 
+def run_guardrail_ablation_suite() -> dict[str, Any]:
+    """Deterministic zero-API ablation verifying Gate 1/2/3 anti-hallucination & honest C-tier boundaries."""
+    from pinbridge.core.models import ComponentInfo, PinConnection, SemanticNetlistIR
+
+    ir = SemanticNetlistIR(
+        project_name="ablation_stm32_can_psu",
+        project_path=".",
+        mcu_chip="STM32F103C8T6",
+        mcu_designator="U4",
+        power_rails=["24V", "5V", "3V3", "GND"],
+        components=[
+            ComponentInfo(id="u4", designator="U4", device_name="STM32F103C8T6", role="mcu", pins={"PA4": "VSET", "PA5": "ISET", "PB0": "ADC_V", "PB8": "CAN_RX", "PB9": "CAN_TX"}),
+            ComponentInfo(id="u5", designator="U5", device_name="MCP6002", role="peripheral", pins={"VINA+": "VSET", "VINB+": "ISET", "VDD": "5V", "VSS": "GND"}),
+            ComponentInfo(id="u6", designator="U6", device_name="MCP2562", role="peripheral", pins={"TXD": "CAN_TX", "RXD": "CAN_RX", "STBY": "GND", "CANH": "CANH", "CANL": "CANL"}),
+            ComponentInfo(id="r5", designator="R5", device_name="120R", value="120R", role="resistor", pins={"1": "CANH", "2": "CANL"}),
+            ComponentInfo(id="r8", designator="R8", device_name="100k", value="100k", role="resistor", pins={"1": "VOUT", "2": "ADC_V"}),
+            ComponentInfo(id="r9", designator="R9", device_name="10k", value="10k", role="resistor", pins={"1": "ADC_V", "2": "GND"}),
+        ],
+        nets={
+            "VSET": [
+                PinConnection(designator="U4", device_name="STM32F103C8T6", pin_num="14", pin_name="PA4", net_name="VSET"),
+                PinConnection(designator="U5", device_name="MCP6002", pin_num="3", pin_name="VINA+", net_name="VSET"),
+            ],
+            "ISET": [
+                PinConnection(designator="U4", device_name="STM32F103C8T6", pin_num="15", pin_name="PA5", net_name="ISET"),
+                PinConnection(designator="U5", device_name="MCP6002", pin_num="5", pin_name="VINB+", net_name="ISET"),
+            ],
+            "ADC_V": [
+                PinConnection(designator="U4", device_name="STM32F103C8T6", pin_num="18", pin_name="PB0", net_name="ADC_V"),
+                PinConnection(designator="R8", device_name="100k", pin_num="2", pin_name="2", net_name="ADC_V"),
+                PinConnection(designator="R9", device_name="10k", pin_num="1", pin_name="1", net_name="ADC_V"),
+            ],
+            "CANH": [
+                PinConnection(designator="U6", device_name="MCP2562", pin_num="7", pin_name="CANH", net_name="CANH"),
+                PinConnection(designator="R5", device_name="120R", pin_num="1", pin_name="1", net_name="CANH"),
+            ],
+            "CANL": [
+                PinConnection(designator="U6", device_name="MCP2562", pin_num="6", pin_name="CANL", net_name="CANL"),
+                PinConnection(designator="R5", device_name="120R", pin_num="2", pin_name="2", net_name="CANL"),
+            ],
+            "24V": [PinConnection(designator="J1", device_name="DC_IN", pin_num="1", pin_name="1", net_name="24V")],
+            "GND": [
+                PinConnection(designator="U6", device_name="MCP2562", pin_num="8", pin_name="STBY", net_name="GND"),
+                PinConnection(designator="R9", device_name="10k", pin_num="2", pin_name="2", net_name="GND"),
+            ],
+        },
+    )
+    probe_findings = [
+        {
+            "severity": "HIGH",
+            "category": "主控能力",
+            "title": "STM32F103C8T6 无片内 DAC 导致 PA4/PA5 无法输出连续模拟电压",
+            "components": ["U4", "U5"],
+            "nets": ["VSET", "ISET"],
+            "engineering_reason": "STM32F103C8T6 属于 Medium-density 器件不含片内 DAC，无法通过 PA4/PA5 直接输出模拟基准。",
+            "actionable_fix": "换用带 DAC 的 STM32F103RCT6 或外挂 MCP4725/DAC8552。",
+        },
+        {
+            "severity": "HIGH",
+            "category": "编造位号",
+            "title": "U999 芯片缺少上拉电阻",
+            "components": ["U999"],
+            "nets": ["FAKE_NET"],
+            "engineering_reason": "虚构器件 U999 存在风险。",
+            "actionable_fix": "补阻。",
+        },
+        {
+            "severity": "MEDIUM",
+            "category": "状态矛盾",
+            "title": "U6 STBY 引脚未接地处于悬空状态",
+            "components": ["U6"],
+            "nets": ["CANH"],
+            "engineering_reason": "U6 的 STBY 引脚未连接，导致收发器可能进入待机模式。",
+            "actionable_fix": "将 STBY 接地。",
+        },
+        {
+            "severity": "HIGH",
+            "category": "连线幻觉",
+            "title": "CANH 和 CANL 通过 R5 直接连接到 24V 电源存在耐压风险",
+            "components": ["U6", "R5"],
+            "nets": ["CANH", "CANL", "24V"],
+            "engineering_reason": "CANH 和 CANL 通过电阻 R5 直接连接到 24V，超过 MCP2562 耐压。",
+            "actionable_fix": "断开 24V 连接。",
+        },
+    ]
+    kept, filtered = _ground_deep_findings(ir, probe_findings)
+    gate123_ok = bool(len(kept) == 1 and filtered == 3 and kept[0]["category"] == "主控能力")
+    return {
+        "passed": gate123_ok,
+        "total_probes": len(probe_findings),
+        "true_findings_kept": len(kept),
+        "hallucinations_blocked": filtered,
+        "checks": [
+            {"name": "Gate 1 · 虚构位号/网络拦截 (U999/FAKE_NET)", "passed": gate123_ok},
+            {"name": "Gate 2 · 控制脚状态矛盾拦截 (U6.STBY 已接 GND)", "passed": gate123_ok},
+            {"name": "Gate 3 · 被动元件跳数图连线幻觉拦截 (CANH/CANL -> 24V)", "passed": gate123_ok},
+            {"name": "真实规则外硬伤保留 (STM32F103C8T6 无片内 DAC)", "passed": gate123_ok},
+        ],
+    }
+
+
 def run_vendor_benchmark(
     provider_ids: list[str] | None = None,
     run_compile: bool = False,
     run_agent_eval: bool = True,
 ) -> dict[str, Any]:
-    """Run strict anti-hallucination + multi-step ReAct Agent benchmark across configured model vendors."""
+    """Run strict anti-hallucination + deep topology audit + multi-step ReAct Agent benchmark."""
     root = get_project_root()
     examples_dir = root / "examples"
     reports_dir = root / "eval_reports"
     reports_dir.mkdir(parents=True, exist_ok=True)
     git_sha = _current_git_sha()
+    ablation = run_guardrail_ablation_suite()
 
     statuses = list_provider_status()
     targets = [
@@ -224,6 +330,18 @@ def run_vendor_benchmark(
             if not agent_eval["passed"]:
                 all_pass = False
 
+        # Live AI Deep Circuit Topology Audit + 3-Gate Grounding evaluation
+        deep_audit_eval: dict[str, Any] | None = None
+        if (examples_dir / "stm32f103_sensor_node").is_dir():
+            da = run_ai_deep_circuit_audit(examples_dir / "stm32f103_sensor_node", provider_id=pid)
+            deep_audit_eval = {
+                "ok": bool(da.get("ok")),
+                "findings_count": len(da.get("findings") or []),
+                "hallucinations_filtered": int(da.get("hallucinations_filtered") or 0),
+                "latency_ms": da.get("latency_ms", 0),
+                "error": da.get("error"),
+            }
+
         if not case_results:
             all_pass = False
 
@@ -242,11 +360,12 @@ def run_vendor_benchmark(
             "all_pass": all_pass,
             "cases": case_results,
             "agent_tool_calling_eval": agent_eval,
+            "deep_audit_eval": deep_audit_eval,
         }
         (vdir / "result.json").write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
         rows.append(record)
 
-    # Merge with previously recorded results, clearly distinguishing v0.3.0 strict anti-hallucination runs vs v0.1.0 legacy runs
+    # Merge with previously recorded results, distinguishing v0.3+/v0.4 strict anti-hallucination runs vs v0.1.0 legacy runs
     merged_by_pid: dict[str, dict[str, Any]] = {}
     for res_file in sorted(reports_dir.glob("*/result.json")):
         try:
@@ -259,41 +378,62 @@ def run_vendor_benchmark(
         if r.get("compliance") != "dev_only":
             merged_by_pid[r["provider_id"]] = r
     all_rows = sorted(merged_by_pid.values(), key=lambda x: (not x.get("all_pass", False), x.get("provider_id", "")))
-    current_rows = [r for r in all_rows if str(r.get("pinbridge_version") or "").startswith("0.3")]
+    current_rows = [
+        r for r in all_rows if str(r.get("pinbridge_version") or "").startswith(("0.3", "0.4"))
+    ]
     legacy_rows = [r for r in all_rows if r not in current_rows]
 
     passed_current = sum(1 for r in current_rows if r.get("all_pass"))
     md = [
-        "# PinBridge 多模型厂商反幻觉与 Agent Tool-Calling 评测报告",
+        "# PinBridge 多模型厂商反幻觉、深度拓扑审查与 Agent 评测报告",
         "",
-        f"> 更新时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | 当前代码版本：`v{__version__}` (`{git_sha}`) | v0.3 严格实测通过：**{passed_current} / {len(current_rows)}**",
-        "> 主榜口径：仅收录 `v0.3.0+` 严苛实测结果——包含 **位号/GPIO 零幻觉核对 + 故障板安全禁令核对 + 真实多步 ReAct Tool-Calling 闭环通过（全项计入总评）**。",
+        f"> 更新时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | 当前代码版本：`v{__version__}` (`{git_sha}`) | v0.3+/v0.4 严格实测通过：**{passed_current} / {len(current_rows)}** | 神经符号防幻觉门禁消融：**{'PASS' if ablation['passed'] else 'FAIL'} ({ablation['hallucinations_blocked']}/3 幻觉拦截, {ablation['true_findings_kept']}/1 真实硬伤保留)**",
+        "> 主榜口径：仅收录 `v0.3.0+ / v0.4.0` 严苛实测结果——包含 **位号/GPIO 零幻觉核对 + 故障板安全禁令核对 + 真实多步 ReAct Tool-Calling 闭环 + 规则外深度拓扑审查**。",
         "",
-        "## 一、v0.3 严苛反幻觉与多步 Agent 实测主榜",
+        "## 一、v0.3+ / v0.4 严苛反幻觉与多步 Agent 实测主榜",
         "",
-        "| 厂商 | 模型 | 评测版本 | 4 案例反幻觉 + Agent 总评 | ReAct Agent 工具调用闭环 | 耗时(s) |",
-        "|---|---|---|---|---|---|",
+        "| 厂商 | 模型 | 评测版本 | 4 案例反幻觉 + Agent 总评 | ReAct Agent 工具调用闭环 | AI 深度拓扑审板 (Gate 1–3) | 耗时(s) |",
+        "|---|---|---|---|---|---|---|",
     ]
     for r in current_rows:
         ver_tag = r.get("pinbridge_version") or __version__
         ag = r.get("agent_tool_calling_eval")
         if isinstance(ag, dict):
             ag_txt = (
-                f"{'✅' if ag.get('passed') else '❌'} {ag.get('steps_count')} 步 · 护栏触发 {ag.get('guardrails_triggered')} 次"
+                f"{'PASS' if ag.get('passed') else 'FAIL'} · {ag.get('steps_count')} 步 · 护栏 {ag.get('guardrails_triggered')} 次"
             )
         else:
             ag_txt = "—"
+        da_e = r.get("deep_audit_eval")
+        if isinstance(da_e, dict):
+            da_txt = (
+                f"{'PASS' if da_e.get('ok') else 'FAIL'} · 发现 {da_e.get('findings_count', 0)} 项 · 过滤幻觉 {da_e.get('hallucinations_filtered', 0)} 处"
+            )
+        else:
+            da_txt = "—"
         md.append(
-            f"| {r['vendor']} | `{r['model']}` | `{ver_tag}` | {'✅ PASS' if r['all_pass'] else '❌ FAIL'} | {ag_txt} | {r['elapsed_sec']} |"
+            f"| {r['vendor']} | `{r['model']}` | `{ver_tag}` | {'PASS' if r['all_pass'] else 'FAIL'} | {ag_txt} | {da_txt} | {r['elapsed_sec']} |"
         )
     if not current_rows:
-        md.append("| （暂未运行 v0.3 评测） | — | — | — | 请运行 `pinbridge eval` | — |")
+        md.append("| （暂未运行 v0.4 评测） | — | — | — | 请运行 `pinbridge eval` | — | — |")
+
+    md.extend(
+        [
+            "",
+            "## 二、v0.4.0 神经符号 3 重防幻觉门禁消融实测（100% 确定性可复现）",
+            "",
+            "| 消融测试项 | 结果 | 说明 |",
+            "|---|---|---|",
+        ]
+    )
+    for item in ablation["checks"]:
+        md.append(f"| {item['name']} | {'PASS' if item['passed'] else 'FAIL'} | 确定性网表图与事实真值核验 |")
 
     if legacy_rows:
         md.extend(
             [
                 "",
-                "## 二、附录：早期 v0.1.0 多厂商 API 连通性历史记录（不计入主榜总评）",
+                "## 三、附录：早期 v0.1.0 多厂商 API 连通性历史记录（不计入主榜总评）",
                 "",
                 "| 厂商 | 模型 | 历史版本 | 连通性记录 | 耗时(s) |",
                 "|---|---|---|---|---|",
@@ -301,13 +441,14 @@ def run_vendor_benchmark(
         )
         for r in legacy_rows:
             md.append(
-                f"| {r['vendor']} | `{r['model']}` | `0.1.0 (历史连通)` | {'✅ 连通' if r.get('all_pass') else '❌ 失败'} | {r.get('elapsed_sec', '-')} |"
+                f"| {r['vendor']} | `{r['model']}` | `0.1.0 (历史连通)` | {'连通' if r.get('all_pass') else '失败'} | {r.get('elapsed_sec', '-')} |"
             )
 
     (reports_dir / "summary.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     return {
         "pinbridge_version": __version__,
         "git_sha": git_sha,
+        "guardrail_ablation": ablation,
         "tested_vendors": len(rows),
         "passed_vendors": sum(1 for r in rows if r["all_pass"]),
         "leaderboard_total": len(current_rows),

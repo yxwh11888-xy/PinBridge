@@ -1,11 +1,12 @@
 """PinBridge Standard MCP Server (JSON-RPC 2.0 over stdio).
 
-Exposes PinBridge's full Neuro-Symbolic hardware-software co-design capabilities (13 tools)
+Exposes PinBridge's full Neuro-Symbolic hardware-software co-design capabilities (14 tools)
 to any MCP-compatible AI client (Antigravity / Gemini, Cursor, Claude Code, Codex, Trae, WorkBuddy, JLCEDA Agent):
   - pinbridge_doctor
   - pinbridge_list_projects
   - pinbridge_inspect_eprj3
   - pinbridge_check_conflicts
+  - pinbridge_deep_audit
   - pinbridge_apply_eco
   - pinbridge_nl_eco
   - pinbridge_generate_firmware
@@ -73,6 +74,19 @@ TOOLS: list[dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "project_path": {"type": "string", "description": ".eprj3 工程目录绝对路径或内置示例名"}
+            },
+            "required": ["project_path"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "pinbridge_deep_audit",
+        "description": "超越 20 项确定性规则库的 AI 深度电路拓扑与模拟/供电耐压审查：注入多跳网表真值事实并经 3 重反幻觉护栏（位号存在性 + 拓扑事实一致性 + 被动元件连通性图）核验，输出高可信规则外风险与整改建议。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_path": {"type": "string", "description": ".eprj3 / .epro2 工程路径或内置示例名"},
+                "provider_id": {"type": "string", "description": "可选：指定模型厂商 ID"},
             },
             "required": ["project_path"],
             "additionalProperties": False,
@@ -255,6 +269,12 @@ def call_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[str, A
         ir = parse_eprj3_project(proj)
         chk = check_hardware_conflicts(ir)
         return {"project_name": ir.project_name, "mcu_chip": ir.mcu_chip, "check": chk.model_dump()}
+
+    if name == "pinbridge_deep_audit":
+        from pinbridge.agents.codesign_agent import run_ai_deep_circuit_audit
+
+        proj = _resolve_project_path(str(args["project_path"]))
+        return run_ai_deep_circuit_audit(proj, provider_id=args.get("provider_id"))
 
     if name == "pinbridge_apply_eco":
         import re as _re

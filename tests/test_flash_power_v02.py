@@ -111,7 +111,7 @@ def test_bringup_serial_log_verifier_pass_and_fault(tmp_path: Path):
 
 
 def test_mcp_tenth_tool_flash_bringup():
-    assert len(TOOLS) == 13
+    assert len(TOOLS) == 14
     assert any(t["name"] == "pinbridge_flash_bringup" for t in TOOLS)
     res = call_tool(
         "pinbridge_flash_bringup",

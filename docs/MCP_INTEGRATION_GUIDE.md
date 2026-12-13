@@ -1,8 +1,8 @@
-# PinBridge MCP 全主流客户端接入指南（13 大神经符号硬件工具 + Agent Skill）
+# PinBridge MCP 全主流客户端接入指南（14 大神经符号硬件工具 + 三文档 Agent Skill）
 
-**PinBridge MCP Server** 遵循标准 **MCP 协议（JSON-RPC 2.0 over `stdio`，Protocol `2024-11-05`）**，通过一条命令 `pinbridge mcp` 即可把「读懂嘉立创 `.eprj3`/`.epro2` 原理图、20 项确定性防炸板/通电/烧录硬门禁、真机 `SCH_Source*` 改线写回、自然语言受控 ECO、AI 外设驱动自愈合成、多步 ReAct Agent 闭环、串口冒烟日志验收与固件代码反向审计」13 项硬件协同能力直接注入你正在使用的任意 AI 客户端。
+**PinBridge MCP Server** 遵循标准 **MCP 协议（JSON-RPC 2.0 over `stdio`，Protocol `2024-11-05`）**，通过一条命令 `pinbridge mcp` 即可把「读懂嘉立创 `.eprj3`/`.epro2` 原理图、20 项确定性防炸板/通电/烧录硬门禁、AI 深度电路拓扑审查（3 重反幻觉网表核验）、真机 `SCH_Source*` 改线写回、自然语言受控 ECO、AI 外设驱动自愈合成、多步 ReAct Agent 闭环、串口冒烟日志验收与固件代码反向审计」14 项硬件协同能力直接注入你正在使用的任意 AI 客户端。
 
-> 同时仓库根目录自带标准 Agent Skill：[`skills/pinbridge/SKILL.md`](../skills/pinbridge/SKILL.md)，可一键复制给 Claude Code / Codex / Antigravity / Cursor，让 AI 自动严格遵守「先体检 → 未过门禁严禁出码 → 先安全 ECO → 再合成驱动与反向审计」的标准工程 SOP。
+> 同时仓库根目录自带标准三文档 Agent Skill：[`skills/pinbridge/SKILL.md`](../skills/pinbridge/SKILL.md)（主规程）+ [`engineer_checklists.md`](../skills/pinbridge/references/engineer_checklists.md)（6 阶段资深工程师审板清单）+ [`real_board_casebook.md`](../skills/pinbridge/references/real_board_casebook.md)（真实开源板踩坑案例库），可一键复制给 Antigravity / Claude Code / Codex / Cursor，实现零额外 API 的本机强 Agent 接管审板与写驱动。
 
 > 无论你习惯用 **Google Antigravity (Gemini)**、**Cursor**、**Claude Code**、**OpenAI Codex**，还是国内生态的 **豆包 / Trae**、**腾讯 WorkBuddy / CodeBuddy**、**DeepSeek + Cherry Studio / Cline / 通用 MCP Harness**，均可 1 分钟无痛接入。
 
@@ -14,7 +14,7 @@
 - **Windows（推荐使用虚拟环境绝对路径，零 PATH 踩坑）**：`E:/嘉立创赛事申报项目/pinbridge/.venv/Scripts/pinbridge.exe`（替换为你的实际路径，或直接使用已加入 PATH 的 `pinbridge`）
 - **macOS / Linux**：`/path/to/PinBridge/.venv/bin/pinbridge`
 
-> 提示：启动 `PinBridge Studio` 后，点底部面板 **`MCP (13)`** 可一键复制针对你本机绝对路径自动生成的标准 JSON 配置。
+> 提示：启动 `PinBridge Studio` 后，点底部面板 **`MCP (14)`** 可一键复制针对你本机绝对路径自动生成的标准 JSON 配置。
 
 ---
 
@@ -137,28 +137,29 @@ args = ["mcp"]
 ---
 
 ### 8. 嘉立创EDA 官方 Agent & 专业版扩展联动
-- 嘉立创EDA专业版内可直接安装 **`extensions/pinbridge-lceda-extension-v0.3.0.eext`**，顶部菜单栏一键唤起 PinBridge Studio；
-- 任何接入嘉立创官方 `easyeda-cli-skill` 的 Agent，可将 PinBridge MCP 与 `skills/pinbridge/SKILL.md` 作为「神经符号硬件体检 + AI 驱动自愈闭环」执行节点串联使用。
+- 嘉立创EDA专业版内可直接安装 **`extensions/pinbridge-lceda-extension-v0.4.0.eext`**，顶部菜单栏一键唤起 PinBridge Studio；
+- 任何接入嘉立创官方 `easyeda-cli-skill` 的 Agent，可将 PinBridge MCP 与 `skills/pinbridge/SKILL.md` 作为「神经符号硬件体检 + 深度拓扑审查 + AI 驱动自愈闭环」执行节点串联使用。
 
 ---
 
-## 三、暴露的 13 个神经符号硬件工具一览
+## 三、暴露的 14 个神经符号硬件工具一览
 
 | # | 工具名 | 核心能力 |
 |---|---|---|
 | 1 | `pinbridge_doctor` | 探测本机嘉立创EDA专业版 CLI 版本、在线会话与 PlatformIO 交叉编译环境 |
 | 2 | `pinbridge_list_projects` | 发现 9 套内置验证工程、本机 JLCEDA 打开会话与本地 `.eprj3`/`.epro2` 工程 |
-| 3 | `pinbridge_inspect_eprj3` | 解析原理图权威语义网表 IR（17 款 MCU、外设总线、供电轨、PCB 尺寸与测试点） |
+| 3 | `pinbridge_inspect_eprj3` | 解析原理图权威语义网表 IR（17 款 MCU、外设总线、供电轨、PCB 双面布局与测试点） |
 | 4 | `pinbridge_check_conflicts` | 20 项数据手册级硬约束体检（引脚防炸板/电源去耦/通电烧录/器件降额/社区高频陷阱） |
-| 5 | `pinbridge_apply_eco` | 在安全隔离副本执行受控 ECO 修复（支持真机 `SCH_Source*` 写回与 `format validate`） |
-| 6 | `pinbridge_nl_eco` | **自然语言受控 ECO 改线**：AI 规划改线方案，经芯片约束与冲突护栏强校验后才落盘 |
-| 7 | `pinbridge_generate_firmware` | 生成可编译 PlatformIO BSP、自检固件、`PINOUT_HANDOFF.md` 与上电核对清单 |
-| 8 | `pinbridge_synthesize_drivers` | **AI 真实外设驱动合成 + 3 轮反向审计自愈**，生成可直接运行的 `src/user_app.cpp` |
-| 9 | `pinbridge_sync_diff` | 硬件改版 Diff 分析、电气门禁校验与固件增量同步（100% 保护 `src/user_app.cpp`） |
-| 10 | `pinbridge_migrate_mcu` | 跨主控自动重映射、门禁复验与固件迁移（如 STM32F103 → ESP32-C3 / CH32V307 / RP2040） |
-| 11 | `pinbridge_audit_firmware` | **反向审计现有固件代码**（支持 CubeMX / ESP-IDF / Arduino），拦截引脚漂移与保留脚误用 |
-| 12 | `pinbridge_flash_bringup` | 扫描本机 COM 口、生成一键烧录计划并自动诊断 115200bps 串口冒烟日志 |
-| 13 | `pinbridge_run_agent` | **多步 ReAct Tool-Calling 协同 Agent**：全自动执行「体检→改线→BSP→驱动自愈→报告」闭环 |
+| 5 | `pinbridge_deep_audit` | **AI 深度电路拓扑审查（超越规则库）**：注入多跳网表真值事实并过 3 重确定性反幻觉门禁（位号/状态/被动元件连通性图） |
+| 6 | `pinbridge_apply_eco` | 在安全隔离副本执行受控 ECO 修复（支持真机 `SCH_Source*` 写回与只读 `.epro2` 脚本降级） |
+| 7 | `pinbridge_nl_eco` | **自然语言受控 ECO 改线**：AI 规划改线方案，经芯片约束与冲突护栏强校验后才落盘 |
+| 8 | `pinbridge_generate_firmware` | 生成可编译 PlatformIO BSP、自检固件、`PINOUT_HANDOFF.md` 与上电核对清单 |
+| 9 | `pinbridge_synthesize_drivers` | **AI 真实外设驱动合成 + 3 轮反向审计自愈**，生成可直接运行的 `src/user_app.cpp` |
+| 10 | `pinbridge_sync_diff` | 硬件改版 Diff 分析、电气门禁校验与固件增量同步（100% 保护 `src/user_app.cpp`） |
+| 11 | `pinbridge_migrate_mcu` | 跨主控自动重映射、门禁复验与固件迁移（如 STM32F103 → ESP32-C3 / CH32V307 / RP2040） |
+| 12 | `pinbridge_audit_firmware` | **反向审计现有固件代码**（支持 CubeMX / ESP-IDF / Arduino），拦截引脚漂移与保留脚误用 |
+| 13 | `pinbridge_flash_bringup` | 扫描本机 COM 口、生成一键烧录计划并自动诊断 115200bps 串口冒烟日志 |
+| 14 | `pinbridge_run_agent` | **多步 ReAct Tool-Calling 协同 Agent**：全自动执行「体检→改线→BSP→驱动自愈→报告」闭环 |
 
 ---
 
@@ -175,4 +176,4 @@ args = ["mcp"]
 
 ## 五、真实 stdio 联调实测证据
 
-本仓库已通过独立子进程启动真实 `pinbridge mcp`（JSON-RPC 2.0 over `stdin`/`stdout`）完成完整握手、13 工具发现、原理图解析、冲突拦截与反向代码审计实测，原始报文归档见：[`acceptance_evidence/mcp_stdio_live_verified.json`](../acceptance_evidence/mcp_stdio_live_verified.json)。
+本仓库已通过独立子进程启动真实 `pinbridge mcp`（JSON-RPC 2.0 over `stdin`/`stdout`）完成完整握手、14 工具发现、原理图解析、冲突拦截、深度电路拓扑审查与反向代码审计实测，原始报文归档见：[`acceptance_evidence/mcp_stdio_live_verified.json`](../acceptance_evidence/mcp_stdio_live_verified.json)。

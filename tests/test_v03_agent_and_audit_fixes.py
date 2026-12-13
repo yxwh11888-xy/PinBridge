@@ -435,7 +435,7 @@ def test_v03_neuro_symbolic_agent_guardrails_mcp_and_studio(tmp_path: Path, monk
 
     # 5. All 13 MCP tools registered & electrical gate blocks pinbridge_sync_diff on fault board
     tool_names = {t["name"] for t in TOOLS}
-    assert len(TOOLS) == 13
+    assert len(TOOLS) == 14
     assert {"pinbridge_nl_eco", "pinbridge_synthesize_drivers", "pinbridge_run_agent"}.issubset(tool_names)
 
     blocked_sync = call_tool(

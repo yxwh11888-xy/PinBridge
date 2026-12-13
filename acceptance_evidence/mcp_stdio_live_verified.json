@@ -1,42 +1,38 @@
 {
-  "verified_at": "2026-12-07T03:09:26",
-  "transport": "stdio (JSON-RPC 2.0)",
-  "server_info": {
-    "name": "pinbridge-mcp",
-    "version": "0.1.0"
-  },
+  "verified_version": "0.4.0",
   "protocol_version": "2024-11-05",
-  "tools_count": 9,
+  "tool_count": 14,
   "tools": [
     "pinbridge_doctor",
     "pinbridge_list_projects",
     "pinbridge_inspect_eprj3",
     "pinbridge_check_conflicts",
+    "pinbridge_deep_audit",
     "pinbridge_apply_eco",
     "pinbridge_generate_firmware",
     "pinbridge_sync_diff",
     "pinbridge_migrate_mcu",
-    "pinbridge_audit_firmware"
+    "pinbridge_audit_firmware",
+    "pinbridge_flash_bringup",
+    "pinbridge_nl_eco",
+    "pinbridge_synthesize_drivers",
+    "pinbridge_run_agent"
   ],
-  "live_check_fault_board": {
-    "project": "esp32s3_fault_strapping_i2c",
-    "passed": false,
-    "critical_count": 4,
-    "codes": [
-      "PB-DIR-003",
-      "PB-STRAP-001",
-      "PB-I2C-002",
-      "PB-I2C-002"
-    ]
+  "initialize_response": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+      "protocolVersion": "2024-11-05",
+      "capabilities": {
+        "tools": {
+          "listChanged": false
+        }
+      },
+      "serverInfo": {
+        "name": "pinbridge-mcp",
+        "version": "0.4.0"
+      }
+    }
   },
-  "live_reverse_audit": {
-    "passed": false,
-    "matched_count": 1,
-    "drift_count": 1,
-    "danger_count": 1,
-    "issue_codes": [
-      "FW-DRIFT-001",
-      "FW-DANGER-002"
-    ]
-  }
+  "sample_conflict_check_ok": true
 }

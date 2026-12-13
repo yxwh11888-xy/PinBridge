@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>PinBridge v0.3.0 · 面向嘉立创EDA的神经符号软硬协同 AI Agent</title>
-  <meta name="description" content="PinBridge v0.3.0 — 神经符号 ReAct 硬件协同 AI Agent：20 条确定性电气/通电/烧录/降额硬护栏、真机 SCH_Source* 改线、自然语言受控 ECO、AI 外设驱动自愈合成与 13 工具 MCP Server。" />
+  <title>PinBridge v0.4.0 · 面向嘉立创EDA的神经符号软硬协同 AI Agent</title>
+  <meta name="description" content="PinBridge v0.4.0 — 神经符号软硬协同 AI Agent：20 条确定性电气/通电/烧录/降额硬护栏、超越规则库的 AI 深度电路拓扑审查（3 重网表反幻觉）、双面 PCB 分层、真机 SCH_Source* 改线与 14 工具 MCP Server。" />
   <link rel="icon" type="image/svg+xml" href="./images/pinbridge-logo.svg" />
   <style>
     :root {
@@ -888,12 +888,12 @@
         <a href="#" class="brand">
           <span class="brand-mark"><img src="./images/pinbridge-logo.svg" alt="PinBridge" /></span>
           <span>PinBridge</span>
-          <span class="ver-pill mono">v0.3.0</span>
+          <span class="ver-pill mono">v0.4.0</span>
         </a>
         <nav class="nav-links">
           <a href="#showcase">实机界面</a>
           <a href="#rules">20 条硬规则</a>
-          <a href="#real-boards">12 板真测账本</a>
+          <a href="#real-boards">16 板真测账本</a>
           <a href="#ecosystem">MCP 与模型</a>
         </nav>
         <a class="btn-ink" href="https://github.com/yxwh11888-xy/PinBridge" target="_blank" rel="noopener">
@@ -910,13 +910,13 @@
             <div class="eyebrow mono">NEURO-SYMBOLIC AI AGENT · JLCEDA PRO CLI</div>
             <h1>原理图到可烧录驱动，<br><span class="copper">AI 闭环、零幻觉不炸板。</span></h1>
             <p class="lead">
-              <strong>ReAct 多步 AI Agent 自主规划与外设驱动自愈合成</strong>，叠加 <strong>20 条确定性电气/通电/烧录/降额硬护栏与嘉立创真机 <code>SCH_Source*</code> 改线</strong>。
-              直读 <code>.eprj3</code> 与立创开源 <code>.epro2</code>，支持自然语言受控改线、13 工具 MCP 与标准 <code>SKILL.md</code>，从 292 器件量产板一路闭环至真编译与串口冒烟验收。
+              <strong>AI 深度电路拓扑审查（3 重网表防幻觉）+ ReAct 多步 Agent + 外设驱动自愈合成</strong>，叠加 <strong>20 条确定性电气/通电/烧录/降额硬护栏与嘉立创真机 <code>SCH_Source*</code> 改线</strong>。
+              直读 <code>.eprj3</code> 与立创开源 <code>.epro2</code>，支持双面 PCB 精确分层、14 工具 MCP 与三文档 <code>SKILL.md</code>，从 292 器件量产板一路闭环至真编译与串口冒烟验收。
             </p>
             <div class="hero-actions">
               <a class="btn-ink btn-hero" href="https://github.com/yxwh11888-xy/PinBridge" target="_blank" rel="noopener">获取源码与一键启动包</a>
               <a class="btn-outline" href="#showcase">体验 5 大实机视图</a>
-              <a class="btn-outline" href="#real-boards">12 套真板压测账本</a>
+              <a class="btn-outline" href="#real-boards">16 套真板压测账本</a>
             </div>
           </div>
 
@@ -959,7 +959,7 @@
         <div class="spec-strip">
           <div class="spec-cell"><span class="spec-num mono">20</span><span class="spec-lbl">条确定性硬核规则</span></div>
           <div class="spec-cell"><span class="spec-num mono">17</span><span class="spec-lbl">款主流与国产芯片库</span></div>
-          <div class="spec-cell"><span class="spec-num accent mono">12</span><span class="spec-lbl">套真实 .epro2 板卡压测</span></div>
+          <div class="spec-cell"><span class="spec-num accent mono">16</span><span class="spec-lbl">套真实 .epro2 板卡压测</span></div>
           <div class="spec-cell"><span class="spec-num mono">11.8s</span><span class="spec-lbl">真机 SCH_Source* 写回</span></div>
         </div>
 
@@ -985,8 +985,8 @@
             <div class="bento-head"><span class="bento-num mono">3</span><h3>ReAct Agent 与 AI 驱动自愈</h3></div>
             <p>大模型自主编排「体检→安全 ECO→BSP→AI 外设 C++ 驱动合成→3 轮反向审计自愈」，并支持 115200bps 串口冒烟验收与离线 A4 签核。</p>
             <div class="bento-mini">
-              <div class="chk-row"><span class="chk-box">✓</span>6 步 ReAct 实测闭环（Qwen2.5 / GLM 真机验证）</div>
-              <div class="chk-row"><span class="chk-box">✓</span>三板卡 PlatformIO CI 实编全绿 + 13 工具 MCP</div>
+              <div class="chk-row"><span class="chk-box">✓</span>AI 深度拓扑审查 + Gate 1–3 网表反幻觉核验</div>
+              <div class="chk-row"><span class="chk-box">✓</span>三板卡 PlatformIO CI 实编全绿 + 14 工具 MCP</div>
             </div>
           </div>
         </div>
@@ -1005,45 +1005,45 @@
         <div class="showcase-shell">
           <div class="sh-nav">
             <button class="sh-tab active" onclick="switchShowcase(0, this)">
-              <div class="sh-tab-top"><span class="sh-idx mono">VIEW 01</span><span class="sh-tag">292 器件真板</span></div>
-              <div class="sh-title">官方 ESP32-S31 复杂量产板</div>
-              <div class="sh-desc">导入嘉立创官方 292 器件 .epro2，完整渲染 32 脚封装、PCB 密度分布与 13 路外设总线。</div>
+              <div class="sh-tab-top"><span class="sh-idx mono">VIEW 01</span><span class="sh-tag">v0.4 AI 深审</span></div>
+              <div class="sh-title">AI 深度电路拓扑审查（规则之外）</div>
+              <div class="sh-desc">在 STM32 CAN 采集板上执行超越 20 条死规则的深审，经 3 重网表连通性护栏过滤编造连线。</div>
             </button>
             <button class="sh-tab" onclick="switchShowcase(1, this)">
-              <div class="sh-tab-top"><span class="sh-idx mono">VIEW 02</span><span class="sh-tag">致命红牌拦截</span></div>
+              <div class="sh-tab-top"><span class="sh-idx mono">VIEW 02</span><span class="sh-tag">AI 驱动自愈</span></div>
+              <div class="sh-title">AI 合成 C++ 业务驱动与反审闭环</div>
+              <div class="sh-desc">基于真实原理图外设生成 src/user_app.cpp 源码，强制使用 board_pins.h 宏并 0 漂移过检。</div>
+            </button>
+            <button class="sh-tab" onclick="switchShowcase(2, this)">
+              <div class="sh-tab-top"><span class="sh-idx mono">VIEW 03</span><span class="sh-tag">双面 PCB 分层</span></div>
+              <div class="sh-title">真实板框与 Top/Bottom 精确分层</div>
+              <div class="sh-desc">精准解析 EasyEDA Pro layerId=11 真实板框，CH343P 微型双面板 9.02×16.13mm 清晰无重叠。</div>
+            </button>
+            <button class="sh-tab" onclick="switchShowcase(3, this)">
+              <div class="sh-tab-top"><span class="sh-idx mono">VIEW 04</span><span class="sh-tag">致命红牌拦截</span></div>
               <div class="sh-title">通电与烧录 3 大致命冲突</div>
               <div class="sh-desc">同时揪出 Type-C CC 缺 5.1kΩ、EN 短地锁死与 CH340C 收发接反，支持一键真机 ECO。</div>
             </button>
-            <button class="sh-tab" onclick="switchShowcase(2, this)">
-              <div class="sh-tab-top"><span class="sh-idx mono">VIEW 03</span><span class="sh-tag">串口冒烟终端</span></div>
-              <div class="sh-title">115200bps 串口日志根因诊断</div>
-              <div class="sh-desc">自动识别本机 COM 口与工具链，黑框终端实时抓取 Brownout 欠压复位与 I2C NACK 掉线。</div>
-            </button>
-            <button class="sh-tab" onclick="switchShowcase(3, this)">
-              <div class="sh-tab-top"><span class="sh-idx mono">VIEW 04</span><span class="sh-tag">A4 打印签核</span></div>
-              <div class="sh-title">离线 A4 打样前工程评审单</div>
-              <div class="sh-desc">零外链独立 HTML，直接另存为 A4 PDF，含绿色放行章、电源/烧录体检与外设引脚真值表。</div>
-            </button>
             <button class="sh-tab" onclick="switchShowcase(4, this)">
-              <div class="sh-tab-top"><span class="sh-idx mono">VIEW 05</span><span class="sh-tag">柔白 + 代码反审</span></div>
-              <div class="sh-title">固件代码反向漂移审计</div>
-              <div class="sh-desc">切换柔白主题，导入现有 board_pins.h 反向对账原理图，1 秒揪出引脚漂移与保留脚硬编码。</div>
+              <div class="sh-tab-top"><span class="sh-idx mono">VIEW 05</span><span class="sh-tag">A4 打印签核</span></div>
+              <div class="sh-title">离线 A4 打样前工程评审单</div>
+              <div class="sh-desc">零外链独立 HTML，直接另存为 A4 PDF，含放行印章、电源/烧录体检与外设引脚真值表。</div>
             </button>
           </div>
 
           <div class="sh-stage">
             <div class="sh-stage-bar">
               <div class="sh-stage-meta">
-                <span class="sh-live-badge mono" id="shBadge">REAL CAPTURE · 292 PARTS</span>
-                <span id="shTitle">立创·Candis-ESP32S31 开发板 · 292 器件 / 13 外设 / 0 冲突通过</span>
+                <span class="sh-live-badge mono" id="shBadge">v0.4 DEEP AUDIT · 3-GATE GROUNDED</span>
+                <span id="shTitle">STM32 CAN 采集板 · AI 超越规则库深度拓扑审查与网表连通性核验</span>
               </div>
               <button class="btn-zoom" onclick="openLightbox()">放大全屏查看 ⤢</button>
             </div>
             <div class="sh-viewport" onclick="openLightbox()">
-              <img id="shImg" src="./images/showcase_05_real_292_board.png" alt="PinBridge Studio 实机视图" />
+              <img id="shImg" src="./images/studio_v04_deep_audit.png" alt="PinBridge Studio 实机视图" />
             </div>
             <div class="sh-caption">
-              <span id="shCap">直接导入 2.1MB 嘉立创官方 ESP32-S31 参考工程，自动穿透 0Ω 跳线并识别 FUSB303 主动 PD 芯片与 TG28 PMIC，实现 0 误报全绿体检。</span>
+              <span id="shCap">针对 Python 规则库不覆盖的模拟、耐压与芯片能力盲区进行 AI 语义深审，并通过 Gate 1–3 网表真值核验静默拦截跨网络连线幻觉。</span>
               <span class="mono" style="color:#f0b35a;white-space:nowrap;flex-shrink:0;">点击图片可放大</span>
             </div>
           </div>
@@ -1110,7 +1110,7 @@
         <div class="sec-head">
           <div>
             <div class="sec-kicker mono">REAL-WORLD CORPUS · ZERO PAPER CLAIMS</div>
-            <h2>12 套真实官方与社区 .epro2 板卡实测账本</h2>
+            <h2>16 套真实官方与社区 .epro2 板卡实测账本</h2>
           </div>
           <p>拒绝只跑玩具测试图：直接拉取嘉立创官方参考板、商业量产 USB-CAN 适配器与 GitHub/立创开源真板压测，真抓出隐藏硬件缺陷。</p>
         </div>
@@ -1173,6 +1173,20 @@
                 <td>验证第三方模块（Arduino Pro Micro）无缝切换板级体检，不误杀 <code>PB-MCU-000</code></td>
               </tr>
               <tr>
+                <td><strong>STM32 CAN 可调电压电流采集板</strong><br><span class="mono" style="font-size:11.5px;color:var(--ink-3);">立创开源平台实测 .epro2</span></td>
+                <td class="mono">STM32F103C8T6 (插座)</td>
+                <td class="mono">52 器件 · Buck + 运放 + CAN</td>
+                <td><span class="st-catch">! 深审揪出 4 项硬伤</span></td>
+                <td>抓出无片内 DAC、运放 2× 削顶、小电感饱和与 <code>CAN1_REMAP</code>；Gate 3 成功拦截 7B 模型 <code>CANH-&gt;24V</code> 幻觉</td>
+              </tr>
+              <tr>
+                <td><strong>电赛 STM32C8T6 拓展板 &amp; CH343P 微型板 ×3</strong><br><span class="mono" style="font-size:11.5px;color:var(--ink-3);">立创开源平台新增实测 .epro2</span></td>
+                <td class="mono">STM32 / ESP32-S3 / 无主控</td>
+                <td class="mono">13–48 器件 · 双面真实板框</td>
+                <td><span class="st-pass">✓ 实测全部验收</span></td>
+                <td>验证 <code>PB-STM32-ISP-011</code>、双排插座聚合与 <code>9.02×16.13mm</code> Top/Bottom 双面 PCB 清晰分层</td>
+              </tr>
+              <tr>
                 <td><strong>立创开源热门板卡 ×4</strong><br><span class="mono" style="font-size:11.5px;color:var(--ink-3);">ESP-VoCat 喵伴 / 86盒 / 地阔星 / 无线 DAP</span></td>
                 <td class="mono">ESP32-S3 / STM32F103 / CH32V307</td>
                 <td class="mono">35–87 器件 · 52–110 网</td>
@@ -1188,19 +1202,19 @@
       <section class="sec" id="ecosystem">
         <div class="sec-head">
           <div>
-            <div class="sec-kicker mono">OPEN AGENT ECOSYSTEM · 13 MCP TOOLS · SKILL.MD</div>
-            <h2>多模型反幻觉 + ReAct 实测 × 一行接入任意 AI 客户端</h2>
+            <div class="sec-kicker mono">OPEN AGENT ECOSYSTEM · 14 MCP TOOLS · 3-DOC SKILL</div>
+            <h2>多模型反幻觉 + 门禁消融实测 × 一行接入任意 AI 客户端</h2>
           </div>
-          <p>提供本地中文工作台 Studio、嘉立创专业版 <code>.eext</code> 扩展插件、Windows 双击一键启动包、标准 13 工具 MCP Server 与 <code>skills/pinbridge/SKILL.md</code>。</p>
+          <p>提供本地中文工作台 Studio、嘉立创专业版 <code>.eext</code> 扩展插件、Windows 双击一键启动包、标准 14 工具 MCP Server 与三文档 <code>skills/pinbridge/</code>。</p>
         </div>
 
         <div class="eco-grid">
           <div class="eco-card">
-            <h3 style="font-size:17px;font-weight:800;">10 家主流大模型接入 · v0.3.0 反幻觉 + ReAct 真测</h3>
-            <p style="font-size:13px;color:var(--ink-2);margin-top:4px;">升级严格评测口径：拒绝“只要返回非空即 PASS”，实测核验元器件位号零幻觉、故障板禁通电护栏与 6 步真实 ReAct Tool-Calling 闭环。</p>
+            <h3 style="font-size:17px;font-weight:800;">10 家主流大模型接入 · v0.4.0 反幻觉 + 深度审板真测</h3>
+            <p style="font-size:13px;color:var(--ink-2);margin-top:4px;">升级严格评测口径：核验元器件位号零幻觉、Gate 1–3 被动元件连通性消融拦截（3/3 拦截、1/1 真硬伤保留）、故障板禁通电护栏与多步真实 ReAct 闭环。</p>
             <div class="vendor-grid mono">
-              <div class="v-row"><span>硅基流动 · Qwen2.5-7B</span><span class="ok">✓ v0.3 全绿+6步Agent</span></div>
-              <div class="v-row"><span>智谱 AI · glm-4-flash</span><span class="ok">✓ 6步Agent PASS</span></div>
+              <div class="v-row"><span>硅基流动 · Qwen2.5-7B</span><span class="ok">✓ v0.4 反幻觉+深审+Agent</span></div>
+              <div class="v-row"><span>智谱 AI · glm-4-flash</span><span class="ok">✓ v0.4 深审+Agent PASS</span></div>
               <div class="v-row"><span>Anthropic · claude-opus</span><span class="ok">✓ 历史连通 4/4</span></div>
               <div class="v-row"><span>OpenAI · gpt-5.6-terra</span><span class="ok">✓ 历史连通 4/4</span></div>
               <div class="v-row"><span>Google · gemini-4-neon</span><span class="ok">✓ 历史连通 4/4</span></div>
@@ -1213,7 +1227,7 @@
           </div>
 
           <div class="eco-card">
-            <h3 style="font-size:17px;font-weight:800;">13 大标准 MCP 硬件工具 + SKILL.md（一行接入）</h3>
+            <h3 style="font-size:17px;font-weight:800;">14 大标准 MCP 硬件工具 + 三文档 Skill（一行接入）</h3>
             <p style="font-size:13px;color:var(--ink-2);margin-top:4px;">支持 Antigravity、Cursor、Claude Code、Codex、字节 Trae、腾讯 WorkBuddy 与 Cline。</p>
             <pre class="mcp-pre mono">{
   "mcpServers": {
@@ -1228,6 +1242,7 @@
               <span class="tool-chip">pinbridge_list_projects</span>
               <span class="tool-chip">pinbridge_inspect_eprj3</span>
               <span class="tool-chip">pinbridge_check_conflicts</span>
+              <span class="tool-chip">pinbridge_deep_audit</span>
               <span class="tool-chip">pinbridge_apply_eco</span>
               <span class="tool-chip">pinbridge_nl_eco</span>
               <span class="tool-chip">pinbridge_generate_firmware</span>
@@ -1449,10 +1464,22 @@
     /* --- 2. Full-Width 5-View Real Studio Showcase + Instant Preload + Lightbox --- */
     const SHOWCASE = [
       {
-        src: "./images/showcase_05_real_292_board.png",
-        badge: "REAL CAPTURE · 292 PARTS",
-        title: "立创·Candis-ESP32S31 开发板 · 292 器件 / 13 外设 / 0 冲突通过",
-        cap: "直接导入 2.1MB 嘉立创官方 ESP32-S31 参考工程，自动穿透 0Ω 跳线并识别 FUSB303 主动 PD 芯片与 TG28 PMIC，实现 0 误报全绿体检。"
+        src: "./images/studio_v04_deep_audit.png",
+        badge: "v0.4 DEEP AUDIT · 3-GATE GROUNDED",
+        title: "STM32 CAN 采集板 · AI 超越规则库深度拓扑审查与网表连通性核验",
+        cap: "针对 Python 规则库不覆盖的模拟、耐压与芯片能力盲区进行 AI 语义深审，并通过 Gate 1–3 网表真值核验静默拦截跨网络连线幻觉。"
+      },
+      {
+        src: "./images/studio_v04_driver_synth.png",
+        badge: "AI DRIVER SYNTH · SELF-HEAL",
+        title: "AI 真实外设 C++ 业务驱动合成与 0 幻觉反向审计闭环",
+        cap: "依据权威网表与 board_pins.h 宏编写可编译业务初始化与周期监测代码，内嵌代码预览并自动经反向审计门禁自愈。"
+      },
+      {
+        src: "./images/studio_v04_pcb_top_layer.png",
+        badge: "PCB 2D · TOP/BOTTOM LAYERS",
+        title: "CH343P 微型双面下载器 · 真实板框与 Top/Bottom 无重叠分层",
+        cap: "精准解析 EasyEDA Pro layerId=11 真实物理板框（9.02×16.13mm），支持双面 / 顶层 / 底层 / 测试点即时切换与无碰撞标注。"
       },
       {
         src: "./images/showcase_01_fault_eco.png",
@@ -1461,22 +1488,10 @@
         cap: "直观标红 Type-C CC1/CC2 缺 5.1kΩ、EN 复位短地与 CH340C 收发接反，点击右上角「一键 ECO 修复」11.8s 真机落盘归零。"
       },
       {
-        src: "./images/showcase_02_serial_smoke.png",
-        badge: "SERIAL BRING-UP · 115200BPS",
-        title: "本机串口自动探测与回板冒烟日志根因诊断终端",
-        cap: "自动列出本机 COM 口与烧录命令，粘贴或实时回传 115200bps 串口日志即可秒抓 Brownout 欠压复位与 I2C 地址 NACK 掉线。"
-      },
-      {
         src: "./images/showcase_03_a4_report.png",
         badge: "OFFLINE A4 SIGN-OFF · PDF READY",
         title: "离线零外链 A4 打样前软硬协同工程签核评审报告",
         cap: "专为硬件评审归档与软硬交接设计：包含打样放行印章、电源去耦与通电通道健康度、全量外设引脚真值表与首板上电清单。"
-      },
-      {
-        src: "./images/showcase_04_code_audit.png",
-        badge: "AIRY THEME · REVERSE FW AUDIT",
-        title: "柔白商业主题 × 固件代码反向漂移审计（FW-DRIFT / FW-DANGER）",
-        cap: "导入或粘贴已有 board_pins.h / main.c，反向核对最新原理图网表，精准揪出改版遗留的 GPIO12 漂移与保留脚 GPIO35 硬编码。"
       }
     ];
     let currentView = 0;

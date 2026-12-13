@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pinbridge"
-version = "0.3.0"
-description = "面向嘉立创EDA专业版的神经符号软硬协同 AI Agent（ReAct Agent + CLI + 本地中文工作台 + 13 工具 MCP Server + SKILL）"
+version = "0.4.0"
+description = "面向嘉立创EDA专业版的神经符号软硬协同 AI Agent（AI 深度拓扑审查 + ReAct Agent + CLI + 本地中文工作台 + 14 工具 MCP Server + 三文档 SKILL）"
 readme = "README.md"
 requires-python = ">=3.11"
 license = {text = "MIT"}

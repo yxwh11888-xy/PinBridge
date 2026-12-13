@@ -146,7 +146,7 @@ def test_mcp_server_jsonrpc_protocol_and_tools(tmp_path: Path) -> None:
     r_list = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     assert r_list is not None
     tool_names = {t["name"] for t in r_list["result"]["tools"]}
-    assert len(tool_names) == 13
+    assert len(tool_names) == 14
     assert {
         "pinbridge_doctor",
         "pinbridge_list_projects",
@@ -199,7 +199,7 @@ def test_studio_local_import_browse_zip_and_mcp_api(tmp_path: Path) -> None:
     # 1. MCP info endpoint
     r_mcp = client.get("/api/mcp/info")
     assert r_mcp.status_code == 200
-    assert len(r_mcp.json()["tools"]) == 13
+    assert len(r_mcp.json()["tools"]) == 14
     assert "pinbridge" in r_mcp.json()["config_snippet"]["mcpServers"]
 
     # 2. Local directory browser on examples/

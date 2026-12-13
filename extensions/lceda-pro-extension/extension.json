@@ -2,8 +2,8 @@
   "name": "pinbridge-lceda-extension",
   "uuid": "7a4b9c2e8f1d4a309e6b5c1d2e3f4a88",
   "displayName": "PinBridge 软硬协同防炸板助手",
-  "description": "一键直连 PinBridge Studio v0.3.0：神经符号 AI Agent 软硬闭环、原理图防炸板/通电与烧录体检、自然语言受控 ECO 改线、AI 外设驱动自愈合成、串口冒烟验收与可打印 A4 评审报告。",
-  "version": "0.3.0",
+  "description": "一键直连 PinBridge Studio v0.4.0：神经符号 AI 深度拓扑审查 + ReAct 软硬闭环、20 项原理图防炸板/通电与烧录体检、自然语言受控 ECO、AI 外设驱动自愈合成、14 工具 MCP 与可打印 A4 评审报告。",
+  "version": "0.4.0",
   "publisher": "PinBridge Team",
   "engines": {
     "eda": "^2.2.0"
@@ -45,7 +45,7 @@
           },
           {
             "id": "pb_about_home",
-            "title": "关于 PinBridge (v0.3.0)",
+            "title": "关于 PinBridge (v0.4.0)",
             "registerFn": "showAbout"
           }
         ]
@@ -83,7 +83,7 @@
           },
           {
             "id": "pb_about_sch",
-            "title": "关于 PinBridge (v0.3.0)",
+            "title": "关于 PinBridge (v0.4.0)",
             "registerFn": "showAbout"
           }
         ]
