@@ -549,6 +549,26 @@ def test_v040_deep_audit_cli_mcp_followup_skill_and_ablation(monkeypatch: pytest
     assert "C 级" in d2["user_reply"]
     assert "LP5907" in d2["user_reply"]
 
+    # 5. Conditional fact injection + Gate 4 phantom-subsystem guard on simple STM32 sensor node (no op-amp / no CAN)
+    from pinbridge.agents.codesign_agent import (
+        _extract_verified_topology_facts,
+        _ground_deep_findings,
+    )
+
+    stm_simple = parse_eprj3_project(Path(__file__).resolve().parents[1] / "examples" / "stm32f103_sensor_node")
+    facts = _extract_verified_topology_facts(stm_simple)
+    assert not any("DAC" in f or "CAN1_REMAP" in f for f in facts)
+    kept_s, dropped_s = _ground_deep_findings(
+        stm_simple,
+        [
+            {"severity": "HIGH", "category": "模拟与耐压", "components": ["U1"], "nets": ["3V3"], "title": "无内置 DAC 的 STM32F103C8T6 直接驱动模拟运放", "engineering_reason": "连接运放可能失真", "actionable_fix": "加外置 DAC"},
+            {"severity": "INFO", "category": "总线配置", "components": ["U1"], "nets": ["3V3"], "title": "CAN1 未配置 AFIO CAN1_REMAP", "engineering_reason": "CAN1 接 PB8/PB9 需重映射", "actionable_fix": "开启重映射"},
+        ],
+    )
+    assert kept_s == []
+    assert dropped_s == 2
+
+
 
 
 

@@ -1093,14 +1093,35 @@ def run_codesign_agent(
 def _extract_verified_topology_facts(ir: SemanticNetlistIR) -> list[str]:
     """Deterministically extract multi-hop electrical facts so LLMs never misread basic netlist topology."""
     facts: list[str] = []
-    # 1. MCU architectural capability reminders (prevents common datasheet blind spots)
+    mcu_comp = next((c for c in ir.components if c.designator == ir.mcu_designator), None)
+    net_names_u = {n.upper() for n in ir.nets}
+
+    def _pin_actively_wired(pin_name: str) -> bool:
+        if not mcu_comp:
+            return False
+        net = mcu_comp.pins.get(pin_name, "")
+        if not net or net.upper().startswith("NC"):
+            return False
+        return len(ir.nets.get(net, [])) >= 2
+
+    has_can_hw = bool(
+        {"CANH", "CANL"} & net_names_u
+        or any(re.search(r"(MCP25\d+|TJA10\d+|SN65HVD|SIT10\d+|CAN)", c.device_name, re.IGNORECASE) for c in ir.components)
+    )
+
+    # 1. MCU architectural capability reminders — ONLY when the relevant pins/subsystems are actually wired!
     mcu_u = (ir.mcu_chip or "").upper()
     if "STM32F103C8" in mcu_u or "STM32F103CB" in mcu_u:
-        facts.append(
-            "主控能力约束：STM32F103C8T6/CBT6（Medium-density）不含片内 DAC（PA4/PA5 仅支持 GPIO/ADC/SPI，无法直接输出连续模拟电压）；CAN1 接 PB8/PB9 时必须配置 AFIO CAN1_REMAP=0b10。"
-        )
-    elif "ESP32-S3" in mcu_u:
-        facts.append("主控能力约束：ESP32-S3 无片内 DAC，GPIO35-37 在 Octal PSRAM (R8) 模组上被内部占用。")
+        if _pin_actively_wired("PA4") or _pin_actively_wired("PA5"):
+            facts.append(
+                "主控能力约束：STM32F103C8T6/CBT6（Medium-density）不含片内 DAC，当前 PA4/PA5 已接外部电路（仅支持 GPIO/ADC/SPI，无法直接输出连续模拟电压）。"
+            )
+        if has_can_hw and (_pin_actively_wired("PB8") or _pin_actively_wired("PB9")):
+            facts.append(
+                "主控外设重映射约束：STM32F103 的 CAN1 接在 PB8/PB9 时，固件必须配置 AFIO CAN1_REMAP=0b10。"
+            )
+    elif "ESP32-S3" in mcu_u and any(_pin_actively_wired(p) for p in ("GPIO35", "GPIO36", "GPIO37")):
+        facts.append("主控能力约束：GPIO35-37 在 ESP32-S3 Octal PSRAM (R8) 模组上被内部占用。")
 
     # 2. Switching Buck vs LDO disambiguation
     buck_re = re.compile(r"(LM2575|LM2596|MP1584|TPS54\d+|XL40\d+|SY8\d+|BUCK|MT3608|SX1308)", re.IGNORECASE)
@@ -1111,7 +1132,6 @@ def _extract_verified_topology_facts(ir: SemanticNetlistIR) -> list[str]:
             facts.append(f"开关电源拓扑：{c.designator} ({c.device_name}) 是开关降压/升压(DC-DC)芯片，不是线性 LDO{ind_s}（应关注电感饱和电流与续流二极管，而非按 LDO 压差算热耗）。")
 
     # 3. CAN 120R termination check (direct or 2-hop through jumper/header)
-    net_names_u = {n.upper() for n in ir.nets}
     if "CANH" in net_names_u and "CANL" in net_names_u:
         can_res = [
             c for c in ir.components
@@ -1248,6 +1268,14 @@ def _ground_deep_findings(
     real_nets = {n.upper(): n for n in ir.nets}
     real_pins = {p.upper() for c in ir.components for p in c.pins}
     net_graph = _build_passive_net_graph(ir)
+    has_opamp_hw = any(
+        re.search(r"(MCP600\d|OPA\d{3,4}|LM358|LM324|TL07\d|TL08\d|INA\d{2,3}|AD8\d{3}|OPAMP)", c.device_name, re.IGNORECASE)
+        for c in ir.components
+    )
+    has_can_hw = bool(
+        {"CANH", "CANL"} & set(real_nets)
+        or any(re.search(r"(MCP25\d+|TJA10\d+|SN65HVD|SIT10\d+|CAN)", c.device_name, re.IGNORECASE) for c in ir.components)
+    )
 
     verified_findings: list[dict[str, Any]] = []
     dropped_hallucinations = 0
@@ -1347,6 +1375,12 @@ def _ground_deep_findings(
                 ):
                     contradicted = True
                     break
+        # Gate 4: Phantom subsystem guard — block claims about op-amps or CAN buses that do not exist on this board
+        if not contradicted and (
+            (not has_opamp_hw and re.search(r"(运放|运算放大器|MCP600\d|OPA\d{3,4}|LM358|LM324|TL07\d)", text_blob, re.IGNORECASE))
+            or (not has_can_hw and re.search(r"(CAN1_REMAP|CAN\s*总线|CAN\s*收发器|\bCAN1\b|\bCANH\b|\bCANL\b)", text_blob, re.IGNORECASE))
+        ):
+            contradicted = True
         if contradicted:
             dropped_hallucinations += 1
             continue
