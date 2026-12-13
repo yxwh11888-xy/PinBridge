@@ -731,12 +731,21 @@ def run_codesign_agent(
                 return {"ok": True, "already_clean": True, "summary": "当前工程已 0 致命冲突，无需 ECO。"}, False
             proj_now: Path = state["active_project"]
             if proj_now.is_file() or not list(proj_now.glob("*.eprj3")):
+                cli_js = generate_cli_eco_js(chk.eco_plan) if chk.eco_plan else ""
+                state["eco"] = {
+                    "ok": True,
+                    "mode": "eco_script_only",
+                    "output_project_dir": str(proj_now).replace("\\", "/"),
+                    "cli_js": cli_js,
+                }
+                state["eco_actions_applied"] = list(chk.eco_plan)
                 return (
                     {
                         "ok": True,
                         "mode": "eco_script_only",
-                        "message": "只读 .epro2 已生成 SCH_Source* ECO 脚本，需另存为 .eprj3 后自动写回。",
+                        "message": "只读 .epro2 压缩包无法原地改盘，已生成可在嘉立创专业版客户端执行的 SCH_Source* 修复脚本。",
                         "actions_count": len(chk.eco_plan),
+                        "next_action": "只读 .epro2 不可继续生成固件，请立即调用 finish 向用户汇报缺陷项与修复脚本！",
                     },
                     False,
                 )
@@ -1067,6 +1076,7 @@ def run_codesign_agent(
         "artifacts": {
             "eco_dir": state["eco"]["output_project_dir"] if state["eco"] else None,
             "eco_mode": state["eco"].get("mode") if state["eco"] else None,
+            "cli_js": state["eco"].get("cli_js") if state["eco"] else None,
             "firmware_dir": state["firmware"].output_dir if state["firmware"] else None,
             "user_app_path": state["drivers"]["user_app_path"] if state["drivers"] else None,
             "user_app_code": state["drivers"]["user_app_code"] if state["drivers"] else None,

@@ -69,12 +69,13 @@ def _transform_pin(
     dot_x: float,
     dot_y: float,
 ) -> tuple[float, float]:
-    px = -dot_x if is_mirror else dot_x
-    py = dot_y
-    rad = math.radians(rotation_deg)
+    # EasyEDA Pro schematic coordinates (Y-axis UP) use clockwise rotation, then horizontal mirror!
+    rad = math.radians(-rotation_deg)
     c, s = math.cos(rad), math.sin(rad)
-    rx = px * c - py * s
-    ry = px * s + py * c
+    rx = dot_x * c - dot_y * s
+    ry = dot_x * s + dot_y * c
+    if is_mirror:
+        rx = -rx
     return (round(comp_x + rx, 2), round(comp_y + ry, 2))
 
 
@@ -883,6 +884,65 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
             )
             warnings.append(
                 f"检测到多主控架构（共 {len(mcu_candidates)} 颗 MCU）：已选定主控 {mcu_comp.designator}，协处理器：{co_desc}。"
+            )
+    else:
+        # Core-board socket detection: aggregate 1-2 multi-pin headers carrying STM32 (PA/PB/PC) or ESP32 (GPIO) nets!
+        stm32_pin_re = re.compile(r"^P[A-C](?:1[0-5]|[0-9])$")
+        esp_pin_re = re.compile(r"^(?:GPIO|IO)\d+$")
+        stm32_hdrs: list[ComponentInfo] = []
+        stm32_pin_map: dict[str, str] = {}
+        esp_hdrs: list[ComponentInfo] = []
+        esp_pin_map: dict[str, str] = {}
+        for c in components_map.values():
+            if len(c.pins) < 8:
+                continue
+            s_hits = {n.upper(): n for n in c.pins.values() if stm32_pin_re.match(n.upper())}
+            if len(s_hits) >= 6:
+                stm32_hdrs.append(c)
+                for k, v in s_hits.items():
+                    stm32_pin_map[k] = v
+                for n in c.pins.values():
+                    nu = n.upper()
+                    if nu in ("3V3", "VDD", "VDDA", "GND", "VBAT", "NRST", "RESET"):
+                        stm32_pin_map.setdefault("3V3" if nu in ("3V3", "VDD") else nu, n)
+            e_hits = {n.upper(): n for n in c.pins.values() if esp_pin_re.match(n.upper())}
+            if len(e_hits) >= 6:
+                esp_hdrs.append(c)
+                for k, v in e_hits.items():
+                    canon = k if k.startswith("GPIO") else f"GPIO{k[2:]}"
+                    esp_pin_map[canon] = v
+                for n in c.pins.values():
+                    nu = n.upper()
+                    if nu in ("3V3", "GND", "EN"):
+                        esp_pin_map.setdefault(nu, n)
+
+        if len(stm32_pin_map) >= 12 and reg.resolve("STM32F103C8T6"):
+            hdr_names = "+".join(h.designator for h in stm32_hdrs[:3])
+            mcu_comp = ComponentInfo(
+                id="virtual_stm32_core_socket",
+                designator=f"STM32核心板({hdr_names})",
+                device_name="STM32F103C8T6",
+                role="mcu",
+                value="CoreBoardSocket",
+                pins=stm32_pin_map,
+            )
+            components_map[mcu_comp.id] = mcu_comp
+            warnings.append(
+                f"检测到 STM32 核心板排母插槽（{hdr_names}，共 {len(stm32_pin_map)} 路引脚），已自动聚合为 STM32F103C8T6 核心板模式。"
+            )
+        elif len(esp_pin_map) >= 12 and reg.resolve("ESP32-S3"):
+            hdr_names = "+".join(h.designator for h in esp_hdrs[:3])
+            mcu_comp = ComponentInfo(
+                id="virtual_esp_core_socket",
+                designator=f"ESP核心板({hdr_names})",
+                device_name="ESP32-S3",
+                role="mcu",
+                value="CoreBoardSocket",
+                pins=esp_pin_map,
+            )
+            components_map[mcu_comp.id] = mcu_comp
+            warnings.append(
+                f"检测到 ESP 核心板排母插槽（{hdr_names}，共 {len(esp_pin_map)} 路引脚），已自动聚合为 ESP32-S3 核心板模式。"
             )
 
     mcu_chip_data = reg.resolve(mcu_comp.device_name) if mcu_comp else None

@@ -418,6 +418,8 @@ def api_build(req: ProjectReq) -> dict[str, Any]:
     check = check_hardware_conflicts(ir, registry=_CHIP_REGISTRY)
     if not check.passed:
         raise HTTPException(status_code=400, detail=f"存在 {check.critical_count} 个致命冲突，请先执行受控 ECO 修复后再生成固件！")
+    if not ir.mcu_chip:
+        raise HTTPException(status_code=400, detail="当前工程为独立扩展板（无主控 MCU），无需生成固件。")
     out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{_safe_dir_slug(ir.project_name)}"
     res = generate_firmware_project(ir, out_dir, registry=_CHIP_REGISTRY, run_compile=req.run_compile)
     previews: dict[str, str] = {}
@@ -443,6 +445,8 @@ def api_build_download_zip(req: ProjectReq) -> StreamingResponse:
     check = check_hardware_conflicts(ir, registry=_CHIP_REGISTRY)
     if not check.passed:
         raise HTTPException(status_code=400, detail=f"存在 {check.critical_count} 个致命冲突，请先修复后再导出固件包！")
+    if not ir.mcu_chip:
+        raise HTTPException(status_code=400, detail="当前工程为独立扩展板（无主控 MCU），无对应可编译固件包。")
     safe_name = _safe_dir_slug(ir.project_name)
     out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{safe_name}"
     generate_firmware_project(ir, out_dir, registry=_CHIP_REGISTRY, run_compile=False)
@@ -878,6 +882,70 @@ def api_agent_chat(req: AgentChatReq) -> dict[str, Any]:
                     "summary": "通过校验" if r.get("ok") else "；".join(r.get("violations") or [str(r.get("error") or "")]),
                 }
                 for i, r in enumerate(rnds, start=1)
+            ],
+        }
+
+    # Route 2.5: Fast grounded diagnosis / Q&A (avoids multi-step spin on consultation or read-only .epro2 questions)
+    is_consult_only = bool(
+        re.search(r"(会不会|有没有问题|有什么风险|怎么修|为什么|能不能烧录|分析|诊断|评估)", msg)
+        and not re.search(r"(直接修好|自动修|帮我修好|写驱动|生成固件|写代码|导出报告)", msg)
+    )
+    if is_consult_only:
+        ir = _parse_cached(proj)
+        chk = check_hardware_conflicts(ir, registry=_CHIP_REGISTRY)
+        cli_js = generate_cli_eco_js(chk.eco_plan) if chk.eco_plan else ""
+        adv = call_llm_hardware_advisor(
+            ir_summary={"project": ir.project_name, "mcu": ir.mcu_chip, "peripherals": [p.model_dump() for p in ir.peripherals]},
+            check_summary=chk.model_dump(),
+            provider_id=req.provider_id,
+        )
+        reply_text = str(adv.get("advice") or "").strip()
+        if not reply_text:
+            if chk.conflicts:
+                reply_text = "\n".join(
+                    [f"**检出 {chk.critical_count} 项致命缺陷、{chk.warning_count} 项警示：**"]
+                    + [f"- `{c.code}` {c.title}：{c.detail}" for c in chk.conflicts]
+                )
+            else:
+                reply_text = chk.summary
+        _LATEST_AI_BY_PROJECT[str(proj)] = {
+            "summary_md": reply_text,
+            "meta": {"vendor": adv.get("vendor"), "model": adv.get("model")},
+        }
+        return {
+            "ok": True,
+            "intent": "hardware_qa",
+            "mode": "live_llm_qa" if adv.get("ok") else "deterministic_fallback",
+            "provider": adv.get("vendor") or adv.get("provider_id"),
+            "model": adv.get("model"),
+            "passed": chk.passed,
+            "final_project_path": str(proj).replace("\\", "/"),
+            "schematic_modified": False,
+            "user_reply": reply_text,
+            "artifacts": {
+                "eco_dir": None,
+                "eco_mode": "eco_script_only" if cli_js else None,
+                "cli_js": cli_js,
+                "firmware_dir": None,
+                "user_app_path": None,
+                "user_app_code": None,
+                "review_report_path": None,
+            },
+            "clean_steps": [
+                {
+                    "step": 1,
+                    "title": "解析原理图网表并执行 20 项规则体检",
+                    "action": "check_hardware_rules",
+                    "guardrail_triggered": not chk.passed,
+                    "summary": chk.summary,
+                },
+                {
+                    "step": 2,
+                    "title": "结合网表真值生成工程诊断与修改方案",
+                    "action": "hardware_advisor",
+                    "guardrail_triggered": False,
+                    "summary": f"模型 {adv.get('vendor') or '本地引擎'} 已完成分析",
+                },
             ],
         }
 

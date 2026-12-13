@@ -338,28 +338,30 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 14px;
+      gap: 10px;
       flex-shrink: 0;
       min-height: 44px;
     }
     .ws-title-group {
       display: flex;
       align-items: center;
-      gap: 7px;
+      gap: 6px;
       min-width: 0;
+      flex: 1 1 auto;
       flex-wrap: nowrap;
       overflow: hidden;
     }
     .ws-title {
-      font-size: 16px;
+      font-size: 15.5px;
       font-weight: 750;
       letter-spacing: -0.3px;
       color: var(--text);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      min-width: 110px;
-      max-width: 220px;
+      min-width: 64px;
+      max-width: 175px;
+      flex: 0 1 auto;
     }
     .meta-pill {
       display: inline-flex;
@@ -404,8 +406,8 @@
       align-items: center;
       justify-content: center;
       gap: 5px;
-      height: 33px;
-      padding: 0 12px;
+      height: 32px;
+      padding: 0 10px;
       border-radius: 99px;
       border: 1px solid transparent;
       background: var(--card);
@@ -1951,8 +1953,14 @@ async function selectProject(proj) {
   state.highlightedPin = null;
 
   renderWorkspace();
-  if (state.check.passed) {
+  if (state.check.passed && state.ir.mcu_chip) {
     runBuild(false, true);
+  } else if (!state.ir.mcu_chip) {
+    document.getElementById("pane_checklist").innerHTML = `
+      <div style="padding:12px 14px;border-radius:14px;background:var(--card-sub);color:var(--text-2);font-size:12.5px;">
+        当前工程为独立扩展板 / 接口子板（无主控 MCU），已执行板级电源、Type-C、USB 与器件耐压校验，无需生成嵌入式固件。
+      </div>
+    `;
   } else {
     renderChecklistPlaceholder();
   }
@@ -1960,33 +1968,47 @@ async function selectProject(proj) {
 
 function renderWorkspace() {
   const { ir, check } = state;
+  const hasMcu = Boolean(ir.mcu_chip);
   const ex = state.examples.find(e => e.name === state.currentProject);
   document.getElementById("bcProject").textContent = ex ? ex.title : (ir.project_name || "未命名工程");
-  document.getElementById("bcMcu").textContent = ir.mcu_chip || "MCU";
+  document.getElementById("bcMcu").textContent = ir.mcu_chip || "扩展板";
 
   const badge = document.getElementById("gateBadge");
   if (check.passed) {
     badge.className = "gate-pill ok";
     const warnSuffix = check.warning_count > 0 ? ` · ${check.warning_count} 警示` : "";
-    badge.innerHTML = `${SVG_CHECK} 已通过 · 0 致命${warnSuffix}`;
+    badge.innerHTML = `${SVG_CHECK} 通过${warnSuffix}`;
   } else {
     badge.className = "gate-pill err";
-    badge.innerHTML = `${SVG_ALERT} 已拦截 · ${check.critical_count} 项冲突`;
+    badge.innerHTML = `${SVG_ALERT} 拦截 ${check.critical_count} 项`;
   }
   document.getElementById("btnFix").style.display = check.passed ? "none" : "inline-flex";
-  document.getElementById("btnBuild").style.opacity = check.passed ? "1" : "0.45";
+  const btnBuild = document.getElementById("btnBuild");
+  btnBuild.disabled = !check.passed || !hasMcu;
+  btnBuild.style.opacity = (check.passed && hasMcu) ? "1" : "0.42";
+  btnBuild.title = hasMcu ? "生成可编译固件与交接清单" : "独立扩展板无主控 MCU，无需生成固件";
 
   const sz = ir.pcb_board_size_mm ? ` · ${ir.pcb_board_size_mm[0]}×${ir.pcb_board_size_mm[1]}mm` : "";
   document.getElementById("telemetryPill").textContent =
     `${(ir.components || []).length} 器件 · ${(ir.peripherals || []).length} 总线${sz}`;
 
-  document.getElementById("mcuTag").textContent = `${ir.mcu_chip || "MCU"} (${ir.mcu_designator || "U1"})`;
+  document.getElementById("mcuTag").textContent = hasMcu
+    ? `${ir.mcu_chip} (${ir.mcu_designator || "U1"})`
+    : "独立扩展板（无主控）";
   document.getElementById("pcbTag").textContent = ir.pcb_board_size_mm
     ? `PCB ${ir.pcb_board_size_mm[0]} × ${ir.pcb_board_size_mm[1]} mm`
     : "PCB 2D";
 
+  // Automatically show PCB-only canvas on standalone expansion boards without MCU pins
+  if (!hasMcu && (state.pinout || []).length === 0) {
+    setViewMode("pcb");
+  } else if (hasMcu && state.viewMode === "pcb") {
+    setViewMode("dual");
+  }
+
   const rcEl = document.getElementById("inspRuleCount");
-  rcEl.textContent = String(check.critical_count);
+  const ruleCnt = (check.critical_count || 0) + (check.warning_count || 0);
+  rcEl.textContent = String(ruleCnt);
   rcEl.className = "cnt-badge" + (check.critical_count > 0 ? " err" : "");
   document.getElementById("inspBusCount").textContent = String((ir.peripherals || []).length);
 

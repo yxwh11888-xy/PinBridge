@@ -330,3 +330,52 @@ def test_all_three_fault_boards_one_click_fix_to_zero_and_ai_report_no_cache() -
     assert "失效后果" in r_rep.text
     assert "人工复核确认" not in r_rep.text
 
+
+def test_real_world_6_fixes_rotation_headers_stm32_isp_and_no_mcu_400() -> None:
+    from pinbridge.eda.eprj3_parser import _transform_pin
+
+    # 1. EasyEDA Pro clockwise rotation (90 deg): (-35, -25) around (115, -655) -> (90, -620)
+    assert _transform_pin(115, -655, 90, False, -35, -25) == (90.0, -620.0)
+    # Clockwise 90 deg then horizontal mirror
+    assert _transform_pin(0, 0, 90, True, 10, 0) == (0.0, -10.0)
+    assert _transform_pin(0, 0, 90, True, 0, 10) == (-10.0, 0.0)
+
+    # 2. Passive 4P USART3 breakout header MUST NOT trigger PB-DUP-004, while CH340N on PB10/PB11 triggers PB-STM32-ISP-011!
+    stm_ir = SemanticNetlistIR(
+        project_name="stm_test",
+        project_path=".",
+        mcu_chip="STM32F103C8T6",
+        mcu_designator="U1",
+        components=[
+            ComponentInfo(id="u1", designator="U1", device_name="STM32F103C8T6", role="mcu", pins={"PB10": "PB10", "PB11": "PB11", "3V3": "3V3", "GND": "GND"}),
+            ComponentInfo(id="u4", designator="U4", device_name="CH340N", role="peripheral", pins={"RXD": "PB10", "TXD": "PB11", "VCC": "5V", "GND": "GND"}),
+            ComponentInfo(id="us3", designator="USART3", device_name="USART3", role="peripheral", pins={"1": "3V3", "2": "PB11", "3": "PB10", "4": "GND"}),
+        ],
+        nets={
+            "PB10": [
+                PinConnection(designator="U1", device_name="STM32F103C8T6", pin_num="21", pin_name="PB10", net_name="PB10"),
+                PinConnection(designator="U4", device_name="CH340N", pin_num="3", pin_name="RXD", net_name="PB10"),
+                PinConnection(designator="USART3", device_name="USART3", pin_num="3", pin_name="3", net_name="PB10"),
+            ],
+            "PB11": [
+                PinConnection(designator="U1", device_name="STM32F103C8T6", pin_num="22", pin_name="PB11", net_name="PB11"),
+                PinConnection(designator="U4", device_name="CH340N", pin_num="2", pin_name="TXD", net_name="PB11"),
+                PinConnection(designator="USART3", device_name="USART3", pin_num="2", pin_name="2", net_name="PB11"),
+            ],
+            "3V3": [],
+            "GND": [],
+        },
+        peripherals=[],
+    )
+    from pinbridge.core.models import PeripheralBinding
+
+    stm_ir.peripherals = [
+        PeripheralBinding(designator="U4", device_name="CH340N", bus_type="UART", signal_to_mcu_pin={"RXD": "PB10", "TXD": "PB11"}, signal_to_net={"RXD": "PB10", "TXD": "PB11"}),
+        PeripheralBinding(designator="USART3", device_name="USART3", bus_type="GPIO", signal_to_mcu_pin={"2": "PB11", "3": "PB10"}, signal_to_net={"2": "PB11", "3": "PB10"}),
+    ]
+    chk_stm = check_hardware_conflicts(stm_ir)
+    assert chk_stm.passed is True
+    assert not any(c.code == "PB-DUP-004" for c in chk_stm.conflicts)
+    assert any(c.code == "PB-STM32-ISP-011" and c.severity == "WARNING" for c in chk_stm.conflicts)
+
+

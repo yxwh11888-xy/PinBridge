@@ -1008,13 +1008,26 @@ def check_hardware_conflicts(
             continue
         if len(usages) > 1:
             # Deduplicate multiple pads on the SAME component (e.g. USB Type-C DN1/DN2, DP1/DP2)
-            # and ignore passive jumpers / pin headers bridging or tapping signals
-            active_usages = [
-                u
-                for u in usages
-                if "JUMPER" not in comp_dev_by_desig.get(u[0], "").upper()
-                and "跳线" not in comp_dev_by_desig.get(u[0], "")
-            ]
+            # and ignore passive jumpers / pin headers / numbered breakout connectors tapping signals
+            def _is_passive_tap(des: str) -> bool:
+                comp_obj = comp_map_all.get(des)
+                dev_u = comp_dev_by_desig.get(des, "").upper()
+                des_u = des.upper()
+                if any(tok in dev_u for tok in ("JUMPER", "跳线", "HDR", "排针", "排母", "HEADER", "SOCKET", "CON", "PH2.0", "XH2.54")):
+                    return True
+                if comp_obj is not None:
+                    if comp_obj.role == "connector":
+                        return True
+                    # Pure numbered-pin 2P..8P breakout header (e.g. USART3 with pins {'1':'3V3','2':'PB11','3':'PB10','4':'GND'})
+                    if (
+                        2 <= len(comp_obj.pins) <= 8
+                        and all(str(pk).strip().isdigit() for pk in comp_obj.pins)
+                        and any(des_u.startswith(p) for p in ("USART", "UART", "I2C", "SPI", "CAN", "J", "P", "H", "CN", "CON", "PORT"))
+                    ):
+                        return True
+                return False
+
+            active_usages = [u for u in usages if not _is_passive_tap(u[0])]
             distinct_desigs = {u[0] for u in active_usages}
             if len(distinct_desigs) <= 1:
                 continue
@@ -1456,6 +1469,23 @@ def check_hardware_conflicts(
                     suggested_eco=eco,
                 )
             )
+        elif (ir.mcu_chip or "").upper().startswith(("STM32F103", "GD32F103")):
+            all_uart_pins = {p.upper() for p in (tx_mcu_pins + rx_mcu_pins)}
+            if all_uart_pins and not (all_uart_pins & {"PA9", "PA10"}):
+                pin_list_s = "/".join(sorted(all_uart_pins))
+                detected_uart_bridge = f"{comp.designator} ({comp.device_name}, 仅调试串口 {pin_list_s}，非 ISP 烧录口)"
+                conflicts.append(
+                    ConflictItem(
+                        code="PB-STM32-ISP-011",
+                        severity="WARNING",
+                        title=f"串口桥 {comp.designator} 接在 {pin_list_s}，无法用于 STM32F103 串口 ISP 烧录",
+                        designator=comp.designator,
+                        mcu_pin=next(iter(sorted(all_uart_pins))),
+                        net_name=tx_net or rx_net,
+                        detail=f"STM32F103 片内 Bootloader 串口 ISP 下载仅支持 USART1（PA9/PA10），当前 {comp.designator}({comp.device_name}) 接在 {pin_list_s}，仅可作普通串口日志调试；烧录程序请改接 PA9/PA10 或使用 ST-Link SWD。",
+                        datasheet_ref="ST AN2606 — STM32F10xxx Bootloader (USART1 PA9/PA10 only)",
+                    )
+                )
 
     # Rule 12: Detect available Programming / Debugging Channels & Build flash_health summary
     flash_channels: list[str] = []
