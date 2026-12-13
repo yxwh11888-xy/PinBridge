@@ -815,13 +815,25 @@ def api_agent_chat(req: AgentChatReq) -> dict[str, Any]:
             ],
         }
 
-    # Route 2: Pure driver code synthesis request
+    # Route 2: Pure driver code synthesis request (LLM writes real business C++ + deterministic anti-hallucination self-heal)
     is_driver_only = bool(
-        re.search(r"(只写驱动|写一套.*驱动|合成.*驱动|编写.*业务代码|生成.*user_app)", msg, re.IGNORECASE)
+        re.search(r"(只写驱动|写一套.*驱动|合成.*驱动|编写.*业务|编写.*固件|写.*业务驱动|写.*程序|生成.*user_app)", msg, re.IGNORECASE)
         and not re.search(r"(体检|修复|修好|改板|改图|ECO|会烧吗)", msg, re.IGNORECASE)
     )
     if is_driver_only:
         ir = _parse_cached(proj)
+        if not ir.mcu_chip:
+            return {
+                "ok": False,
+                "intent": "synth_drivers",
+                "mode": "no_mcu",
+                "passed": False,
+                "final_project_path": str(proj).replace("\\", "/"),
+                "schematic_modified": False,
+                "user_reply": "当前工程为无主控独立扩展板，无需生成嵌入式 MCU 固件。你可以改用「AI 深度电路审查」排查供电、接口与器件选型隐患。",
+                "artifacts": {},
+                "steps": [],
+            }
         chk = check_hardware_conflicts(ir, registry=_CHIP_REGISTRY)
         if not chk.passed:
             return {
@@ -834,9 +846,9 @@ def api_agent_chat(req: AgentChatReq) -> dict[str, Any]:
                 "user_reply": (
                     f"当前原理图还存在 **{chk.critical_count} 项致命电气/烧录隐患**（{chk.conflicts[0].title}），"
                     "为了防止烧板或代码引脚错乱，安全门禁已拦截直接写驱动。\n\n"
-                    "你可以直接回复：**「先帮我把原理图冲突修好，再写驱动」**，我会自动帮你改好原理图并生成代码。"
+                    "你可以先修复原理图冲突（`.eprj3` 工程可直接回复「先帮我修好再写驱动」；`.epro2` 工程可先查看立创原图写回脚本）。"
                 ),
-                "artifacts": {},
+                "artifacts": {"cli_js": generate_cli_eco_js(chk.eco_plan) if chk.eco_plan else ""},
                 "steps": [
                     {
                         "step": 1,
@@ -851,6 +863,7 @@ def api_agent_chat(req: AgentChatReq) -> dict[str, Any]:
         drv = synthesize_drivers_with_self_heal(ir, out_dir, user_requirement=msg, provider_id=req.provider_id)
         rnds = drv.get("rounds") or []
         audit_ok = bool((drv.get("audit") or {}).get("passed", False))
+        used_macros = sorted({m for r in rnds for m in (r.get("macros_verified") or [])})
         return {
             "ok": bool(drv.get("ok")),
             "intent": "synth_drivers",
@@ -861,10 +874,11 @@ def api_agent_chat(req: AgentChatReq) -> dict[str, Any]:
             "final_project_path": str(proj).replace("\\", "/"),
             "schematic_modified": False,
             "user_reply": (
-                f"已根据 **{ir.project_name}**（`{ir.mcu_chip}`）的真实原理图引脚为你写好外设驱动代码 `src/user_app.cpp`：\n\n"
-                f"- **反向防幻觉审计**：{'通过（全部使用 board_pins.h 真实引脚宏，0 保留脚误用）' if audit_ok else '存在告警，请查看代码明细'}\n"
-                f"- **自愈迭代轮次**：{len(rnds) or 1} 轮\n\n"
-                "点击下方按钮即可直接查看或打包下载完整可编译工程。"
+                f"已由 **{drv.get('provider') or 'AI 引擎'}**（`{drv.get('model') or 'local'}`）根据 **{ir.project_name}**（`{ir.mcu_chip}`）的真实网表引脚编写业务驱动 `src/user_app.cpp`：\n\n"
+                f"- **硬件防幻觉反审**：{'通过（0 裸引脚号、0 保留脚冲突）' if audit_ok else '存在告警，请查看明细'}\n"
+                f"- **校验通过的引脚宏**：{', '.join(f'`{m}`' for m in used_macros[:8]) if used_macros else '使用标准总线外设接口'}\n"
+                f"- **自愈校验轮次**：{len(rnds) or 1} 轮\n\n"
+                "下方已展示生成的 C++ 核心源码，可一键查看完整工程或打包下载。"
             ),
             "artifacts": {
                 "eco_dir": None,
@@ -873,15 +887,77 @@ def api_agent_chat(req: AgentChatReq) -> dict[str, Any]:
                 "user_app_code": drv.get("user_app_code"),
                 "review_report_path": None,
             },
-            "steps": [
+            "clean_steps": [
                 {
                     "step": r.get("round", i),
-                    "title": f"外设驱动生成与防幻觉反审（第 {r.get('round', i)} 轮）",
+                    "title": f"LLM 生成业务代码 + 硬件防幻觉反审（第 {r.get('round', i)} 轮）",
                     "action": "synthesize_peripheral_drivers",
                     "guardrail_triggered": bool(r.get("violations")),
-                    "summary": "通过校验" if r.get("ok") else "；".join(r.get("violations") or [str(r.get("error") or "")]),
+                    "summary": "通过校验（0 幻觉引脚）" if r.get("ok") else "拦截并打回重写：" + "；".join(r.get("violations") or [str(r.get("error") or "")]),
                 }
                 for i, r in enumerate(rnds, start=1)
+            ],
+        }
+
+    # Route 2.2: AI Deep Circuit Topology Audit (explicitly goes BEYOND Python's 12 deterministic rules)
+    is_deep_audit = bool(
+        re.search(r"(深度.*审|深审|规则之外|死规则|拓扑|模拟电路|耐压|隐蔽.*隐患|深层.*风险)", msg, re.IGNORECASE)
+        and not re.search(r"(直接修好|自动修|帮我修好|写驱动|写代码)", msg, re.IGNORECASE)
+    )
+    if is_deep_audit:
+        from pinbridge.agents.codesign_agent import run_ai_deep_circuit_audit
+
+        da = run_ai_deep_circuit_audit(proj, provider_id=req.provider_id)
+        findings = da.get("findings") or []
+        if da.get("ok") and findings:
+            md_lines = []
+            if da.get("board_purpose"):
+                md_lines.append(f"**电路架构识别**：{da['board_purpose']}")
+            md_lines.append(
+                f"\n**AI 深度拓扑发现（共 {len(findings)} 项，超越 Python 确定性规则，已通过网表真值核验）**："
+            )
+            for idx, f in enumerate(findings, start=1):
+                refs = " / ".join((f.get("components") or []) + (f.get("nets") or []))
+                md_lines.append(
+                    f"\n{idx}. **[{f.get('severity')} · {f.get('category')}] {f.get('title')}**"
+                    + (f"（`{refs}`）" if refs else "")
+                    + f"\n- **原理分析**：{f.get('engineering_reason')}"
+                    + f"\n- **整改建议**：{f.get('actionable_fix')}"
+                )
+            reply_text = "\n".join(md_lines)
+        else:
+            reply_text = f"深度电路审查调用未返回有效结果：{da.get('error') or '请检查模型配置或稍后重试。'}"
+        _LATEST_AI_BY_PROJECT[str(proj)] = {
+            "summary_md": reply_text,
+            "meta": {"vendor": da.get("provider"), "model": da.get("model")},
+        }
+        return {
+            "ok": bool(da.get("ok")),
+            "intent": "deep_audit",
+            "mode": da.get("mode"),
+            "provider": da.get("provider"),
+            "model": da.get("model"),
+            "passed": da.get("deterministic_count", 0) == 0,
+            "final_project_path": str(proj).replace("\\", "/"),
+            "schematic_modified": False,
+            "user_reply": reply_text,
+            "deep_audit": da,
+            "artifacts": {},
+            "clean_steps": [
+                {
+                    "step": 1,
+                    "title": "提取全板网表拓扑与模拟/供电连接",
+                    "action": "build_topology_snapshot",
+                    "guardrail_triggered": False,
+                    "summary": f"排除 Python 规则已检出的 {da.get('deterministic_count', 0)} 项，避免重复复述",
+                },
+                {
+                    "step": 2,
+                    "title": "大模型深度语义审板 + 网表反幻觉核验",
+                    "action": "ai_deep_circuit_audit",
+                    "guardrail_triggered": bool(da.get("hallucinations_filtered", 0)),
+                    "summary": f"产出 {len(findings)} 项规则外深度发现，拦截编造位号 {da.get('hallucinations_filtered', 0)} 处（{da.get('latency_ms', 0)} ms）",
+                },
             ],
         }
 
@@ -1011,6 +1087,25 @@ def api_agent_chat(req: AgentChatReq) -> dict[str, Any]:
         if res.get("final_project_path"):
             _LATEST_AI_BY_PROJECT[str(Path(res["final_project_path"]).resolve())] = cache_entry
     return res
+
+
+@app.post("/api/agent/deep-audit")
+def api_agent_deep_audit(req: ProjectReq) -> dict[str, Any]:
+    """Run LLM semantic circuit topology audit BEYOND deterministic rules with netlist grounding verification."""
+    from pinbridge.agents.codesign_agent import run_ai_deep_circuit_audit
+
+    proj = _resolve_project(req.project_path)
+    da = run_ai_deep_circuit_audit(proj, provider_id=req.provider_id)
+    if da.get("ok") and da.get("findings"):
+        md_lines = [da.get("board_purpose") or ""] + [
+            f"- [{f.get('severity')}] {f.get('title')}：{f.get('engineering_reason')} 建议：{f.get('actionable_fix')}"
+            for f in da["findings"]
+        ]
+        _LATEST_AI_BY_PROJECT[str(proj)] = {
+            "summary_md": "\n".join(x for x in md_lines if x),
+            "meta": {"vendor": da.get("provider"), "model": da.get("model")},
+        }
+    return da
 
 
 @app.post("/api/agent/synthesize-drivers")

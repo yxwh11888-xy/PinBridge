@@ -146,10 +146,15 @@ def _match_symbol_to_truth(symbol: str, truth: list[dict[str, Any]]) -> dict[str
         bus = row["bus_type"].upper()
         net = row["net"]
 
-        # Exact designator + signal hit (e.g. PIN_U2_I2C_SDA)
+        # Exact designator + signal hit (e.g. PIN_U2_I2C_SDA, PIN_U5_GPIO_VINB_ for VINA+/VINB+)
+        sig_norm = re.sub(r"[^A-Za-z0-9]+", "_", sig).strip("_")
         if desig in sym_parts:
             score += 4
-        if sig in sym_parts or (len(sig) >= 2 and sym_up.endswith(f"_{sig}")):
+        if (
+            sig in sym_parts
+            or (sig_norm and sig_norm in sym_parts)
+            or (len(sig_norm) >= 2 and sym_up.endswith((f"_{sig_norm}", f"_{sig_norm}_")))
+        ):
             score += 5
         elif any(alias in sym_parts for alias in _signal_aliases(sig)):
             score += 4

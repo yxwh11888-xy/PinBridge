@@ -1267,8 +1267,9 @@
           <div class="cad-box cad-pcb">
             <div class="cad-corner" id="pcbTag">PCB 2D</div>
             <div class="pcb-filter-bar">
-              <button class="pf-btn active" id="pf_all" onclick="setPcbFilter('all')">全部</button>
-              <button class="pf-btn" id="pf_comp" onclick="setPcbFilter('comp')">器件</button>
+              <button class="pf-btn active" id="pf_all" onclick="setPcbFilter('all')">双面</button>
+              <button class="pf-btn" id="pf_top" onclick="setPcbFilter('top')">顶层</button>
+              <button class="pf-btn" id="pf_bot" onclick="setPcbFilter('bot')">底层</button>
               <button class="pf-btn" id="pf_tp" onclick="setPcbFilter('tp')">测试点</button>
               <button class="pf-btn" onclick="zoomPcb(1.25)" title="放大">+</button>
               <button class="pf-btn" onclick="zoomPcb(0.8)" title="缩小">-</button>
@@ -1421,12 +1422,12 @@
             <div class="chat-stream" id="agentChatStream">
               <div class="chat-msg assistant">
                 <div class="chat-bubble">
-                  你好！我是 <strong>PinBridge AI 硬件助手</strong>。直接像聊天一样告诉我你想做什么，我会结合当前原理图帮你排查烧板/烧录隐患、<strong>直接修改原理图</strong>，并写好对应的底层固件与外设驱动代码。
+                  我是 <strong>PinBridge AI 硬件助手</strong>。右侧「规则检查」由 Python 确定性引擎秒级完成，这里负责 Python 死规则干不了的深度任务：<strong>整板电路拓扑/耐压深审</strong>、<strong>按自然语言写业务驱动并反审自愈</strong>、以及<strong>受控改板写回</strong>。
                   <div class="chat-chips" style="margin-top:8px;">
-                    <button class="chat-chip" onclick="sendChatPreset('帮我检查这块板子通电会不会烧、能不能正常烧录？有问题直接帮我修好原理图并写好驱动代码')">查烧板并直接修好 + 写驱动</button>
-                    <button class="chat-chip" onclick="sendChatPreset('把当前原理图里的硬件冲突直接帮我修复好')">只帮我修好原理图</button>
-                    <button class="chat-chip" onclick="sendChatPreset('只写驱动：为当前板载全部外设写一套可编译的初始化和状态监测代码')">只帮我写外设驱动代码</button>
-                    <button class="chat-chip" onclick="sendChatPreset('把 U2 的 SDA 引脚改接到一个空闲的安全引脚')">自然语言改引脚示例</button>
+                    <button class="chat-chip" onclick="sendChatPreset('深度审查整板电路拓扑与模拟/供电耐压隐患（排除规则库已报项）')">AI 深度电路审查（规则之外）</button>
+                    <button class="chat-chip" onclick="sendChatPreset('编写业务固件：为当前板载全部外设编写初始化、周期监测与串口状态汇报驱动代码')">AI 写业务驱动 + 防幻觉自愈</button>
+                    <button class="chat-chip" onclick="sendChatPreset('帮我检查这块板子通电会不会烧、能不能正常烧录？有问题帮我修好原理图或输出改图脚本')">查烧板 + 修原理图</button>
+                    <button class="chat-chip" onclick="sendChatPreset('把 U2 的 SDA 引脚改接到一个空闲的安全引脚')">自然语言改引脚</button>
                   </div>
                 </div>
               </div>
@@ -2102,7 +2103,7 @@ function inspectPin(pinName) {
 
 function setPcbFilter(mode) {
   state.pcbFilter = mode;
-  ["all", "comp", "tp"].forEach(k => document.getElementById("pf_" + k)?.classList.toggle("active", k === mode));
+  ["all", "top", "bot", "tp"].forEach(k => document.getElementById("pf_" + k)?.classList.toggle("active", k === mode));
   if (state.ir) renderPcbSvg();
 }
 
@@ -2162,15 +2163,16 @@ function renderPcbSvg() {
   const bw = ir.pcb_board_size_mm ? ir.pcb_board_size_mm[0] : 55;
   const bh = ir.pcb_board_size_mm ? ir.pcb_board_size_mm[1] : 40;
   const pad = 34;
-  const scale = Math.min(360 / Math.max(bw, 20), 270 / Math.max(bh, 20));
+  const scale = Math.min(360 / Math.max(bw, 8), 270 / Math.max(bh, 8));
   const vw = bw * scale + pad * 2;
   const vh = bh * scale + pad * 2;
   const filter = state.pcbFilter || "all";
 
+  const gridStep = Math.max(2, bw < 20 ? 2.5 : 5) * scale;
   let svg = `
     <defs>
-      <pattern id="pcbGrid" width="${5*scale}" height="${5*scale}" patternUnits="userSpaceOnUse">
-        <path d="M ${5*scale} 0 L 0 0 0 ${5*scale}" fill="none" stroke="rgba(255,255,255,0.09)" stroke-width="0.65"/>
+      <pattern id="pcbGrid" width="${gridStep}" height="${gridStep}" patternUnits="userSpaceOnUse">
+        <path d="M ${gridStep} 0 L 0 0 0 ${gridStep}" fill="none" stroke="rgba(255,255,255,0.09)" stroke-width="0.65"/>
       </pattern>
     </defs>
     <rect x="${pad}" y="${pad}" width="${bw*scale}" height="${bh*scale}" rx="10" fill="${pcbBoard}" stroke="${pcbBorder}" stroke-width="2"/>
@@ -2180,53 +2182,153 @@ function renderPcbSvg() {
   `;
 
   const occupied = [];
-  const overlaps = (b) => occupied.some(o => !(b.x2 < o.x1 || b.x1 > o.x2 || b.y2 < o.y1 || b.y1 > o.y2));
+  const labelOccupied = [];
+  const hitsBox = (list, b) => list.some(o => !(b.x2 < o.x1 || b.x1 > o.x2 || b.y2 < o.y1 || b.y1 > o.y2));
+  const overlaps = (b) => hitsBox(occupied, b);
 
   const tpDesigs = new Set((ir.test_points || []).map(t => String(t.designator || "").toUpperCase()));
-  const comps = (ir.components || []).filter(c => {
+  const allPlaced = (ir.components || []).filter(c => {
     if (c.pcb_x_mm == null || c.pcb_y_mm == null) return false;
     const dup = String(c.designator || "").toUpperCase();
     if (dup.startsWith("TP") || tpDesigs.has(dup)) return false;
+    return true;
+  });
+  const hasBottom = allPlaced.some(c => String(c.pcb_layer || "Top").toLowerCase().startsWith("bot"));
+  const topBtn = document.getElementById("pf_top");
+  const botBtn = document.getElementById("pf_bot");
+  if (topBtn) topBtn.title = `仅看顶层器件 (${allPlaced.filter(c => !String(c.pcb_layer || "Top").toLowerCase().startsWith("bot")).length})`;
+  if (botBtn) {
+    const botCnt = allPlaced.filter(c => String(c.pcb_layer || "Top").toLowerCase().startsWith("bot")).length;
+    botBtn.title = `仅看底层器件 (${botCnt})`;
+    botBtn.style.opacity = botCnt > 0 ? "1" : "0.45";
+  }
+
+  const comps = allPlaced.filter(c => {
     if (filter === "tp") return false;
-    // On dense real community boards (>40 parts), keep PCB view readable by prioritizing MCU/IC/LED/Connectors
+    const isBot = String(c.pcb_layer || "Top").toLowerCase().startsWith("bot");
+    if (filter === "top" && isBot) return false;
+    if (filter === "bot" && !isBot) return false;
     if ((ir.components || []).length > 40 && (c.role === "resistor" || c.role === "capacitor")) return false;
     return true;
   });
 
-  // Defensive coordinate mapper: if a third-party PCB still has shifted negative coords, auto-offset cleanly
+  const roleRank = (r) => (r === "mcu" ? 4 : (r === "connector" || r === "peripheral" || r === "power" ? 3 : (r === "resistor" || r === "capacitor" ? 1 : 2)));
+  comps.sort((a, b) => {
+    const ab = String(a.pcb_layer || "Top").toLowerCase().startsWith("bot") ? 0 : 1;
+    const bb = String(b.pcb_layer || "Top").toLowerCase().startsWith("bot") ? 0 : 1;
+    if (ab !== bb) return ab - bb;
+    return roleRank(a.role) - roleRank(b.role);
+  });
+
   const allPts = [
-    ...comps.map(c => ({ x: c.pcb_x_mm, y: c.pcb_y_mm })),
+    ...allPlaced.map(c => ({ x: c.pcb_x_mm, y: c.pcb_y_mm })),
     ...(ir.test_points || []).map(tp => ({ x: tp.x_mm, y: tp.y_mm })),
   ];
   const minY = allPts.length ? Math.min(...allPts.map(p => p.y)) : 0;
   const maxY = allPts.length ? Math.max(...allPts.map(p => p.y)) : bh;
   const yOffset = (maxY <= 0.5 && minY < -0.5) ? bh : 0;
-  const mapX = (x) => pad + Math.min(bw - 3, Math.max(3, x)) * scale;
-  const mapY = (y) => pad + (bh - Math.min(bh - 3, Math.max(3, y + yOffset))) * scale;
+  const marginMm = Math.min(1.6, Math.min(bw, bh) * 0.08);
+  const mapX = (x) => pad + Math.min(bw - marginMm, Math.max(marginMm, x)) * scale;
+  const mapY = (y) => pad + (bh - Math.min(bh - marginMm, Math.max(marginMm, y + yOffset))) * scale;
 
+  const shortDesig = (s, maxCh) => {
+    const str = String(s || "");
+    return str.length <= maxCh ? str : str.slice(0, Math.max(2, maxCh - 1)) + "…";
+  };
+
+  const labelQueue = [];
   comps.forEach(c => {
     const cx = mapX(c.pcb_x_mm);
     const cy = mapY(c.pcb_y_mm);
     const isMcu = c.role === "mcu";
     const isRes = c.role === "resistor" || c.role === "capacitor";
-    const w = isMcu ? 78 : (isRes ? Math.max(28, c.designator.length * 6.2 + 8) : Math.max(36, c.designator.length * 6.5 + 12));
-    const h = isMcu ? 46 : (isRes ? 15 : 22);
-    const fill = isMcu ? "#182926" : (isRes ? "rgba(255,255,255,0.12)" : "rgba(52,211,153,0.16)");
-    const stroke = isMcu ? pcbBorder : (isRes ? "#cbd5e1" : "#5eead4");
-    occupied.push({ x1: cx - w/2 - 3, y1: cy - h/2 - 3, x2: cx + w/2 + 3, y2: cy + h/2 + 3 });
+    const isBot = String(c.pcb_layer || "Top").toLowerCase().startsWith("bot");
+    const w = isMcu
+      ? Math.min(72, Math.max(46, Math.round(bw * scale * 0.22)))
+      : (isRes ? Math.min(20, Math.max(11, Math.round(1.8 * scale))) : Math.min(34, Math.max(18, Math.round(3.6 * scale))));
+    const h = isMcu
+      ? Math.min(44, Math.max(28, Math.round(bh * scale * 0.16)))
+      : (isRes ? Math.min(11, Math.max(6.5, Math.round(0.95 * scale))) : Math.min(18, Math.max(11, Math.round(2.1 * scale))));
+
+    const fill = isBot
+      ? (isRes ? "rgba(147,197,253,0.12)" : "rgba(96,165,250,0.18)")
+      : (isMcu ? "#182926" : (isRes ? "rgba(255,255,255,0.12)" : "rgba(52,211,153,0.17)"));
+    const stroke = isBot
+      ? "#93c5fd"
+      : (isMcu ? pcbBorder : (isRes ? "#cbd5e1" : "#5eead4"));
+    const dash = isBot ? ' stroke-dasharray="3,2"' : "";
+    const op = isBot && filter === "all" ? ' opacity="0.82"' : "";
+
+    occupied.push({ x1: cx - w/2 - 2, y1: cy - h/2 - 2, x2: cx + w/2 + 2, y2: cy + h/2 + 2 });
     const safeDes = escapeHtml(c.designator);
     const safeDev = escapeHtml(c.device_name);
+    const layerLabel = isBot ? "Bottom" : "Top";
+
     svg += `
-      <g style="cursor:pointer" onclick="inspectPcbItem('${safeDes}', '${safeDev}', ${c.pcb_x_mm}, ${c.pcb_y_mm}, '${escapeHtml(c.pcb_layer || "Top")}')">
-        <title>${safeDes} (${safeDev})</title>
-        <rect x="${cx - w/2}" y="${cy - h/2}" width="${w}" height="${h}" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="${isMcu ? 1.7 : 1.1}"/>
-        <text x="${cx}" y="${cy + (isMcu ? -2 : 3.2)}" text-anchor="middle" fill="#ffffff" font-size="${isMcu ? 10.5 : 8.8}" font-weight="700" class="mono">${safeDes}</text>
-        ${isMcu ? `<text x="${cx}" y="${cy + 12}" text-anchor="middle" fill="#cbd5e1" font-size="7.6" class="mono">${escapeHtml((ir.mcu_chip || "MCU").slice(0, 14))}</text>` : ""}
+      <g style="cursor:pointer"${op} onclick="inspectPcbItem('${safeDes}', '${safeDev}', ${c.pcb_x_mm}, ${c.pcb_y_mm}, '${layerLabel}')">
+        <title>${safeDes} (${safeDev}) · ${layerLabel} (${c.pcb_x_mm}, ${c.pcb_y_mm}) mm</title>
+        <rect x="${(cx - w/2).toFixed(1)}" y="${(cy - h/2).toFixed(1)}" width="${w}" height="${h}" rx="${isRes ? 2.5 : 4.5}" fill="${fill}" stroke="${stroke}" stroke-width="${isMcu ? 1.7 : 1.05}"${dash}/>
+      </g>
+    `;
+    labelQueue.push({ c, cx, cy, w, h, isMcu, isRes, isBot, layerLabel, safeDes, safeDev });
+  });
+
+  labelQueue.sort((a, b) => {
+    if (a.isMcu !== b.isMcu) return a.isMcu ? -1 : 1;
+    if (a.isBot !== b.isBot) return a.isBot ? 1 : -1;
+    return roleRank(b.c.role) - roleRank(a.c.role);
+  });
+
+  const boardRight = pad + bw * scale - 2;
+  const boardBottom = pad + bh * scale - 2;
+  labelQueue.forEach(item => {
+    const { c, cx, cy, w, h, isMcu, isRes, isBot, layerLabel, safeDes, safeDev } = item;
+    const maxCh = isMcu ? 10 : (isRes ? 4 : 6);
+    const txt = shortDesig(c.designator, maxCh);
+    const fontSize = isMcu ? 9.6 : (isRes ? 7.2 : 8.0);
+    const tw = Math.max(14, txt.length * (fontSize * 0.62) + 4);
+    const th = isMcu ? 22 : (fontSize + 3.5);
+    const textColor = isBot ? "#bfdbfe" : "#ffffff";
+
+    const offsets = isMcu
+      ? [[0, 0]]
+      : [
+          [0, 0],
+          [0, -(h / 2 + th / 2 + 1)],
+          [0, h / 2 + th / 2 + 1],
+          [w / 2 + tw / 2 + 2, 0],
+          [-(w / 2 + tw / 2 + 2), 0],
+        ];
+    let placed = null;
+    for (const [dx, dy] of offsets) {
+      const tx = cx + dx;
+      const ty = cy + dy;
+      const box = { x1: tx - tw / 2, y1: ty - th / 2, x2: tx + tw / 2, y2: ty + th / 2 };
+      if (box.x1 < pad + 1 || box.x2 > boardRight || box.y1 < pad + 1 || box.y2 > boardBottom) continue;
+      if (!hitsBox(labelOccupied, box)) {
+        placed = { tx, ty, box, moved: dx !== 0 || dy !== 0 };
+        labelOccupied.push({ x1: box.x1 - 1, y1: box.y1 - 1, x2: box.x2 + 1, y2: box.y2 + 1 });
+        break;
+      }
+    }
+    if (!placed) return;
+
+    const { tx, ty, moved } = placed;
+    svg += `
+      <g style="cursor:pointer" onclick="inspectPcbItem('${safeDes}', '${safeDev}', ${c.pcb_x_mm}, ${c.pcb_y_mm}, '${layerLabel}')">
+        <title>${safeDes} (${safeDev}) · ${layerLabel}</title>
+        ${moved ? `<line x1="${cx.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="${isBot ? "#93c5fd" : "rgba(255,255,255,0.4)"}" stroke-width="0.7" stroke-dasharray="1.5,1.5"/>` : ""}
+        <text x="${tx.toFixed(1)}" y="${(ty + (isMcu ? -2 : fontSize * 0.36)).toFixed(1)}" text-anchor="middle" fill="${textColor}" font-size="${fontSize}" font-weight="700" class="mono">${escapeHtml(txt)}</text>
+        ${isMcu ? `<text x="${tx.toFixed(1)}" y="${(ty + 10).toFixed(1)}" text-anchor="middle" fill="#cbd5e1" font-size="7.2" class="mono">${escapeHtml((ir.mcu_chip || "MCU").slice(0, 12))}</text>` : ""}
       </g>
     `;
   });
 
-  if (filter !== "comp") {
+  if (hasBottom && filter === "all") {
+    svg += `<text x="${pad + bw * scale}" y="${pad + bh * scale + 15}" text-anchor="end" fill="#5d7270" font-size="9" class="mono">实线=Top 顶层 · 虚线=Bottom 底层</text>`;
+  }
+
+  if (filter === "all" || filter === "tp") {
     (ir.test_points || []).forEach(tp => {
       const cx = mapX(tp.x_mm);
       const cy = mapY(tp.y_mm);
@@ -2744,14 +2846,51 @@ function resetAgentChat() {
   stream.innerHTML = `
     <div class="chat-msg assistant">
       <div class="chat-bubble">
-        对话已清空。请直接告诉我你想针对当前工程解决什么问题（例如查烧板、直接改好原理图、或写外设驱动代码）。
+        对话已清空。可直接发起规则库之外的深度电路审查、业务驱动编写（含防幻觉自愈）或受控改板。
         <div class="chat-chips" style="margin-top:8px;">
-          <button class="chat-chip" onclick="sendChatPreset('帮我检查这块板子通电会不会烧、能不能正常烧录？有问题直接帮我修好原理图并写好驱动代码')">查烧板并直接修好 + 写驱动</button>
-          <button class="chat-chip" onclick="sendChatPreset('把当前原理图里的硬件冲突直接帮我修复好')">只帮我修好原理图</button>
-          <button class="chat-chip" onclick="sendChatPreset('只写驱动：为当前板载全部外设写一套可编译的初始化和状态监测代码')">只帮我写外设驱动代码</button>
+          <button class="chat-chip" onclick="sendChatPreset('深度审查整板电路拓扑与模拟/供电耐压隐患（排除规则库已报项）')">AI 深度电路审查（规则之外）</button>
+          <button class="chat-chip" onclick="sendChatPreset('编写业务固件：为当前板载全部外设编写初始化、周期监测与串口状态汇报驱动代码')">AI 写业务驱动 + 防幻觉自愈</button>
+          <button class="chat-chip" onclick="sendChatPreset('帮我检查这块板子通电会不会烧、能不能正常烧录？有问题帮我修好原理图或输出改图脚本')">查烧板 + 修原理图</button>
         </div>
       </div>
     </div>`;
+}
+
+function renderDeepAuditHtml(da) {
+  if (!da || !da.ok) {
+    return `<span style="color:var(--err);">${escapeHtml(da?.error || "深度电路审查失败")}</span>`;
+  }
+  const findings = da.findings || [];
+  const sevStyle = (s) => {
+    if (s === "HIGH") return "background:var(--err-soft);color:var(--err);";
+    if (s === "MEDIUM") return "background:var(--warn-soft);color:var(--warn);";
+    return "background:var(--card-sub);color:var(--text-2);";
+  };
+  const headerBar = `
+    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;">
+      <span class="eprj-pill" style="background:var(--card-sub);color:var(--text-2);">Python 规则底座：已检出 ${da.deterministic_count || 0} 项</span>
+      <span class="eprj-pill">AI 深度拓扑发现：${findings.length} 项（规则之外）</span>
+      <span class="eprj-pill" style="background:var(--ok-soft);color:var(--ok);">网表真值已核验 · 过滤编造位号 ${da.hallucinations_filtered || 0} 处</span>
+    </div>
+    ${da.board_purpose ? `<div style="margin-bottom:8px;font-size:12px;color:var(--text);"><strong>电路架构识别：</strong>${escapeHtml(da.board_purpose)}</div>` : ""}
+  `;
+  const cards = findings.map((f, i) => {
+    const refs = [...(f.components || []), ...(f.nets || [])];
+    const refTags = refs.map(r => `<code class="mono" style="background:var(--bg);padding:1px 5px;border-radius:4px;font-size:10.5px;">${escapeHtml(r)}</code>`).join(" ");
+    return `
+      <div style="padding:8px 10px;border-radius:10px;background:var(--card-sub);margin-bottom:6px;border-left:3px solid ${f.severity === "HIGH" ? "var(--err)" : (f.severity === "MEDIUM" ? "var(--warn)" : "var(--ok)")};">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span class="eprj-pill" style="${sevStyle(f.severity)}font-size:10px;">${escapeHtml(f.severity || "MEDIUM")}</span>
+          <span style="font-size:11px;color:var(--text-3);">${escapeHtml(f.category || "电路拓扑")}</span>
+          <strong style="font-size:12.5px;">${i + 1}. ${escapeHtml(f.title || "")}</strong>
+        </div>
+        ${refTags ? `<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;">${refTags}</div>` : ""}
+        <div style="margin-top:5px;font-size:12px;color:var(--text);line-height:1.55;">${escapeHtml(f.engineering_reason || "")}</div>
+        <div style="margin-top:4px;font-size:11.5px;color:var(--ok);"><strong>建议整改：</strong>${escapeHtml(f.actionable_fix || "")}</div>
+      </div>
+    `;
+  }).join("");
+  return headerBar + (cards || `<div style="color:var(--text-2);font-size:12px;">本次深度拓扑审查未发现规则库之外的额外高危项。</div>`);
 }
 
 async function downloadModifiedSchematicZip(ecoDir) {
@@ -2809,7 +2948,12 @@ async function sendAgentChat() {
 
     const arts = data.artifacts || {};
     const steps = data.clean_steps || data.steps || [];
-    const replyHtml = renderSimpleMarkdown(data.user_reply || data.final_summary || "处理完成。");
+    const replyHtml = data.deep_audit
+      ? renderDeepAuditHtml(data.deep_audit)
+      : renderSimpleMarkdown(data.user_reply || data.final_summary || "处理完成。");
+    const codePreviewHtml = arts.user_app_code
+      ? `<pre class="code-box mono" style="margin-top:8px;max-height:185px;font-size:11px;overflow:auto;">${escapeHtml(arts.user_app_code)}</pre>`
+      : "";
 
     // Actionable delivery buttons (actually deliver modified schematic / code / script!)
     const actBtns = [];
@@ -2836,7 +2980,7 @@ async function sendAgentChat() {
       ? `<details class="chat-trace-details"><summary>查看底层执行明细（共 ${steps.length} 步 · ${escapeHtml(data.provider || "本地确定性引擎")}）</summary>${traceRows}</details>`
       : "";
 
-    pendingBub.innerHTML = `${replyHtml}${actionsHtml}${traceHtml}`;
+    pendingBub.innerHTML = `${replyHtml}${codePreviewHtml}${actionsHtml}${traceHtml}`;
 
     // Bind safe DOM listeners on action buttons (zero inline string escaping hazards)
     pendingBub.querySelector('[data-action="dl-eprj3"]')?.addEventListener("click", () => downloadModifiedSchematicZip(arts.eco_dir));
@@ -2871,17 +3015,17 @@ async function runAiAdvise() {
   showDockTab("ai");
   const sel = document.getElementById("aiProviderSelect");
   const pid = sel ? sel.value : null;
-  document.getElementById("aiViewer").innerHTML = `<span style="color:var(--text-2);">正在调用 ${escapeHtml(pid || "模型")} 深度评审...</span>`;
+  document.getElementById("aiViewer").innerHTML = `<span style="color:var(--text-2);">正在调用 ${escapeHtml(pid || "模型")} 执行超越规则库的整板电路拓扑深审...</span>`;
   const t0 = performance.now();
-  const res = await fetch("/api/ai-advise", {
+  const res = await fetch("/api/agent/deep-audit", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ project_path: state.currentProject, provider_id: pid || null }),
   });
   const data = await res.json();
   const sec = ((performance.now() - t0) / 1000).toFixed(1);
-  document.getElementById("aiMetaBadge").textContent = data.ok ? `${data.vendor} · ${data.model} · ${sec}s` : `ERROR · ${sec}s`;
-  document.getElementById("aiViewer").innerHTML = renderSimpleMarkdown(data.advice || data.message || data.error || JSON.stringify(data));
+  document.getElementById("aiMetaBadge").textContent = data.ok ? `${data.provider || "LLM"} · ${data.model || ""} · ${sec}s` : `ERROR · ${sec}s`;
+  document.getElementById("aiViewer").innerHTML = renderDeepAuditHtml(data);
 }
 
 async function runEvalBench() {

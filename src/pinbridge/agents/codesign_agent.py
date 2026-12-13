@@ -1085,3 +1085,301 @@ def run_codesign_agent(
         "final_summary": final_summary,
         "user_reply": human_reply,
     }
+
+
+# ---------------------------------------------------------------------------
+# Capability 4: AI Deep Circuit Topology Audit (Beyond Deterministic Rules)
+# ---------------------------------------------------------------------------
+def _extract_verified_topology_facts(ir: SemanticNetlistIR) -> list[str]:
+    """Deterministically extract multi-hop electrical facts so LLMs never misread basic netlist topology."""
+    facts: list[str] = []
+    # 1. MCU architectural capability reminders (prevents common datasheet blind spots)
+    mcu_u = (ir.mcu_chip or "").upper()
+    if "STM32F103C8" in mcu_u or "STM32F103CB" in mcu_u:
+        facts.append(
+            "主控能力约束：STM32F103C8T6/CBT6（Medium-density）不含片内 DAC（PA4/PA5 仅支持 GPIO/ADC/SPI，无法直接输出连续模拟电压）；CAN1 接 PB8/PB9 时必须配置 AFIO CAN1_REMAP=0b10。"
+        )
+    elif "ESP32-S3" in mcu_u:
+        facts.append("主控能力约束：ESP32-S3 无片内 DAC，GPIO35-37 在 Octal PSRAM (R8) 模组上被内部占用。")
+
+    # 2. Switching Buck vs LDO disambiguation
+    buck_re = re.compile(r"(LM2575|LM2596|MP1584|TPS54\d+|XL40\d+|SY8\d+|BUCK|MT3608|SX1308)", re.IGNORECASE)
+    inductors = [c for c in ir.components if re.search(r"(uH|µH|mH)", f"{c.value} {c.device_name}", re.IGNORECASE)]
+    for c in ir.components:
+        if buck_re.search(c.device_name):
+            ind_s = f"，配合电感 {', '.join(f'{x.designator}({x.value or x.device_name})' for x in inductors[:2])}" if inductors else ""
+            facts.append(f"开关电源拓扑：{c.designator} ({c.device_name}) 是开关降压/升压(DC-DC)芯片，不是线性 LDO{ind_s}（应关注电感饱和电流与续流二极管，而非按 LDO 压差算热耗）。")
+
+    # 3. CAN 120R termination check (direct or 2-hop through jumper/header)
+    net_names_u = {n.upper() for n in ir.nets}
+    if "CANH" in net_names_u and "CANL" in net_names_u:
+        can_res = [
+            c for c in ir.components
+            if c.role == "resistor" and re.search(r"\b120\b", f"{c.value} {c.device_name}")
+            and any(n.upper() in ("CANH", "CANL") for n in c.pins.values())
+        ]
+        if can_res:
+            facts.append(
+                f"已存在 CAN 终端电阻：{', '.join(f'{r.designator}({r.value or r.device_name})' for r in can_res)} 已接在 CANH/CANL 链路上（含跳线可选，请勿误报缺少 120Ω 终端电阻）。"
+            )
+
+    # 4. Explicit control pins tied to GND/3V3 (prevent false "unconnected" claims)
+    for c in ir.components:
+        if c.role in ("resistor", "capacitor"):
+            continue
+        for pname, nname in c.pins.items():
+            if pname.upper() in ("STBY", "SHDN", "EN", "CE", "ON#/OFF", "V3") and nname and not nname.upper().startswith("NC"):
+                facts.append(f"已确认连线：{c.designator} ({c.device_name}) 的 {pname} 引脚已明确连接到网络 `{nname}`（请勿误报未连接）。")
+
+    # 5. Resistor voltage dividers connected to MCU pins
+    mcu_comp = next((c for c in ir.components if c.designator == ir.mcu_designator), None)
+    if mcu_comp:
+        mcu_net_to_pin = {n: p for p, n in mcu_comp.pins.items() if n and not n.upper().startswith("NC")}
+        for net_name, pin_name in mcu_net_to_pin.items():
+            res_on_net = [
+                c for c in ir.components
+                if c.role == "resistor" and net_name in c.pins.values()
+            ]
+            if len(res_on_net) >= 2:
+                r_desc = " / ".join(f"{r.designator}({r.value or r.device_name})" for r in res_on_net[:3])
+                facts.append(f"已确认采样/分压网络：主控 {pin_name} (网络 `{net_name}`) 已连接电阻网络 {r_desc}，并非悬空未用脚。")
+
+    return facts[:14]
+
+
+def _build_topology_snapshot(ir: SemanticNetlistIR) -> dict[str, Any]:
+    """Build a compact, faithful netlist topology snapshot for LLM semantic circuit reasoning."""
+    active_parts = []
+    passive_parts = []
+    for c in ir.components:
+        pins_clean = {
+            k: v
+            for k, v in c.pins.items()
+            if v and not v.upper().startswith("NC")
+        }
+        entry = {
+            "designator": c.designator,
+            "device": c.device_name,
+            "value": c.value,
+            "role": c.role,
+            "pins": pins_clean,
+        }
+        if c.role in ("resistor", "capacitor"):
+            passive_parts.append(entry)
+        else:
+            active_parts.append(entry)
+
+    # Include passive parts that bridge signal/analog/power nets (critical for dividers, shunts, CAN 120R, LDO caps)
+    important_passives = [
+        {
+            "designator": p["designator"],
+            "value": p["value"] or p["device"],
+            "nets": sorted(set(p["pins"].values())),
+        }
+        for p in passive_parts[:40]
+    ]
+
+    key_nets = {}
+    for net_name, conns in ir.nets.items():
+        if len(conns) < 2:
+            continue
+        if net_name.upper() in ("GND", "AGND", "PGND"):
+            continue
+        key_nets[net_name] = [f"{c.designator}.{c.pin_name}" for c in conns[:12]]
+        if len(key_nets) >= 45:
+            break
+
+    return {
+        "project": ir.project_name,
+        "mcu_chip": ir.mcu_chip or "独立扩展板（无主控 MCU）",
+        "mcu_designator": ir.mcu_designator,
+        "power_rails": ir.power_rails,
+        "component_count": len(ir.components),
+        "verified_topology_facts": _extract_verified_topology_facts(ir),
+        "active_components": active_parts[:35],
+        "passives_summary": important_passives,
+        "key_nets": key_nets,
+    }
+
+
+def _ground_deep_findings(
+    ir: SemanticNetlistIR,
+    raw_findings: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], int]:
+    """Deterministically verify every LLM deep-audit finding against real schematic components & nets."""
+    real_desigs = {c.designator.upper(): c.designator for c in ir.components}
+    comp_by_upper = {c.designator.upper(): c for c in ir.components}
+    real_nets = {n.upper(): n for n in ir.nets}
+    real_pins = {p.upper() for c in ir.components for p in c.pins}
+
+    verified_findings: list[dict[str, Any]] = []
+    dropped_hallucinations = 0
+    for item in raw_findings:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()
+        reason = str(item.get("engineering_reason") or item.get("reason") or "").strip()
+        fix = str(item.get("actionable_fix") or item.get("fix") or "").strip()
+        if not title or not reason:
+            continue
+
+        raw_comps = item.get("components") or []
+        if isinstance(raw_comps, str):
+            raw_comps = [raw_comps]
+        raw_nets = item.get("nets") or []
+        if isinstance(raw_nets, str):
+            raw_nets = [raw_nets]
+
+        ok_comps: list[str] = []
+        bad_comps: list[str] = []
+        for rc in raw_comps:
+            s = str(rc).strip()
+            if not s:
+                continue
+            su = s.upper()
+            if su in real_desigs:
+                ok_comps.append(real_desigs[su])
+            else:
+                tok = re.split(r"[\s(\[（]+", s)[0].upper()
+                if tok in real_desigs:
+                    ok_comps.append(real_desigs[tok])
+                else:
+                    bad_comps.append(s)
+
+        ok_nets: list[str] = []
+        for rn in raw_nets:
+            s = str(rn).strip()
+            if not s:
+                continue
+            su = s.upper()
+            if su in real_nets:
+                ok_nets.append(real_nets[su])
+            elif su in real_pins:
+                ok_nets.append(s)
+
+        # Gate 1: Reject findings that cited component designators yet NONE exist in the real schematic
+        if raw_comps and not ok_comps and not ok_nets:
+            dropped_hallucinations += 1
+            continue
+
+        # Gate 2: Contradiction guard — catch weak-LLM false claims contradicting explicit netlist facts!
+        text_blob = f"{title} {reason}"
+        contradicted = False
+        # 2a. False "pin not connected to GND" when that exact pin IS wired to GND in the netlist
+        if re.search(r"STBY.*(未连接|悬空|未接.*GND)", text_blob, re.IGNORECASE):
+            for c_des in ok_comps:
+                c_obj = comp_by_upper.get(c_des.upper())
+                if c_obj and str(c_obj.pins.get("STBY", "")).upper() in ("GND", "VSS"):
+                    contradicted = True
+                    break
+        # 2b. False "net/pin unused or floating" when that net actually connects >= 3 real pins/parts
+        if not contradicted and re.search(r"(未使用|未连接|悬空|冗余)", text_blob):
+            for n_name in ok_nets:
+                conns = ir.nets.get(n_name, [])
+                non_tp = [x for x in conns if x.device_name != "Test-Point"]
+                if len(non_tp) >= 3 and re.search(rf"\b{re.escape(n_name)}\b.*?(未使用|悬空)", text_blob, re.IGNORECASE):
+                    contradicted = True
+                    break
+        if contradicted:
+            dropped_hallucinations += 1
+            continue
+
+        sev = str(item.get("severity") or "MEDIUM").upper()
+        if sev not in ("HIGH", "MEDIUM", "INFO"):
+            sev = "MEDIUM"
+        verified_findings.append(
+            {
+                "severity": sev,
+                "category": str(item.get("category") or "电路拓扑").strip(),
+                "components": list(dict.fromkeys(ok_comps)),
+                "nets": list(dict.fromkeys(ok_nets)),
+                "title": title,
+                "engineering_reason": reason,
+                "actionable_fix": fix or "请结合原理图复核该链路参数与器件手册。",
+                "grounded": True,
+                "filtered_unverified_refs": bad_comps,
+            }
+        )
+    return verified_findings, dropped_hallucinations
+
+
+def run_ai_deep_circuit_audit(
+    project_path: str | Path,
+    provider_id: str | None = None,
+) -> dict[str, Any]:
+    """Run LLM semantic circuit topology review BEYOND PinBridge's 12 deterministic rules, with anti-hallucination grounding."""
+    proj = Path(project_path).resolve()
+    ir = parse_eprj3_project(proj)
+    chk = check_hardware_conflicts(ir)
+    topo = _build_topology_snapshot(ir)
+
+    already_flagged = [
+        {"code": c.code, "severity": c.severity, "designator": c.designator, "title": c.title}
+        for c in chk.conflicts
+    ]
+
+    sys_prompt = (
+        "你是资深硬件架构师（原理图深审专家）。PinBridge 的 Python 确定性规则引擎已经查完了常规红线（如 Type-C 5.1kΩ、I2C 上拉、Strapping、STM32 ISP 串口）。\n"
+        "你的任务是做 **Python 死规则永远做不到的深层电路拓扑与芯片手册语义审查**：\n"
+        "1. 严禁复述 `already_flagged` 里已经被确定性规则检出的问题！\n"
+        "2. 严格遵守 `topology.verified_topology_facts` 中已核验的硬件事实（例如已确认存在的终端电阻、已接 GND 的控制脚、开关 Buck 与 LDO 区分、MCU 是否内置 DAC/外设重映射），严禁与这些事实相矛盾！\n"
+        "3. 重点排查：MCU 能力与外围电路是否匹配（如无内置 DAC 却直驱模拟运放）、高压/模拟链路对 3.3V MCU ADC/IO 的过压灌流与放大器削顶饱和、DC-DC 电感饱和电流与续流选型、CAN/RS485 外设重映射与 ESD 保护、USB/串口桥芯片供电模式与去耦、冗余或悬空器件/控制脚。\n"
+        "4. 所有引用的位号（components）与网络名（nets）必须 100% 严格来自输入网表，禁止编造！\n"
+        "5. 必须仅输出一个合法 JSON 对象（不要额外解释）：\n"
+        '{"board_purpose":"一句话概括该板硬件功能架构","findings":[{"severity":"HIGH|MEDIUM|INFO","category":"模拟与耐压|电源与热设计|总线与接口|控制脚与配置|可维护性","components":["真实位号"],"nets":["真实网络名"],"title":"精炼问题标题","engineering_reason":"基于真实网表连线的电路原理分析（2-3句，拒绝套话）","actionable_fix":"具体到器件/引脚/阻值的整改方案"}]}'
+    )
+    user_msg = json.dumps(
+        {
+            "topology": topo,
+            "already_flagged_by_python_rules": already_flagged,
+            "requirement": "请给出 3 到 5 条 Python 规则库未覆盖的真实深度电路发现（按风险从高到低排序）。",
+        },
+        ensure_ascii=False,
+    )
+
+    t0 = time.perf_counter()
+    res = call_llm_raw_chat(
+        [{"role": "system", "content": sys_prompt}, {"role": "user", "content": user_msg}],
+        provider_id=provider_id,
+        max_tokens=1600,
+        temperature=0.2,
+    )
+    dt_ms = round((time.perf_counter() - t0) * 1000, 1)
+
+    parsed = _extract_json_block(res.get("content") or "") if res.get("ok") else None
+    if parsed and isinstance(parsed.get("findings"), list):
+        grounded_findings, dropped = _ground_deep_findings(ir, parsed["findings"])
+        return {
+            "ok": True,
+            "mode": "live_llm_deep_audit",
+            "provider": res.get("vendor") or res.get("provider_id"),
+            "model": res.get("model"),
+            "latency_ms": dt_ms,
+            "project_name": ir.project_name,
+            "mcu_chip": ir.mcu_chip,
+            "board_purpose": str(parsed.get("board_purpose") or "").strip(),
+            "deterministic_count": len(chk.conflicts),
+            "deterministic_summary": chk.summary,
+            "deterministic_conflicts": already_flagged,
+            "findings": grounded_findings,
+            "hallucinations_filtered": dropped,
+            "grounding_verified": True,
+        }
+
+    return {
+        "ok": False,
+        "mode": "llm_error",
+        "provider": res.get("vendor") or res.get("provider_id"),
+        "model": res.get("model"),
+        "latency_ms": dt_ms,
+        "error": res.get("error") or "模型未返回有效结构化深度审查 JSON",
+        "project_name": ir.project_name,
+        "mcu_chip": ir.mcu_chip,
+        "board_purpose": "",
+        "deterministic_count": len(chk.conflicts),
+        "deterministic_summary": chk.summary,
+        "deterministic_conflicts": already_flagged,
+        "findings": [],
+        "hallucinations_filtered": 0,
+        "grounding_verified": False,
+    }

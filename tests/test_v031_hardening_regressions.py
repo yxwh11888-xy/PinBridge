@@ -379,3 +379,91 @@ def test_real_world_6_fixes_rotation_headers_stm32_isp_and_no_mcu_400() -> None:
     assert any(c.code == "PB-STM32-ISP-011" and c.severity == "WARNING" for c in chk_stm.conflicts)
 
 
+def test_deep_audit_grounding_and_vinb_firmware_audit(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi.testclient import TestClient
+
+    from pinbridge.agents.codesign_agent import _ground_deep_findings
+    from pinbridge.core.models import PeripheralBinding
+    from pinbridge.studio.app import app
+
+    ir = SemanticNetlistIR(
+        project_name="can_psu_test",
+        project_path=".",
+        mcu_chip="STM32F103C8T6",
+        mcu_designator="U1",
+        components=[
+            ComponentInfo(id="u1", designator="U1", device_name="STM32F103C8T6", role="mcu", pins={"PA4": "PA4", "PA5": "PA5", "PB8": "PB8", "PB9": "PB9"}),
+            ComponentInfo(id="u5", designator="U5", device_name="MCP6002", role="peripheral", pins={"VINA+": "PA4", "VINB+": "PA5"}),
+            ComponentInfo(id="u6", designator="U6", device_name="MCP2562", role="peripheral", pins={"RXD": "PB8", "TXD": "PB9", "STBY": "GND"}),
+        ],
+        nets={"PA4": [], "PA5": [], "PB8": [], "PB9": [], "GND": []},
+        peripherals=[
+            PeripheralBinding(designator="U5", device_name="MCP6002", bus_type="GPIO", signal_to_mcu_pin={"VINA+": "PA4", "VINB+": "PA5"}, signal_to_net={"VINA+": "PA4", "VINB+": "PA5"}),
+        ],
+    )
+
+    # 1. firmware_audit matches PIN_U5_GPIO_VINB_ to VINB+ (PA5), NOT VINA+ (PA4)
+    hdr = "#define PIN_U5_GPIO_VINA_ PA4\n#define PIN_U5_GPIO_VINB_ PA5\n"
+    aud = audit_firmware_against_schematic(ir, hdr, filename="board_pins.h")
+    assert aud.passed is True
+    assert not aud.issues
+
+    # 2. _ground_deep_findings filters fabricated designators AND false STBY-unconnected hallucinations
+    raw = [
+        {
+            "severity": "HIGH",
+            "category": "模拟与耐压",
+            "components": ["U5", "U1"],
+            "nets": ["PA4", "PA5"],
+            "title": "STM32F103C8T6 无片内 DAC 驱动运放",
+            "engineering_reason": "PA4/PA5 直连 U5(MCP6002)，但 STM32F103C8T6 无 DAC。",
+            "actionable_fix": "换用带 DAC 的 MCU 或外置双路 DAC。",
+        },
+        {
+            "severity": "MEDIUM",
+            "category": "控制脚与配置",
+            "components": ["U6"],
+            "nets": ["STBY", "GND"],
+            "title": "待机脚未连接",
+            "engineering_reason": "U6 的 STBY 脚未连接到 GND，会导致芯片无法工作。",
+            "actionable_fix": "把 STBY 接到 GND。",
+        },
+        {
+            "severity": "HIGH",
+            "category": "编造测试",
+            "components": ["U999_FAKE"],
+            "nets": ["NET_GHOST"],
+            "title": "编造芯片故障",
+            "engineering_reason": "U999_FAKE 会爆炸。",
+            "actionable_fix": "无。",
+        },
+    ]
+    verified, dropped = _ground_deep_findings(ir, raw)
+    assert dropped == 2
+    assert len(verified) == 1
+    assert verified[0]["components"] == ["U5", "U1"]
+
+    # 3. /api/agent/deep-audit endpoint works cleanly with mocked LLM JSON
+    import pinbridge.agents.codesign_agent as ca
+
+    monkeypatch.setattr(
+        ca,
+        "call_llm_raw_chat",
+        lambda *args, **kwargs: {
+            "ok": True,
+            "vendor": "MockLLM",
+            "model": "mock-deep",
+            "content": '{"board_purpose":"ESP32-S3 语音徽章","findings":[{"severity":"MEDIUM","category":"电源与热设计","components":["U2"],"nets":["3V3"],"title":"测试深度发现","engineering_reason":"基于真实网表 U2 的去耦分析。","actionable_fix":"在 U2 供电脚就近补 100nF 去耦电容。"}]}',
+        },
+    )
+    client = TestClient(app)
+    resp = client.post("/api/agent/deep-audit", json={"project_path": "esp32s3_ai_badge"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["ok"] is True
+    assert body["grounding_verified"] is True
+    assert len(body["findings"]) == 1
+    assert body["findings"][0]["components"] == ["U2"]
+
+
+

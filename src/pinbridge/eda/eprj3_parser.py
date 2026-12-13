@@ -787,13 +787,25 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
             rtype = rec["head"].get("type")
             rid = rec["head"].get("id", "")
             body = rec["body"]
-            if rtype == "POLY" and body.get("polyType") == "BOARD_OUTLINE":
+            if rtype == "POLY" and (body.get("polyType") == "BOARD_OUTLINE" or body.get("layerId") == 11):
                 path = body.get("path") or []
                 if len(path) >= 5 and path[0] == "R":
                     ox, oy = float(path[1]), float(path[2])
                     w_mil, h_mil = float(path[3]), float(path[4])
                     rect_outlines.append((ox, oy, w_mil, h_mil))
                     board_size_mm = (round(abs(w_mil) * MIL_TO_MM, 2), round(abs(h_mil) * MIL_TO_MM, 2))
+                else:
+                    # Extract endpoint coordinate pairs from EasyEDA Pro POLY paths (e.g. [x1, y1, 'L', x2, y2] or 'CARC', r, x2, y2)
+                    idx = 0
+                    while idx < len(path):
+                        tok = path[idx]
+                        if isinstance(tok, (int, float)) and idx + 1 < len(path) and isinstance(path[idx + 1], (int, float)):
+                            outline_pts.append((float(tok), float(path[idx + 1])))
+                            idx += 2
+                        elif isinstance(tok, str) and tok.upper() in ("CARC", "ARC"):
+                            idx += 2  # skip command token and arc angle/radius parameter
+                        else:
+                            idx += 1
             elif rtype == "LINE" and body.get("layerId") == 11:
                 outline_pts.append((float(body.get("startX", 0)), float(body.get("startY", 0))))
                 outline_pts.append((float(body.get("endX", 0)), float(body.get("endY", 0))))
@@ -829,10 +841,19 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
 
         # Normalize PCB coordinates relative to board origin (handles negative/offset real-world origins!)
         if outline_pts:
-            min_x_mil = min(pt[0] for pt in outline_pts)
-            max_x_mil = max(pt[0] for pt in outline_pts)
-            min_y_mil = min(pt[1] for pt in outline_pts)
-            max_y_mil = max(pt[1] for pt in outline_pts)
+            all_x = [pt[0] for pt in outline_pts]
+            all_y = [pt[1] for pt in outline_pts]
+            if pcomps:
+                comp_xs = [float(c.get("x", 0)) for c in pcomps.values()]
+                comp_ys = [float(c.get("y", 0)) for c in pcomps.values()]
+                # Expand slightly when overhanging connectors (e.g. direct-plug USB-C) extend past board edge
+                min_x_mil = min(min(all_x), min(comp_xs) - 40.0)
+                max_x_mil = max(max(all_x), max(comp_xs) + 40.0)
+                min_y_mil = min(min(all_y), min(comp_ys) - 40.0)
+                max_y_mil = max(max(all_y), max(comp_ys) + 40.0)
+            else:
+                min_x_mil, max_x_mil = min(all_x), max(all_x)
+                min_y_mil, max_y_mil = min(all_y), max(all_y)
             if board_size_mm is None and max_x_mil > min_x_mil and max_y_mil > min_y_mil:
                 board_size_mm = (
                     round((max_x_mil - min_x_mil) * MIL_TO_MM, 2),
@@ -841,13 +862,13 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
         elif pcomps:
             xs = [float(c.get("x", 0)) for c in pcomps.values()]
             ys = [float(c.get("y", 0)) for c in pcomps.values()]
-            min_x_mil = min(xs) - 120.0
-            max_x_mil = max(xs) + 120.0
-            min_y_mil = min(ys) - 120.0
-            max_y_mil = max(ys) + 120.0
+            min_x_mil = min(xs) - 80.0
+            max_x_mil = max(xs) + 80.0
+            min_y_mil = min(ys) - 80.0
+            max_y_mil = max(ys) + 80.0
             board_size_mm = (
-                round(max(20.0, (max_x_mil - min_x_mil) * MIL_TO_MM), 2),
-                round(max(20.0, (max_y_mil - min_y_mil) * MIL_TO_MM), 2),
+                round(max(10.0, (max_x_mil - min_x_mil) * MIL_TO_MM), 2),
+                round(max(10.0, (max_y_mil - min_y_mil) * MIL_TO_MM), 2),
             )
         else:
             min_x_mil, min_y_mil = 0.0, 0.0
