@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pinbridge"
-version = "0.2.0"
-description = "面向嘉立创EDA专业版的软硬双向闭环嵌入式开发 AI 助手（CLI + 本地中文工作台 + MCP Server）"
+version = "0.3.0"
+description = "面向嘉立创EDA专业版的神经符号软硬协同 AI Agent（ReAct Agent + CLI + 本地中文工作台 + 13 工具 MCP Server + SKILL）"
 readme = "README.md"
 requires-python = ">=3.11"
 license = {text = "MIT"}
@@ -31,3 +31,6 @@ pinbridge = "pinbridge.cli:app"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"pinbridge.studio" = ["*.html", "*.svg", "*.css", "*.js"]

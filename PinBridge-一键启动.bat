@@ -5,7 +5,7 @@ title PinBridge Studio — 软硬协同硬件开发工作台
 cd /d "%~dp0"
 
 echo ============================================================
-echo   PinBridge Studio v0.1.0  (JLCEDA Pro 软硬双向闭环工作台)
+echo   PinBridge Studio v0.3.0  (JLCEDA Pro 神经符号软硬协同 AI Agent)
 echo ============================================================
 echo.
 
@@ -13,7 +13,7 @@ REM 1. Choose Python runtime (.venv preferred, else system python / py)
 set "PY_EXE=%~dp0.venv\Scripts\python.exe"
 if exist "%PY_EXE%" goto :LAUNCH
 
-echo [1/3] 首次运行：正在检测本机 Python 环境...
+echo [1/3] 首次运行：正在检测本机 Python 3.11+ 环境...
 where python >nul 2>nul
 if %errorlevel%==0 (
     set "SYS_PY=python"
@@ -22,10 +22,16 @@ if %errorlevel%==0 (
     if %errorlevel%==0 (
         set "SYS_PY=py -3"
     ) else (
-        echo [错误] 未检测到 Python 3.10+，请先从 https://www.python.org/downloads/ 安装 Python 并勾选 Add to PATH。
+        echo [错误] 未检测到 Python 3.11+，请先从 https://www.python.org/downloads/ 安装 Python 3.11 或以上版本并勾选 Add to PATH。
         pause
         exit /b 1
     )
+)
+%SYS_PY% -c "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)"
+if %errorlevel% neq 0 (
+    echo [错误] 检测到当前 Python 版本低于 3.11，PinBridge 要求 Python 3.11+。请升级 Python 后重试。
+    pause
+    exit /b 1
 )
 
 echo [2/3] 正在自动创建独立运行环境 (.venv) 并安装依赖（仅首次需要约 30 秒）...

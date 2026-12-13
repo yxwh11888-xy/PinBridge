@@ -4,6 +4,7 @@ import base64
 import io
 import sys
 import zipfile
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -51,7 +52,7 @@ from pinbridge.mcp_server import TOOLS as MCP_TOOLS
 app = FastAPI(title="PinBridge Studio", version=__version__)
 STATIC_DIR = Path(__file__).resolve().parent
 _CHIP_REGISTRY = ChipRegistry()
-_IR_CACHE: dict[str, tuple[tuple[int, int], Any]] = {}
+_IR_CACHE: dict[str, tuple[tuple[tuple[str, int, int], ...], Any]] = {}
 _IR_CACHE_MAX = 16
 
 
@@ -60,19 +61,20 @@ def _safe_dir_slug(name: str) -> str:
     return slug[:64] or "pinbridge_board"
 
 
-def _project_mtime_sig(proj: Path) -> tuple[int, int]:
-    """Compute a fast (file_count, max_mtime_ns) signature for cache invalidation."""
+def _project_mtime_sig(proj: Path) -> tuple[tuple[str, int, int], ...]:
+    """Compute a per-file (relpath, size, mtime_ns) snapshot signature so editing any older file invalidates cache."""
     if proj.is_file():
         st = proj.stat()
-        return (1, st.st_mtime_ns)
-    mtimes: list[int] = []
+        return ((proj.name, st.st_size, st.st_mtime_ns),)
+    entries: list[tuple[str, int, int]] = []
     for pat in ("*.eprj3", "*.epru", "sch/**/*.esch2", "pcb/**/*.epcb2"):
-        for f in proj.glob(pat):
+        for f in sorted(proj.glob(pat)):
             try:
-                mtimes.append(f.stat().st_mtime_ns)
+                st = f.stat()
+                entries.append((f.relative_to(proj).as_posix(), st.st_size, st.st_mtime_ns))
             except OSError:
                 pass
-    return (len(mtimes), max(mtimes) if mtimes else 0)
+    return tuple(entries)
 
 
 def _parse_cached(proj: Path) -> Any:
@@ -139,6 +141,27 @@ class FlashUploadReq(BaseModel):
 class VerifySerialLogReq(BaseModel):
     project_path: str
     serial_log: str
+
+
+class AgentRunReq(BaseModel):
+    project_path: str
+    goal: str = "全面体检该原理图，若有致命电气或烧录缺陷则自动执行 ECO 修复，随后生成固件并为板载外设合成业务驱动代码，最后输出打样前签核报告。"
+    provider_id: str | None = None
+    max_steps: int = 7
+    prefer_live_cli: bool = False
+
+
+class NlEcoReq(BaseModel):
+    project_path: str
+    instruction: str
+    provider_id: str | None = None
+    apply_changes: bool = True
+
+
+class SynthDriversReq(BaseModel):
+    project_path: str
+    requirement: str = "为板载全部外设编写可编译业务初始化与周期状态汇报驱动代码"
+    provider_id: str | None = None
 
 
 def _resolve_project(path_str: str) -> Path:
@@ -329,7 +352,8 @@ def api_fix(req: ProjectReq) -> dict[str, Any]:
             "pinout": _build_mcu_pinout_view(ir, check),
         }
     env = detect_environment(check_doctor=True)
-    out_copy = get_project_root() / ".pinbridge_tmp" / f"{_safe_dir_slug(proj.name)}_eco_fixed"
+    ts_tag = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:19]
+    out_copy = get_project_root() / ".pinbridge_tmp" / f"{_safe_dir_slug(proj.name)}_eco_{ts_tag}"
     use_live = bool(req.prefer_live_cli and env.ok and env.editor_connected)
     eco_res = apply_eco_to_project_copy(
         proj,
@@ -410,7 +434,13 @@ def api_sync(req: SyncReq) -> dict[str, Any]:
     ir1 = parse_eprj3_project(_resolve_project(req.base_project))
     ir2 = parse_eprj3_project(_resolve_project(req.new_project))
     diff_rep = diff_projects(ir1, ir2)
-    out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{ir1.project_name}_synced"
+    chk2 = check_hardware_conflicts(ir2, registry=_CHIP_REGISTRY)
+    if not chk2.passed:
+        raise HTTPException(
+            status_code=400,
+            detail=f"改版后工程存在 {chk2.critical_count} 个致命电气冲突，已阻断固件增量同步，请先执行受控 ECO 修复！",
+        )
+    out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{_safe_dir_slug(ir1.project_name)}_synced"
     generate_firmware_project(ir1, out_dir, run_compile=False)
     user_fp = out_dir / "src" / "user_app.cpp"
     orig_user = user_fp.read_text(encoding="utf-8").replace(
@@ -431,10 +461,18 @@ def api_sync(req: SyncReq) -> dict[str, Any]:
 @app.post("/api/migrate")
 def api_migrate(req: MigrateReq) -> dict[str, Any]:
     src_ir = parse_eprj3_project(_resolve_project(req.project_path))
-    mig_ir, diff_rep = plan_cross_mcu_migration(src_ir, req.target_chip)
-    out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{mig_ir.project_name}"
+    try:
+        mig_ir, diff_rep = plan_cross_mcu_migration(src_ir, req.target_chip)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    check = check_hardware_conflicts(mig_ir, registry=_CHIP_REGISTRY)
+    if not check.passed:
+        raise HTTPException(
+            status_code=400,
+            detail=f"迁移至 {req.target_chip} 后仍存在 {check.critical_count} 项致命电气冲突，已阻断固件导出。",
+        )
+    out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{_safe_dir_slug(mig_ir.project_name)}"
     fw = generate_firmware_project(mig_ir, out_dir, run_compile=False)
-    check = check_hardware_conflicts(mig_ir)
     return {
         "migrated_ir": mig_ir.model_dump(),
         "check": check.model_dump(),
@@ -616,16 +654,71 @@ def api_flash_verify_log(req: VerifySerialLogReq) -> dict[str, Any]:
     return parse_bringup_serial_log(ir, req.serial_log)
 
 
+@app.post("/api/agent/run")
+def api_agent_run(req: AgentRunReq) -> dict[str, Any]:
+    """Run PinBridge Neuro-Symbolic Multi-Step ReAct Co-Design Agent with deterministic guardrails."""
+    from pinbridge.agents.codesign_agent import run_codesign_agent
+
+    proj = _resolve_project(req.project_path)
+    return run_codesign_agent(
+        proj,
+        user_goal=req.goal,
+        provider_id=req.provider_id,
+        max_steps=max(1, min(req.max_steps, 10)),
+        prefer_live_cli=req.prefer_live_cli,
+    )
+
+
+@app.post("/api/agent/nl-eco")
+def api_agent_nl_eco(req: NlEcoReq) -> dict[str, Any]:
+    """Plan and safety-validate open-ended natural-language ECO modifications."""
+    from pinbridge.agents.codesign_agent import plan_and_apply_nl_eco
+
+    proj = _resolve_project(req.project_path)
+    return plan_and_apply_nl_eco(
+        proj,
+        instruction=req.instruction,
+        provider_id=req.provider_id,
+        apply_changes=req.apply_changes,
+    )
+
+
+@app.post("/api/agent/synthesize-drivers")
+def api_agent_synthesize_drivers(req: SynthDriversReq) -> dict[str, Any]:
+    """Synthesize real peripheral driver code in src/user_app.cpp with anti-hallucination self-healing loop."""
+    from pinbridge.agents.codesign_agent import synthesize_drivers_with_self_heal
+
+    proj = _resolve_project(req.project_path)
+    ir = _parse_cached(proj)
+    chk = check_hardware_conflicts(ir, registry=_CHIP_REGISTRY)
+    if not chk.passed:
+        raise HTTPException(status_code=400, detail=f"存在 {chk.critical_count} 项致命电气冲突，已阻断业务驱动合成，请先执行 ECO 修复！")
+    out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{_safe_dir_slug(ir.project_name)}"
+    return synthesize_drivers_with_self_heal(ir, out_dir, user_requirement=req.requirement, provider_id=req.provider_id)
+
+
 def _render_report_for_path(project_path: str) -> str:
     proj = _resolve_project(project_path)
     ir = _parse_cached(proj)
     check = check_hardware_conflicts(ir, registry=_CHIP_REGISTRY)
-    smoke_checklist = None
-    if check.passed:
-        safe_name = _safe_dir_slug(ir.project_name)
-        out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{safe_name}"
-        fw = generate_firmware_project(ir, out_dir, registry=_CHIP_REGISTRY, run_compile=False)
-        smoke_checklist = fw.smoke_checklist
+    # Pure in-memory smoke checklist (ZERO disk-write side effects on GET /api/report/html!)
+    smoke_checklist = [
+        {"step": 1, "stage": "断电蜂鸣", "check": "万用表二极管/通断档测 3V3 与 GND 阻值，确认无短路", "location": "主供电 3V3 / GND"},
+        {"step": 2, "stage": "限流上电", "check": "直流电源设 5V / 200mA 限流上电，测量 3V3 轨稳定在 3.25V–3.35V", "location": f"主控 {ir.mcu_designator or 'U1'} 供电脚"},
+    ]
+    step_no = 3
+    for pb in ir.peripherals[:6]:
+        pin_desc = ", ".join(f"{s}={p}" for s, p in pb.signal_to_mcu_pin.items())
+        addr_s = f" (地址 {pb.i2c_address})" if pb.i2c_address else ""
+        smoke_checklist.append(
+            {
+                "step": step_no,
+                "stage": f"{pb.bus_type} 外设验证",
+                "check": f"核对 {pb.designator}({pb.device_name}){addr_s} 引脚连通与总线应答",
+                "location": pin_desc or pb.designator,
+            }
+        )
+        step_no += 1
     return generate_pre_tapeout_html_report(ir, check, smoke_checklist=smoke_checklist)
 
 

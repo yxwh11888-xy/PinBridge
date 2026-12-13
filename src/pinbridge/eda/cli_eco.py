@@ -358,6 +358,42 @@ def _validate_esch_with_cli(executable: str, esch_file: Path) -> dict[str, Any]:
     return {"ok": False, "error": err or out_s[:300]}
 
 
+def _prepare_safe_eco_copy(src_dir: Path, output_dir: str | Path | None, suffix: str) -> tuple[Path, str]:
+    """Safely isolate ECO copy directory — NEVER overwrite source project or unrelated non-empty folders."""
+    src_resolved = src_dir.resolve()
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:19]
+    if output_dir is not None:
+        dst_resolved = Path(output_dir).resolve()
+    else:
+        dst_resolved = (src_resolved.parent / f"{src_resolved.name}_{suffix}_{ts}").resolve()
+
+    # Guard 1: forbid source == dest, dest inside source, or source inside dest
+    if (
+        dst_resolved == src_resolved
+        or dst_resolved.is_relative_to(src_resolved)
+        or src_resolved.is_relative_to(dst_resolved)
+    ):
+        raise ValueError(
+            f"ECO 输出目录 `{dst_resolved}` 与源工程 `{src_resolved}` 重合或存在包含关系，已阻断覆盖保护原工程！"
+        )
+
+    # Guard 2: if caller passed an existing directory, refuse to blindly wipe unrelated user data!
+    if dst_resolved.exists():
+        is_pinbridge_managed = (
+            (dst_resolved / ".pinbridge_eco_cli.js").is_file()
+            or ".pinbridge_tmp" in dst_resolved.parts
+            or not any(dst_resolved.iterdir())
+        )
+        if not is_pinbridge_managed:
+            raise FileExistsError(
+                f"目标目录 `{dst_resolved}` 已存在且非空的非 PinBridge 临时目录，拒绝自动清空；请指定新目录。"
+            )
+        shutil.rmtree(dst_resolved)
+
+    shutil.copytree(src_resolved, dst_resolved)
+    return dst_resolved, ts
+
+
 def apply_live_cli_eco_on_copy(
     project_dir: str | Path,
     eco_plan: list[EcoAction],
@@ -377,11 +413,7 @@ def apply_live_cli_eco_on_copy(
         raise RuntimeError("未检测到可用的嘉立创EDA专业版 CLI（lceda-pro）")
 
     src_dir = Path(project_dir).resolve()
-    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-    dst_dir = Path(output_dir).resolve() if output_dir else src_dir.parent / f"{src_dir.name}_live_cli_eco"
-    if dst_dir.exists():
-        shutil.rmtree(dst_dir)
-    shutil.copytree(src_dir, dst_dir)
+    dst_dir, ts = _prepare_safe_eco_copy(src_dir, output_dir, "live_cli_eco")
 
     eprj_files = list(dst_dir.glob("*.eprj3"))
     if not eprj_files:
@@ -477,11 +509,7 @@ def apply_eco_to_project_copy(
         return apply_live_cli_eco_on_copy(project_dir, eco_plan, eda_env, output_dir=output_dir)
 
     src_dir = Path(project_dir).resolve()
-    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-    dst_dir = Path(output_dir).resolve() if output_dir else src_dir.parent / f"{src_dir.name}_eco_fixed"
-    if dst_dir.exists():
-        shutil.rmtree(dst_dir)
-    shutil.copytree(src_dir, dst_dir)
+    dst_dir, ts = _prepare_safe_eco_copy(src_dir, output_dir, "eco_fixed")
 
     cli_script = generate_cli_eco_js(eco_plan)
     script_path = dst_dir / ".pinbridge_eco_cli.js"

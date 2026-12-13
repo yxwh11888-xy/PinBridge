@@ -409,16 +409,29 @@ def parse_bringup_serial_log(ir: SemanticNetlistIR, raw_log: str) -> dict[str, A
         if pb.bus_type == "I2C" and pb.i2c_address:
             expected_i2c.append((pb.designator, pb.device_name, pb.i2c_address.upper()))
 
-    found_addrs = {f"0X{m.upper()}" for m in re.findall(r"(?:0x)([0-9a-fA-F]{2})\b", text)}
-    # Also parse explicit PinBridge smoke-test PASS/FAIL lines
-    pass_lines = re.findall(r"\[PASS\][^\r\n]*", text)
-    fail_lines = re.findall(r"\[FAIL\][^\r\n]*", text)
+    # Parse lines explicitly — ONLY treat addresses on positive ACK/FOUND/[PASS] lines as confirmed!
+    # Never treat NACK / [FAIL] / scanning-prompt lines ("Expecting 0x3C...") as a passing ACK!
+    pass_lines: list[str] = []
+    fail_lines: list[str] = []
+    acked_addrs: set[str] = set()
+    _neg_tokens = ("[FAIL]", "NACK", "TIMEOUT", "NOT FOUND", "MISSING", "ERROR", "FAIL:", "NO DEVICE")
+    _pos_tokens = ("[PASS]", "ACK", "FOUND", "ONLINE", "DETECTED", "RESPONDED", "OK:")
+    for raw_ln in text.splitlines():
+        up_ln = raw_ln.upper()
+        if "[FAIL]" in up_ln:
+            fail_lines.append(raw_ln)
+        if "[PASS]" in up_ln:
+            pass_lines.append(raw_ln)
+        has_neg = any(t in up_ln for t in _neg_tokens)
+        has_pos = any(t in up_ln for t in _pos_tokens)
+        if has_pos and not has_neg:
+            for m in re.findall(r"0x([0-9a-fA-F]{2})\b", raw_ln, re.IGNORECASE):
+                acked_addrs.add(f"0X{m.upper()}")
 
     peripheral_checks: list[dict[str, Any]] = []
     for desig, dname, addr in expected_i2c:
         addr_clean = addr.upper()
-        explicit_fail = any(addr_clean in ln.upper() for ln in fail_lines)
-        explicit_pass = any(addr_clean in ln.upper() for ln in pass_lines)
+        explicit_fail = any(re.search(rf"\b{re.escape(addr_clean)}\b", ln, re.IGNORECASE) for ln in fail_lines)
         if explicit_fail:
             peripheral_checks.append(
                 {
@@ -437,7 +450,7 @@ def parse_bringup_serial_log(ir: SemanticNetlistIR, raw_log: str) -> dict[str, A
                     "root_cause": "检查该器件供电是否到 3.3V、SDA/SCL 是否接反、4.7kΩ 上拉电阻是否焊牢以及 ADDR 地址脚电平。",
                 }
             )
-        elif explicit_pass or addr_clean in found_addrs:
+        elif addr_clean in acked_addrs:
             peripheral_checks.append(
                 {
                     "designator": desig,
@@ -454,19 +467,27 @@ def parse_bringup_serial_log(ir: SemanticNetlistIR, raw_log: str) -> dict[str, A
                     "device": dname,
                     "expected": addr_clean,
                     "status": "MISSING",
-                    "note": f"日志中未出现预期地址 {addr_clean}，可能未执行 I2C 扫描或器件未响应。",
+                    "note": f"日志中未检出地址 {addr_clean} 的明确 ACK/FOUND 应答（不得放行）。",
                 }
             )
 
     boot_banner_ok = bool(re.search(r"pinbridge|smoke\s*test|bring-?up|boot|ready|\[pass\]", low))
     crit_cnt = sum(1 for d in diagnostics if d["severity"] == "CRITICAL")
     missing_cnt = sum(1 for p in peripheral_checks if p["status"] == "MISSING")
-    passed = bool(text.strip()) and crit_cnt == 0 and (len(pass_lines) > 0 or (boot_banner_ok and missing_cnt == 0))
+    # Strict verification gate: zero critical faults AND zero missing expected peripherals AND positive evidence!
+    passed = (
+        bool(text.strip())
+        and crit_cnt == 0
+        and missing_cnt == 0
+        and (len(pass_lines) > 0 or (boot_banner_ok and len(expected_i2c) == 0))
+    )
 
     if not text.strip():
         summary = "尚未收到串口日志：请插上开发板烧录自检固件后读取串口，或粘贴串口输出 / 点击演示日志。"
     elif passed:
         summary = f"首板通电与烧录串口验收通过！检出 {len(pass_lines)} 条 [PASS] 项，{len(peripheral_checks)} 个预期总线外设全部正常应答，0 项电源/启动异常。"
+    elif crit_cnt == 0 and missing_cnt > 0:
+        summary = f"串口验收未通过：仍有 {missing_cnt}/{len(expected_i2c)} 个原理图预期 I2C 外设未收到实测 ACK 应答，请核对接线、供电与地址脚！"
     else:
         summary = f"串口验收拦截到 {crit_cnt} 项硬件通电/启动/通信故障（{missing_cnt} 项预期外设未检出），请按下方根因排查！"
 

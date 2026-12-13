@@ -11,10 +11,12 @@ import zipfile
 import zlib
 from pathlib import Path
 
+from pinbridge import __version__
+
 ROOT = Path(__file__).resolve().parents[1]
 EXT_DIR = ROOT / "extensions" / "lceda-pro-extension"
 DIST_DIR = ROOT / "dist"
-VERSION = "0.2.0"
+VERSION = __version__
 
 
 def _render_brand_logo_png(out_path: Path, size: int = 128) -> None:
@@ -163,6 +165,7 @@ def build_windows_quickstart_zip(eext_path: Path) -> Path:
         "src",
         "chips",
         "examples",
+        "skills",
         "config",
         "docs",
         "scripts",
@@ -172,18 +175,18 @@ def build_windows_quickstart_zip(eext_path: Path) -> Path:
     skip_parts = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".git", ".venv", ".pinbridge_tmp"}
 
     guide_txt = (
-        "PinBridge v0.1.0 — Windows 零门槛快速上手说明\n"
-        "==================================================\n\n"
-        "一、双击启动可视化工作台\n"
+        f"PinBridge v{VERSION} — Windows 零门槛快速上手说明（需 Python 3.11+）\n"
+        "============================================================\n\n"
+        "一、双击启动可视化工作台与 AI Agent\n"
         "  1. 解压本压缩包到任意不含特殊符号的文件夹（例如 D:\\PinBridge）。\n"
         "  2. 直接双击【PinBridge-一键启动.bat】。\n"
-        "  3. 首次运行会自动创建隔离环境并安装依赖（约 30 秒），完成后自动打开浏览器 http://127.0.0.1:8765。\n\n"
+        "  3. 首次运行会自动校验 Python 3.11+、创建隔离环境并安装依赖，完成后自动打开 http://127.0.0.1:8765。\n\n"
         "二、安装嘉立创EDA专业版扩展插件（推荐）\n"
         "  1. 打开嘉立创EDA专业版（v4.1.126+），点击顶部菜单：设置 → 扩展 → 扩展管理器。\n"
-        "  2. 点击【导入】，选择本目录中的 pinbridge-lceda-extension-v0.1.0.eext。\n"
+        f"  2. 点击【导入】，选择本目录中的 pinbridge-lceda-extension-v{VERSION}.eext。\n"
         "  3. 启用后顶部菜单栏会出现【PinBridge】菜单，一键体检当前工程、反审代码或导出 A4 评审报告。\n\n"
-        "三、接入 Antigravity / Cursor / Claude Code / Codex / Trae 等 AI 客户端（MCP）\n"
-        "  详见 docs/MCP_INTEGRATION_GUIDE.md。\n"
+        "三、接入 Antigravity / Cursor / Claude Code / Codex / Trae 等 AI 客户端（13 工具 MCP + SKILL.md）\n"
+        "  详见 docs/MCP_INTEGRATION_GUIDE.md 与 skills/pinbridge/SKILL.md。\n"
     )
 
     with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -201,9 +204,15 @@ def build_windows_quickstart_zip(eext_path: Path) -> Path:
             for fp in sorted(dpath.rglob("*")):
                 if not fp.is_file():
                     continue
-                if any(part in skip_parts for part in fp.parts):
+                if any(part in skip_parts or part.endswith(".egg-info") for part in fp.parts):
                     continue
-                if fp.name == ".env" or fp.suffix.lower() in (".pyc", ".pyo"):
+                low_name = fp.name.lower()
+                if (
+                    low_name == ".env"
+                    or low_name.startswith(".env.")
+                    or low_name == "providers.local.yaml"
+                    or fp.suffix.lower() in (".pyc", ".pyo", ".key", ".pem", ".epro2")
+                ):
                     continue
                 zf.write(fp, arcname=f"{prefix}/{fp.relative_to(ROOT).as_posix()}")
     return out_zip

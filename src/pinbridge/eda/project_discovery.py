@@ -169,22 +169,40 @@ def discover_local_projects(
 
 
 def extract_uploaded_eprj3_zip(zip_bytes: bytes, filename: str, dest_root: Path) -> Path:
-    """Safely extract an uploaded .zip containing a .eprj3 folder project (Zip-Slip protected)."""
-    safe_stem = "".join(ch if ch.isalnum() or ch in ("_", "-") else "_" for ch in Path(filename).stem) or "uploaded_board"
-    target_dir = (dest_root / safe_stem).resolve()
-    if target_dir.exists():
-        shutil.rmtree(target_dir)
-    target_dir.mkdir(parents=True, exist_ok=True)
-
+    """Safely extract an uploaded .zip/.epro2 archive (strict Path.is_relative_to Zip-Slip + size/entry guard)."""
     import io
 
+    max_entries = 600
+    max_total_bytes = 80 * 1024 * 1024  # 80 MB zip-bomb cap
+
+    safe_stem = "".join(ch if ch.isalnum() or ch in ("_", "-") else "_" for ch in Path(filename).stem) or "uploaded_board"
+    base_root = dest_root.resolve()
+    target_dir = (base_root / safe_stem).resolve()
+    if not target_dir.is_relative_to(base_root):
+        raise ValueError(f"非法工程文件名（路径越界拦截）: {filename}")
+
     with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
-        for member in zf.infolist():
-            if member.is_dir():
-                continue
-            member_path = (target_dir / member.filename).resolve()
-            if not str(member_path).startswith(str(target_dir)):
+        infos = [m for m in zf.infolist() if not m.is_dir()]
+        if len(infos) > max_entries:
+            raise ValueError(f"压缩包条目数过多（{len(infos)} > {max_entries}），已拦截防 Zip-Bomb。")
+        total_uncompressed = sum(max(0, m.file_size) for m in infos)
+        if total_uncompressed > max_total_bytes:
+            raise ValueError(f"压缩包解压总大小超限（{total_uncompressed // (1024 * 1024)} MB > 80 MB），已拦截。")
+        # Pre-validate EVERY member path BEFORE touching disk (atomic safety!)
+        validated: list[tuple[zipfile.ZipInfo, Path]] = []
+        for member in infos:
+            norm_name = member.filename.replace("\\", "/")
+            if norm_name.startswith("/") or (len(norm_name) >= 2 and norm_name[1] == ":"):
+                raise ValueError(f"检测到绝对路径（Zip-Slip 拦截）: {member.filename}")
+            member_path = (target_dir / norm_name).resolve()
+            if not member_path.is_relative_to(target_dir):
                 raise ValueError(f"检测到非法压缩包路径（Zip-Slip 拦截）: {member.filename}")
+            validated.append((member, member_path))
+
+        if target_dir.exists():
+            shutil.rmtree(target_dir)
+        target_dir.mkdir(parents=True, exist_ok=True)
+        for member, member_path in validated:
             member_path.parent.mkdir(parents=True, exist_ok=True)
             with zf.open(member, "r") as src, open(member_path, "wb") as dst:
                 shutil.copyfileobj(src, dst)

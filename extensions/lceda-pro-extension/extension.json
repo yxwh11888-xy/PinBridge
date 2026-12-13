@@ -2,8 +2,8 @@
   "name": "pinbridge-lceda-extension",
   "uuid": "7a4b9c2e8f1d4a309e6b5c1d2e3f4a88",
   "displayName": "PinBridge 软硬协同防炸板助手",
-  "description": "一键直连 PinBridge Studio：原理图防炸板/通电与烧录通道体检、真机 SCH_Source* ECO 自动改线、一键烧录与串口验收、固件代码反向审计与可打印 A4 打样前评审报告。",
-  "version": "0.2.0",
+  "description": "一键直连 PinBridge Studio v0.3.0：神经符号 AI Agent 软硬闭环、原理图防炸板/通电与烧录体检、自然语言受控 ECO 改线、AI 外设驱动自愈合成、串口冒烟验收与可打印 A4 评审报告。",
+  "version": "0.3.0",
   "publisher": "PinBridge Team",
   "engines": {
     "eda": "^2.2.0"
@@ -45,7 +45,7 @@
           },
           {
             "id": "pb_about_home",
-            "title": "关于 PinBridge (v0.2.0)",
+            "title": "关于 PinBridge (v0.3.0)",
             "registerFn": "showAbout"
           }
         ]
@@ -83,7 +83,7 @@
           },
           {
             "id": "pb_about_sch",
-            "title": "关于 PinBridge (v0.2.0)",
+            "title": "关于 PinBridge (v0.3.0)",
             "registerFn": "showAbout"
           }
         ]

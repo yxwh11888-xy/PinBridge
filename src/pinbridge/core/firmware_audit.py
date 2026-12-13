@@ -208,14 +208,32 @@ def audit_firmware_against_schematic(
             if not net.startswith("NC") and (len(ir.nets.get(net, [])) > 1 or not net.startswith("NET_")):
                 wired_mcu_pins.add(pname)
 
-    # 1. Extract candidate (line_no, symbol_name, raw_pin_value) bindings
+    # 0. Preprocess C/C++ source: strip /* ... */ block comments (preserving line numbers) and #if 0 ... #endif blocks!
+    def _strip_block_comments_keep_lines(src: str) -> str:
+        return re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), src, flags=re.DOTALL)
+
+    cleaned_src = _strip_block_comments_keep_lines(code_text)
+
+    # 1. Extract candidate (line_no, symbol_name, raw_pin_value) bindings + resolve simple macro aliases
     extracted: list[tuple[int, str, str]] = []
     cubemx_pins: dict[str, tuple[int, str]] = {}
     cubemx_ports: dict[str, str] = {}
-    for idx, line in enumerate(code_text.splitlines(), start=1):
+    raw_macros: dict[str, str] = {}
+    if0_depth = 0
+    for idx, line in enumerate(cleaned_src.splitlines(), start=1):
         # Strip inline // comments
         clean = line.split("//", 1)[0]
-        if not clean.strip():
+        stripped = clean.strip()
+        if not stripped:
+            continue
+        if re.match(r"^#\s*if\s+0\b", stripped):
+            if0_depth += 1
+            continue
+        if if0_depth > 0:
+            if re.match(r"^#\s*if", stripped):
+                if0_depth += 1
+            elif re.match(r"^#\s*endif\b", stripped):
+                if0_depth -= 1
             continue
 
         cp = _CUBEMX_PIN_RE.match(clean)
@@ -230,6 +248,7 @@ def audit_firmware_against_schematic(
         m = _DEFINE_RE.match(clean) or _CONST_RE.match(clean) or _SDKCFG_RE.match(clean)
         if m:
             sym, raw_val = m.group(1), m.group(2)
+            raw_macros[sym] = raw_val
             sym_up = sym.upper()
             if any(ig in sym_up for ig in _IGNORE_NAME_HINTS):
                 continue
@@ -239,8 +258,16 @@ def audit_firmware_against_schematic(
 
         wb = _WIRE_BEGIN_RE.search(clean)
         if wb:
-            extracted.append((idx, "Wire.begin(SDA)", wb.group(1)))
-            extracted.append((idx, "Wire.begin(SCL)", wb.group(2)))
+            sda_arg = raw_macros.get(wb.group(1), wb.group(1))
+            scl_arg = raw_macros.get(wb.group(2), wb.group(2))
+            extracted.append((idx, "Wire.begin(SDA)", sda_arg))
+            extracted.append((idx, "Wire.begin(SCL)", scl_arg))
+
+    # Resolve 1-level alias indirection (e.g. #define MY_PIN 17; #define OLED_SDA MY_PIN)
+    resolved_extracted: list[tuple[int, str, str]] = []
+    for line_no, sym, rval in extracted:
+        resolved_extracted.append((line_no, sym, raw_macros.get(rval, rval)))
+    extracted = resolved_extracted
 
     # Pair STM32CubeMX *_Pin + *_GPIO_Port macros into canonical P<Port><Num> (e.g. PB6)
     for prefix, (line_no, pin_num) in cubemx_pins.items():
@@ -329,10 +356,11 @@ def audit_firmware_against_schematic(
     danger_cnt = sum(1 for i in issues if i.code == "FW-DANGER-002")
     warn_cnt = sum(1 for i in issues if i.severity == "WARNING")
     crit_cnt = sum(1 for i in issues if i.severity == "CRITICAL")
-    passed = crit_cnt == 0
+    # Never mark empty / zero-binding source code as passed!
+    passed = bool(extracted) and crit_cnt == 0
 
     if not extracted:
-        summary = "未在输入代码中提取到可识别的 GPIO/引脚宏定义，请粘贴 board_pins.h / main.c / sdkconfig 内容。"
+        summary = "未验证（未提取到有效引脚绑定）：请粘贴 board_pins.h / main.c / sdkconfig 中的引脚宏或 Wire.begin 调用。"
     elif passed:
         summary = f"反向审计通过：共核验 {len(extracted)} 条引脚绑定，{len(matched_items)} 项与原理图 100% 吻合，0 项致命漂移（{warn_cnt} 条提示）。"
     else:

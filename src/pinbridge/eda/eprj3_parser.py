@@ -42,12 +42,16 @@ def parse_record_stream(text: str) -> list[dict[str, Any]]:
             head = json.loads(head_str)
         except json.JSONDecodeError:
             continue
+        if not isinstance(head, dict):
+            continue
         body: Any = None
         if rest.strip():
             try:
                 body = json.loads(rest)
             except json.JSONDecodeError:
                 body = {}
+        if body is not None and not isinstance(body, dict):
+            body = {}
         rec = {"head": head, "body": body if body is not None else {}, "deleted": body is None}
         if head.get("type") == "DOCHEAD":
             current_doc = {"dochead": rec["body"], "records": []}
@@ -143,14 +147,24 @@ def _detect_peripheral_bus(comp: ComponentInfo, mcu_pins_by_net: dict[str, list[
 
     i2c_addr = None
     if bus == "I2C":
+        # Inspect actual hardware address-select pin (SA0 / ADDR / AD0 / SDO / DC) when wired to VCC vs GND!
+        def _addr_pin_is_high(pin_names: tuple[str, ...]) -> bool:
+            for p_k, p_net in comp.pins.items():
+                pk_up = p_k.upper().strip()
+                if pk_up in pin_names or any(pk_up.startswith(f"{pn}_") or pk_up.endswith(f"/{pn}") for pn in pin_names):
+                    nu = (p_net or "").strip().upper().lstrip("+")
+                    if any(nu == t or nu.startswith(t) for t in ("3V3", "3.3V", "VCC", "VDD", "5V", "VIO", "1V8")):
+                        return True
+            return False
+
         if "SSD1306" in dev_up or "OLED" in dev_up:
-            i2c_addr = "0x3C"
+            i2c_addr = "0x3D" if _addr_pin_is_high(("SA0", "ADDR", "DC", "D/C")) else "0x3C"
         elif "SHT30" in dev_up or "SHT31" in dev_up:
-            i2c_addr = "0x44"
+            i2c_addr = "0x45" if _addr_pin_is_high(("ADDR", "AD0")) else "0x44"
         elif "BME280" in dev_up or "BMP280" in dev_up:
-            i2c_addr = "0x76"
-        elif "MPU6050" in dev_up:
-            i2c_addr = "0x68"
+            i2c_addr = "0x77" if _addr_pin_is_high(("SDO", "ADDR", "SA0")) else "0x76"
+        elif "MPU6050" in dev_up or "ICM20948" in dev_up:
+            i2c_addr = "0x69" if _addr_pin_is_high(("AD0", "SDO", "ADDR")) else "0x68"
 
     return PeripheralBinding(
         designator=comp.designator,

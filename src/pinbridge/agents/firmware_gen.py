@@ -88,7 +88,12 @@ build_flags =
     i2c_sda_macro: str | None = None
     i2c_scl_macro: str | None = None
     i2c_expected_addrs: list[tuple[str, str]] = []
-    gpio_smoke_macros: list[tuple[str, str]] = []
+    gpio_out_macros: list[tuple[str, str]] = []
+    gpio_in_macros: list[tuple[str, str]] = []
+    _input_hints = ("KEY", "BTN", "BUTTON", "SW", "IRQ", "INT", "DET", "DETECT", "SENSE", "ECHO", "FAULT", "STAT", "PG", "READY")
+
+    def _c_escape(raw: str) -> str:
+        return raw.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ").replace("\r", "")
 
     for pb in ir.peripherals:
         prefix = re.sub(r"[^A-Za-z0-9]+", "_", f"{pb.designator}_{pb.bus_type}").upper()
@@ -105,7 +110,13 @@ build_flags =
                 if "SCL" in sig_clean and not i2c_scl_macro:
                     i2c_scl_macro = macro
             elif pb.bus_type in ("PWM", "GPIO", "WS2812"):
-                gpio_smoke_macros.append((macro, f"{pb.designator}.{sig} ({mpin})"))
+                ctx_up = f"{pb.designator} {pb.device_name} {sig} {net_n}".upper()
+                is_input_sig = any(tok in ctx_up for tok in _input_hints)
+                pin_spec = (chip.get("pins") or {}).get(mpin, {})
+                if is_input_sig or pin_spec.get("direction") == "input_only":
+                    gpio_in_macros.append((macro, f"{pb.designator}.{sig} ({mpin})"))
+                else:
+                    gpio_out_macros.append((macro, f"{pb.designator}.{sig} ({mpin})"))
         if pb.bus_type == "I2C" and pb.i2c_address:
             i2c_expected_addrs.append((pb.designator, pb.i2c_address))
         pin_lines.append("")
@@ -126,15 +137,31 @@ void pinbridge_user_loop();
     i2c_init_code = ""
     if i2c_sda_macro and i2c_scl_macro:
         if family == "esp32":
-            i2c_init_code = f"    Wire.begin({i2c_sda_macro}, {i2c_scl_macro});\n    Serial.println(\"[BSP] I2C initialized\");"
+            i2c_init_code = f"    Wire.begin({i2c_sda_macro}, {i2c_scl_macro});\n    Serial.println(\"[BSP] I2C initialized (ESP32 explicit SDA/SCL)\");"
+        elif family in ("stm32", "rp2040"):
+            i2c_init_code = (
+                f"    Wire.setSDA({i2c_sda_macro});\n"
+                f"    Wire.setSCL({i2c_scl_macro});\n"
+                f"    Wire.begin();\n"
+                f"    Serial.println(\"[BSP] I2C initialized (explicit SDA/SCL remapped)\");"
+            )
         else:
-            i2c_init_code = "    Wire.begin();\n    Serial.println(\"[BSP] I2C initialized (default HW pins)\");"
+            i2c_init_code = (
+                f"    // Board I2C pins: SDA={i2c_sda_macro}, SCL={i2c_scl_macro}\n"
+                f"    Wire.begin();\n"
+                f"    Serial.println(\"[BSP] I2C initialized\");"
+            )
     else:
         i2c_init_code = "    Serial.println(\"[BSP] No I2C peripherals bound\");"
 
-    gpio_init_lines = "\n".join(
-        f"    pinMode({m}, OUTPUT);\n    digitalWrite({m}, LOW);" for m, _ in gpio_smoke_macros
-    )
+    gpio_init_parts = [
+        f"    pinMode({m}, OUTPUT);\n    digitalWrite({m}, LOW);" for m, _ in gpio_out_macros
+    ] + [
+        f"    pinMode({m}, INPUT_PULLUP); // Input/Button/IRQ safe init (never drive HIGH)" for m, _ in gpio_in_macros
+    ]
+    gpio_init_lines = "\n".join(gpio_init_parts)
+    safe_proj_c = _c_escape(ir.project_name)
+    safe_chip_c = _c_escape(str(chip["chip_id"]))
 
     bsp_cpp = f"""#include <Arduino.h>
 #include <Wire.h>
@@ -144,10 +171,10 @@ void pinbridge_user_loop();
 void pinbridge_bsp_init() {{
     Serial.begin(115200);
     delay(200);
-    Serial.println("\\n=== PinBridge BSP Init: {ir.project_name} ({chip['chip_id']}) ===");
+    Serial.println("\\n=== PinBridge BSP Init: {safe_proj_c} ({safe_chip_c}) ===");
 {i2c_init_code}
 {gpio_init_lines}
-    Serial.println("[BSP] All safe GPIO outputs initialized LOW");
+    Serial.println("[BSP] All safe GPIO outputs initialized LOW and inputs INPUT_PULLUP");
 }}
 """
     (out / "src" / "bsp_init.cpp").write_text(bsp_cpp, encoding="utf-8")
@@ -156,7 +183,7 @@ void pinbridge_bsp_init() {{
     # 4. src/smoke_test.cpp (上电冒烟自检固件)
     i2c_scan_code = ""
     if i2c_sda_macro and i2c_scl_macro:
-        expected_str = ", ".join(f"{d}@{a}" for d, a in i2c_expected_addrs) or "any"
+        expected_str = _c_escape(", ".join(f"{d}@{a}" for d, a in i2c_expected_addrs) or "any")
         i2c_scan_code = f"""    Serial.println("[SMOKE] Scanning I2C bus (expected: {expected_str})...");
     int found = 0;
     for (uint8_t addr = 1; addr < 127; addr++) {{
@@ -174,11 +201,16 @@ void pinbridge_bsp_init() {{
     else:
         i2c_scan_code = '    Serial.println("[SMOKE] Skip I2C scan (no I2C devices).");'
 
-    gpio_toggle_code = "\n".join(
-        f'    Serial.println("[SMOKE] Safe pulse check -> {desc}");\n'
+    gpio_toggle_lines = [
+        f'    Serial.println("[SMOKE] Safe output pulse check -> {_c_escape(desc)}");\n'
         f"    digitalWrite({m}, HIGH); delay(50); digitalWrite({m}, LOW);"
-        for m, desc in gpio_smoke_macros
-    )
+        for m, desc in gpio_out_macros
+    ] + [
+        f'    Serial.print("[SMOKE] Input level check -> {_c_escape(desc)} = ");\n'
+        f"    Serial.println(digitalRead({m}));"
+        for m, desc in gpio_in_macros
+    ]
+    gpio_toggle_code = "\n".join(gpio_toggle_lines)
 
     smoke_cpp = f"""#include <Arduino.h>
 #include <Wire.h>

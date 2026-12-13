@@ -1,5 +1,5 @@
 /**
- * PinBridge — JLCEDA Pro / EasyEDA Pro Extension Entry (v0.1.0)
+ * PinBridge — JLCEDA Pro / EasyEDA Pro Extension Entry (v0.3.0)
  * Connects the active JLCEDA Pro Schematic/PCB editor to local PinBridge Studio (http://127.0.0.1:8765).
  */
 (function (root, factory) {
@@ -117,22 +117,24 @@
 
   async function openReviewReport() {
     var projPath = await _resolveActiveProjectPath();
-    var target = projPath
-      ? STUDIO_BASE + '/api/report/html?project_path=' + encodeURIComponent(projPath)
-      : STUDIO_BASE + '/api/report/html?project_path=esp32s3_ai_badge';
-    _notify('正在生成打样前 A4 软硬评审报告...');
+    if (!projPath) {
+      _notify('未能自动定位当前打开的工程，请先在 PinBridge Studio 左侧选择或导入目标工程后再导出 A4 评审报告。');
+      await _openUrl(STUDIO_BASE + '/', 'PinBridge Studio — 请选择目标工程');
+      return;
+    }
+    var target = STUDIO_BASE + '/api/report/html?project_path=' + encodeURIComponent(projPath);
+    _notify('正在为当前工程生成打样前 A4 软硬评审报告...');
     await _openUrl(target, 'PinBridge 打样前评审报告');
   }
 
   function showAbout() {
     var text =
-      'PinBridge v0.2.0 — 面向嘉立创EDA专业版的软硬双向闭环 AI 助手\n\n' +
-      '• 14 款主流 MCU 硬约束体检 + 电源去耦 + Type-C CC 5.1kΩ / 复位 / CH340 烧录通道审计\n' +
-      '• 真机 SCH_Source* ECO 自动改线写回\n' +
-      '• 本机串口自动探测 + 一键烧录 + 115200bps 冒烟日志根因诊断\n' +
-      '• 反向固件代码 → 原理图一致性审计（支持 CubeMX / ESP-IDF / Arduino）\n' +
-      '• 一键导出可打印 A4 打样前软硬评审报告\n' +
-      '• 10 工具标准 MCP Server（支持 Antigravity / Cursor / Claude Code / Codex 等）\n\n' +
+      'PinBridge v0.3.0 — 面向嘉立创EDA专业版的神经符号软硬协同 AI Agent\n\n' +
+      '• 17 款主流/国产 MCU + 20 项确定性硬规则（防炸板 / Type-C 5.1kΩ / 复位 / CH340 V3 / USB D+/D- / LDO / LED / 电容降额）\n' +
+      '• 内置多步 ReAct 自主协同 Agent + AI 外设业务驱动合成与反审自愈闭环\n' +
+      '• 开放式自然语言改板 ECO + 真机 SCH_Source* 自动改线写回\n' +
+      '• 本机串口自动探测 + 一键烧录 + 严格 I2C ACK 冒烟日志诊断\n' +
+      '• 13 工具标准 MCP Server + 标准 SKILL.md 生态包\n\n' +
       '使用前请先双击「PinBridge-一键启动.bat」启动本地工作台（http://127.0.0.1:8765）。\n' +
       '开源仓库：https://github.com/yxwh11888-xy/PinBridge';
     try {
@@ -141,7 +143,7 @@
         return;
       }
     } catch (_) {}
-    _notify('PinBridge v0.2.0 — https://github.com/yxwh11888-xy/PinBridge');
+    _notify('PinBridge v0.3.0 — https://github.com/yxwh11888-xy/PinBridge');
   }
 
   return {

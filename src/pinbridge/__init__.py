@@ -1,3 +1,3 @@
-"""PinBridge: 面向嘉立创EDA专业版的软硬双向闭环嵌入式开发 AI 助手。"""
+"""PinBridge: 面向嘉立创EDA专业版的神经符号软硬协同嵌入式开发 AI Agent。"""
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"

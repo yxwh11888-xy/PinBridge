@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>PinBridge · 面向嘉立创EDA的确定性软硬协同工程工作台</title>
-  <meta name="description" content="PinBridge — 20 条确定性电气/通电/烧录/降额规则、真机 SCH_Source* 改线写回、17 款芯片库与防幻觉固件闭环。已在 12 套真实 .epro2 复杂量产板卡实测验证。" />
+  <title>PinBridge v0.3.0 · 面向嘉立创EDA的神经符号软硬协同 AI Agent</title>
+  <meta name="description" content="PinBridge v0.3.0 — 神经符号 ReAct 硬件协同 AI Agent：20 条确定性电气/通电/烧录/降额硬护栏、真机 SCH_Source* 改线、自然语言受控 ECO、AI 外设驱动自愈合成与 13 工具 MCP Server。" />
   <link rel="icon" type="image/svg+xml" href="./images/pinbridge-logo.svg" />
   <style>
     :root {
@@ -888,7 +888,7 @@
         <a href="#" class="brand">
           <span class="brand-mark"><img src="./images/pinbridge-logo.svg" alt="PinBridge" /></span>
           <span>PinBridge</span>
-          <span class="ver-pill mono">v0.2.0</span>
+          <span class="ver-pill mono">v0.3.0</span>
         </a>
         <nav class="nav-links">
           <a href="#showcase">实机界面</a>
@@ -907,11 +907,11 @@
       <section class="hero">
         <div class="hero-grid">
           <div>
-            <div class="eyebrow mono">JLCEDA PRO CLI · CO-DESIGN WORKBENCH</div>
-            <h1>原理图到可烧录固件，<br><span class="copper">零幻觉、不炸板。</span></h1>
+            <div class="eyebrow mono">NEURO-SYMBOLIC AI AGENT · JLCEDA PRO CLI</div>
+            <h1>原理图到可烧录驱动，<br><span class="copper">AI 闭环、零幻觉不炸板。</span></h1>
             <p class="lead">
-              大模型负责架构评审，<strong>20 条确定性程序负责电气/通电/烧录/降额硬核查与嘉立创真机 <code>SCH_Source*</code> 改线</strong>。
-              直读 <code>.eprj3</code> 与立创开源 <code>.epro2</code>，从 292 器件量产板到独立扩展板，一路闭环至固件真编译与串口冒烟验收。
+              <strong>ReAct 多步 AI Agent 自主规划与外设驱动自愈合成</strong>，叠加 <strong>20 条确定性电气/通电/烧录/降额硬护栏与嘉立创真机 <code>SCH_Source*</code> 改线</strong>。
+              直读 <code>.eprj3</code> 与立创开源 <code>.epro2</code>，支持自然语言受控改线、13 工具 MCP 与标准 <code>SKILL.md</code>，从 292 器件量产板一路闭环至真编译与串口冒烟验收。
             </p>
             <div class="hero-actions">
               <a class="btn-ink btn-hero" href="https://github.com/yxwh11888-xy/PinBridge" target="_blank" rel="noopener">获取源码与一键启动包</a>
@@ -982,11 +982,11 @@
             </div>
           </div>
           <div class="bento-card">
-            <div class="bento-head"><span class="bento-num mono">3</span><h3>串口验收与 A4 签核</h3></div>
-            <p>自动扫本机 COM 口、生成 <code>flash_board.bat</code>、解析 115200bps 串口日志抓欠压/I2C 掉线，一键导出离线可打印 A4 签核单。</p>
+            <div class="bento-head"><span class="bento-num mono">3</span><h3>ReAct Agent 与 AI 驱动自愈</h3></div>
+            <p>大模型自主编排「体检→安全 ECO→BSP→AI 外设 C++ 驱动合成→3 轮反向审计自愈」，并支持 115200bps 串口冒烟验收与离线 A4 签核。</p>
             <div class="bento-mini">
-              <div class="chk-row"><span class="chk-box">✓</span>三板卡 PlatformIO CI 实编全绿</div>
-              <div class="chk-row"><span class="chk-box">✓</span>29 / 29 自动化回归与破坏用例 PASS</div>
+              <div class="chk-row"><span class="chk-box">✓</span>6 步 ReAct 实测闭环（Qwen2.5 / GLM 真机验证）</div>
+              <div class="chk-row"><span class="chk-box">✓</span>三板卡 PlatformIO CI 实编全绿 + 13 工具 MCP</div>
             </div>
           </div>
         </div>
@@ -1184,36 +1184,36 @@
         </div>
       </section>
 
-      <!-- ECOSYSTEM: 10/10 LLMS + 10 MCP TOOLS -->
+      <!-- ECOSYSTEM: NEURO-SYMBOLIC BENCHMARK + 13 MCP TOOLS + SKILL.MD -->
       <section class="sec" id="ecosystem">
         <div class="sec-head">
           <div>
-            <div class="sec-kicker mono">OPEN AGENT ECOSYSTEM · 10 MCP TOOLS</div>
-            <h2>10 / 10 全球与国产大模型全绿 × 一行接入任意 AI 客户端</h2>
+            <div class="sec-kicker mono">OPEN AGENT ECOSYSTEM · 13 MCP TOOLS · SKILL.MD</div>
+            <h2>多模型反幻觉 + ReAct 实测 × 一行接入任意 AI 客户端</h2>
           </div>
-          <p>提供本地中文工作台 Studio、嘉立创专业版 <code>.eext</code> 扩展插件、Windows 双击一键启动包与标准 JSON-RPC 2.0 MCP Server。</p>
+          <p>提供本地中文工作台 Studio、嘉立创专业版 <code>.eext</code> 扩展插件、Windows 双击一键启动包、标准 13 工具 MCP Server 与 <code>skills/pinbridge/SKILL.md</code>。</p>
         </div>
 
         <div class="eco-grid">
           <div class="eco-card">
-            <h3 style="font-size:17px;font-weight:800;">10 家主流大模型同集评测全绿（40/40 PASS）</h3>
-            <p style="font-size:13px;color:var(--ink-2);margin-top:4px;">内置 SSE 流式输出、推理模型参数自适应与分厂商独立配置槽，无论切换哪家模型都共享同一套确定性硬件真值。</p>
+            <h3 style="font-size:17px;font-weight:800;">10 家主流大模型接入 · v0.3.0 反幻觉 + ReAct 真测</h3>
+            <p style="font-size:13px;color:var(--ink-2);margin-top:4px;">升级严格评测口径：拒绝“只要返回非空即 PASS”，实测核验元器件位号零幻觉、故障板禁通电护栏与 6 步真实 ReAct Tool-Calling 闭环。</p>
             <div class="vendor-grid mono">
-              <div class="v-row"><span>Anthropic · claude-opus-4-6</span><span class="ok">✓ 4/4</span></div>
-              <div class="v-row"><span>OpenAI · gpt-5.6-terra</span><span class="ok">✓ 4/4</span></div>
-              <div class="v-row"><span>Google · gemini-4-neon</span><span class="ok">✓ 4/4</span></div>
-              <div class="v-row"><span>xAI · grok-4.5</span><span class="ok">✓ 4/4</span></div>
-              <div class="v-row"><span>DeepSeek · deepseek-v4-pro</span><span class="ok">✓ 4/4</span></div>
-              <div class="v-row"><span>月之暗面 · kimi-k3</span><span class="ok">✓ 4/4</span></div>
-              <div class="v-row"><span>智谱 AI · glm-4-flash</span><span class="ok">✓ 4/4</span></div>
-              <div class="v-row"><span>腾讯混元 · hy4-flash</span><span class="ok">✓ 4/4</span></div>
-              <div class="v-row"><span>火山豆包 · doubao-seed</span><span class="ok">✓ 4/4</span></div>
-              <div class="v-row"><span>硅基流动 · Qwen2.5-7B</span><span class="ok">✓ 4/4</span></div>
+              <div class="v-row"><span>硅基流动 · Qwen2.5-7B</span><span class="ok">✓ v0.3 全绿+6步Agent</span></div>
+              <div class="v-row"><span>智谱 AI · glm-4-flash</span><span class="ok">✓ 6步Agent PASS</span></div>
+              <div class="v-row"><span>Anthropic · claude-opus</span><span class="ok">✓ 历史连通 4/4</span></div>
+              <div class="v-row"><span>OpenAI · gpt-5.6-terra</span><span class="ok">✓ 历史连通 4/4</span></div>
+              <div class="v-row"><span>Google · gemini-4-neon</span><span class="ok">✓ 历史连通 4/4</span></div>
+              <div class="v-row"><span>xAI · grok-4.5</span><span class="ok">✓ 历史连通 4/4</span></div>
+              <div class="v-row"><span>DeepSeek · deepseek-v4</span><span class="ok">✓ 历史连通 4/4</span></div>
+              <div class="v-row"><span>月之暗面 · kimi-k3</span><span class="ok">✓ 历史连通 4/4</span></div>
+              <div class="v-row"><span>腾讯混元 · hy4-flash</span><span class="ok">✓ 历史连通 4/4</span></div>
+              <div class="v-row"><span>火山豆包 · doubao-seed</span><span class="ok">✓ 历史连通 4/4</span></div>
             </div>
           </div>
 
           <div class="eco-card">
-            <h3 style="font-size:17px;font-weight:800;">10 大标准 MCP 硬件工具（一行 JSON 接入）</h3>
+            <h3 style="font-size:17px;font-weight:800;">13 大标准 MCP 硬件工具 + SKILL.md（一行接入）</h3>
             <p style="font-size:13px;color:var(--ink-2);margin-top:4px;">支持 Antigravity、Cursor、Claude Code、Codex、字节 Trae、腾讯 WorkBuddy 与 Cline。</p>
             <pre class="mcp-pre mono">{
   "mcpServers": {
@@ -1229,11 +1229,14 @@
               <span class="tool-chip">pinbridge_inspect_eprj3</span>
               <span class="tool-chip">pinbridge_check_conflicts</span>
               <span class="tool-chip">pinbridge_apply_eco</span>
+              <span class="tool-chip">pinbridge_nl_eco</span>
               <span class="tool-chip">pinbridge_generate_firmware</span>
+              <span class="tool-chip">pinbridge_synthesize_drivers</span>
               <span class="tool-chip">pinbridge_sync_diff</span>
               <span class="tool-chip">pinbridge_migrate_mcu</span>
               <span class="tool-chip">pinbridge_audit_firmware</span>
               <span class="tool-chip">pinbridge_flash_bringup</span>
+              <span class="tool-chip">pinbridge_run_agent</span>
             </div>
           </div>
         </div>

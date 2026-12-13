@@ -1073,7 +1073,7 @@
     <div class="rail-scroll">
       <div class="rail-sec">
         <span>验证套件 (<span id="sbSuiteCount">0</span>)</span>
-        <span class="mono" id="sbChipBadge">14 MCU</span>
+        <span class="mono" id="sbChipBadge">17 MCU</span>
       </div>
       <div id="sbSuiteList"></div>
 
@@ -1125,6 +1125,7 @@
           <svg class="ic" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
           评审报告
         </button>
+        <button class="btn" onclick="showDockTab('agent')">AI Agent</button>
         <button class="btn" onclick="runAiAdvise()">AI 评审</button>
         <button class="btn btn-icon" onclick="openDrawer()" title="模型与评测设置" aria-label="设置">
           <svg class="ic" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
@@ -1215,7 +1216,8 @@
           <button class="dock-tab" data-tab="flash" onclick="openDockTab('flash', this); loadFlashPlan();">烧录与串口</button>
           <button class="dock-tab" data-tab="diff" onclick="openDockTab('diff', this)">改版迁移</button>
           <button class="dock-tab" data-tab="cli" onclick="openDockTab('cli', this)">嘉立创 CLI</button>
-          <button class="dock-tab" data-tab="mcp" onclick="openDockTab('mcp', this); loadMcpInfo();">MCP (10)</button>
+          <button class="dock-tab" data-tab="mcp" onclick="openDockTab('mcp', this); loadMcpInfo();">MCP (13)</button>
+          <button class="dock-tab" data-tab="agent" onclick="openDockTab('agent', this)">AI Agent 闭环</button>
           <button class="dock-tab" data-tab="ai" onclick="openDockTab('ai', this)">AI 评审</button>
         </div>
         <button class="btn btn-soft" style="height:28px;padding:0 12px;font-size:11.5px;" onclick="toggleDock()">
@@ -1314,6 +1316,21 @@
           </div>
           <pre class="code-box mono" id="mcpConfigViewer" style="max-height:110px;">加载中...</pre>
           <div class="mcp-grid" id="mcpToolsGrid"></div>
+        </div>
+
+        <div id="pane_agent" style="display:none;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1;min-width:260px;">
+              <input id="agentGoalInput" class="inp" style="flex:1;min-width:220px;height:30px;" value="请完成当前工程的全套防炸板体检、ECO自动改线修复、底层BSP固件与真实外设应用驱动自愈合成，并输出评审报告" placeholder="输入自然语言协同目标或改线指令（如：把 U2 的 SDA 改接到空余引脚）..." />
+              <button class="btn btn-accent" style="height:30px;" onclick="runCoDesignAgent()">启动 ReAct Agent 闭环</button>
+              <button class="btn btn-soft" style="height:30px;" onclick="runSynthDriversOnly()">AI 合成外设驱动 (自愈)</button>
+              <button class="btn btn-soft" style="height:30px;" onclick="runNlEcoPrompt()">NL 自然语言改线</button>
+            </div>
+            <span id="agentMetaBadge" class="mono" style="font-size:11px;color:var(--text-3);">Neuro-Symbolic Agent</span>
+          </div>
+          <div id="agentTrajectoryBox" style="max-height:200px;overflow-y:auto;padding:10px 12px;border-radius:14px;background:var(--card-sub);font-size:12px;line-height:1.6;">
+            点击【启动 ReAct Agent 闭环】让大模型自主编排「硬件防炸板体检 → 安全护栏 ECO 改线 → 底层 BSP 生成 → AI 驱动代码自愈合成 → 报告归档」多步工具调用轨迹；或点击【NL 自然语言改线】用一句话安全修改引脚。
+          </div>
         </div>
 
         <div id="pane_ai" style="display:none;">
@@ -1543,7 +1560,7 @@ function openDockTab(name, el) {
   document.querySelectorAll(".dock-tab").forEach(t => t.classList.remove("active"));
   if (el) el.classList.add("active");
   else document.querySelector(`.dock-tab[data-tab="${name}"]`)?.classList.add("active");
-  ["checklist", "code", "audit", "flash", "diff", "cli", "mcp", "ai"].forEach(k => {
+  ["checklist", "code", "audit", "flash", "diff", "cli", "mcp", "agent", "ai"].forEach(k => {
     const pane = document.getElementById("pane_" + k);
     if (pane) pane.style.display = (k === name) ? "block" : "none";
   });
@@ -1555,7 +1572,7 @@ function showDockTab(name) {
   state.activeDockTab = name;
   document.querySelectorAll(".dock-tab").forEach(t => t.classList.remove("active"));
   document.querySelector(`.dock-tab[data-tab="${name}"]`)?.classList.add("active");
-  ["checklist", "code", "audit", "flash", "diff", "cli", "mcp", "ai"].forEach(k => {
+  ["checklist", "code", "audit", "flash", "diff", "cli", "mcp", "agent", "ai"].forEach(k => {
     const pane = document.getElementById("pane_" + k);
     if (pane) pane.style.display = (k === name) ? "block" : "none";
   });
@@ -1586,7 +1603,7 @@ async function init() {
   } else if (def) {
     selectProject(def.name);
   }
-  if (qTab && ["checklist", "code", "audit", "flash", "diff", "cli", "mcp", "ai"].includes(qTab)) {
+  if (qTab && ["checklist", "code", "audit", "flash", "diff", "cli", "mcp", "agent", "ai"].includes(qTab)) {
     setTimeout(() => {
       showDockTab(qTab);
       if (qTab === "mcp") loadMcpInfo();
@@ -1801,7 +1818,10 @@ function loadCustomProj() {
   selectProject(p);
 }
 
+let _analyzeReqSeq = 0;
+
 async function selectProject(proj) {
+  const reqSeq = ++_analyzeReqSeq;
   state.currentProject = proj;
   document.querySelectorAll(".nav-item").forEach(b => b.classList.remove("active"));
   document.getElementById("sb_" + proj)?.classList.add("active");
@@ -1814,6 +1834,7 @@ async function selectProject(proj) {
     body: JSON.stringify({ project_path: proj }),
   });
   const data = await res.json();
+  if (reqSeq !== _analyzeReqSeq) return; // Drop stale out-of-order response
   if (!res.ok) { showToast(data.detail || "工程解析失败"); return; }
 
   state.ir = data.ir;
@@ -1838,7 +1859,8 @@ function renderWorkspace() {
   const badge = document.getElementById("gateBadge");
   if (check.passed) {
     badge.className = "gate-pill ok";
-    badge.innerHTML = `${SVG_CHECK} 已通过 · 0 冲突`;
+    const warnSuffix = check.warning_count > 0 ? ` · ${check.warning_count} 警示` : "";
+    badge.innerHTML = `${SVG_CHECK} 已通过 · 0 致命${warnSuffix}`;
   } else {
     badge.className = "gate-pill err";
     badge.innerHTML = `${SVG_ALERT} 已拦截 · ${check.critical_count} 项冲突`;
@@ -2278,9 +2300,12 @@ async function runFix(preferLiveCli = true) {
 
   const isLive = data.eco.mode === "live_lceda_cli";
   const isScriptOnly = data.eco.mode === "eco_script_only";
+  const isClean = data.eco.mode === "already_clean";
   document.getElementById("cliViewer").textContent =
     (isLive ? "// [LIVE] JLCEDA Pro SCH_Source* OK\n\n" : (isScriptOnly ? `// [ECO SCRIPT] ${data.eco.message}\n\n` : `// [ECO] ${data.eco.mode}\n\n`)) + data.cli_js;
-  if (isScriptOnly) {
+  if (isClean) {
+    showToast("工程已通过全部电气门禁，无需修复");
+  } else if (isScriptOnly) {
     showDockTab("cli");
     showToast("已为只读 .epro2 工程生成可执行的嘉立创 ECO 修复脚本");
   } else {
@@ -2321,7 +2346,12 @@ async function runBuild(doCompile, silent = false) {
   renderCodePills();
   if (!silent) {
     showDockTab("code");
-    showToast(doCompile ? `编译完成 (exit=${data.build.compile_exit_code})` : "固件与软硬交接表已生成");
+    if (doCompile) {
+      const ec = data.build.compile_exit_code;
+      showToast(ec === 0 ? "PlatformIO 实编通过 (exit=0)" : `PlatformIO 编译失败 (exit=${ec})，请查看 platformio.log`);
+    } else {
+      showToast("固件与软硬交接表已生成");
+    }
   }
 }
 
@@ -2541,6 +2571,123 @@ function renderSimpleMarkdown(md) {
     .replace(/\n/g, "<br>");
 }
 
+async function runCoDesignAgent() {
+  showDockTab("agent");
+  const goal = (document.getElementById("agentGoalInput")?.value || "").trim() || "请完成防炸板体检、ECO修复与外设驱动代码自愈生成";
+  const pid = document.getElementById("aiProviderSelect")?.value || null;
+  const box = document.getElementById("agentTrajectoryBox");
+  const meta = document.getElementById("agentMetaBadge");
+  box.innerHTML = `<span style="color:var(--text-2);">正在运行 Neuro-Symbolic ReAct Tool-Calling Agent（模型：${escapeHtml(pid || "auto")}）...</span>`;
+  const t0 = performance.now();
+  const res = await fetch("/api/agent/run", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ project_path: state.currentProject, goal, provider_id: pid || null }),
+  });
+  const data = await res.json();
+  const sec = ((performance.now() - t0) / 1000).toFixed(1);
+  if (!res.ok) {
+    box.innerHTML = `<span style="color:var(--err);">${escapeHtml(data.detail || "Agent 执行失败")}</span>`;
+    return;
+  }
+  meta.textContent = `${data.mode} · ${data.provider || "-"}/${data.model || "-"} · ${(data.steps || []).length} steps · ${sec}s`;
+  const stepHtml = (data.steps || []).map(st => {
+    const blocked = Boolean(st.guardrail_triggered) || st.observation?.ok === false;
+    const obsTxt = st.observation?.summary || st.observation?.reason || JSON.stringify(st.observation || {}).slice(0, 180);
+    return `
+      <div style="padding:7px 10px;border-radius:10px;background:#ffffff;border-left:3px solid ${blocked ? "var(--err)" : "var(--ok)"};margin-top:6px;">
+        <div style="display:flex;justify-content:space-between;gap:8px;">
+          <strong class="mono" style="font-size:11px;">Step ${st.step} · ${escapeHtml(st.action || "")}</strong>
+          <span class="mono" style="font-size:10.5px;color:${blocked ? "var(--err)" : "var(--ok)"};">${blocked ? "GUARDRAIL" : "OK"}</span>
+        </div>
+        <div style="color:var(--text-2);font-size:11.5px;margin-top:2px;">思考：${escapeHtml(st.thought || "")}</div>
+        <div class="mono" style="color:var(--text-1);font-size:11px;margin-top:2px;">观测：${escapeHtml(obsTxt)}</div>
+      </div>
+    `;
+  }).join("");
+  box.innerHTML = `
+    <div style="padding:8px 10px;border-radius:10px;background:${data.passed ? "var(--ok-soft)" : "var(--err-soft)"};color:${data.passed ? "var(--ok)" : "var(--err)"};font-weight:700;">
+      ${escapeHtml(data.final_summary || "Agent 执行完成")}
+    </div>
+    ${stepHtml}
+  `;
+  if (data.final_project_path && data.final_project_path !== state.currentProject) {
+    selectProject(data.final_project_path);
+  }
+  if (data.artifacts?.user_app_code) {
+    state.codeFiles["src/user_app.cpp"] = data.artifacts.user_app_code;
+    renderCodePills();
+  }
+  showToast(`Agent 闭环完成（${(data.steps || []).length} 步）`);
+}
+
+async function runSynthDriversOnly() {
+  showDockTab("agent");
+  const requirement = (document.getElementById("agentGoalInput")?.value || "").trim() || "为全部外设生成真实可用的初始化与轮询驱动代码";
+  const pid = document.getElementById("aiProviderSelect")?.value || null;
+  const box = document.getElementById("agentTrajectoryBox");
+  box.innerHTML = `<span style="color:var(--text-2);">正在执行 AI 外设驱动代码合成 + 确定性反向审计自愈循环...</span>`;
+  const res = await fetch("/api/agent/synthesize-drivers", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ project_path: state.currentProject, requirement, provider_id: pid || null }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    box.innerHTML = `<span style="color:var(--err);">${escapeHtml(data.detail || "驱动合成失败")}</span>`;
+    return;
+  }
+  const rounds = (data.rounds || []).length;
+  const passedAudit = Boolean(data.audit ? data.audit.passed : data.ok);
+  const code = data.user_app_code || "";
+  document.getElementById("agentMetaBadge").textContent = `${data.mode} · ${data.provider || "-"}/${data.model || "-"} · ${rounds || 1} 轮`;
+  box.innerHTML = `
+    <div style="padding:8px 10px;border-radius:10px;background:${passedAudit ? "var(--ok-soft)" : "var(--err-soft)"};color:${passedAudit ? "var(--ok)" : "var(--err)"};font-weight:700;">
+      ${passedAudit ? "通过" : "未通过"}反幻觉驱动审计 · 迭代 ${rounds || 1} 轮 · 文件已写入 src/user_app.cpp
+    </div>
+    <pre class="code-box mono" style="margin-top:8px;max-height:130px;">${escapeHtml(code.slice(0, 1400))}</pre>
+  `;
+  if (code) {
+    state.codeFiles["src/user_app.cpp"] = code;
+    renderCodePills();
+  }
+  showToast(passedAudit ? "AI 驱动合成并自愈通过审计" : "AI 驱动存在告警，请查看详情");
+}
+
+async function runNlEcoPrompt() {
+  showDockTab("agent");
+  const instr = (document.getElementById("agentGoalInput")?.value || "").trim();
+  if (!instr) { showToast("请在输入框填写自然语言改线指令"); return; }
+  const pid = document.getElementById("aiProviderSelect")?.value || null;
+  const box = document.getElementById("agentTrajectoryBox");
+  box.innerHTML = `<span style="color:var(--text-2);">正在将自然语言改线意图规划为受控 ECO 并过电气护栏校验...</span>`;
+  const res = await fetch("/api/agent/nl-eco", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ project_path: state.currentProject, instruction: instr, provider_id: pid || null }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    box.innerHTML = `<span style="color:var(--err);">${escapeHtml(data.detail || "NL ECO 失败")}</span>`;
+    return;
+  }
+  const accList = data.validated_actions || [];
+  const rejList = data.rejected_actions || [];
+  document.getElementById("agentMetaBadge").textContent = `NL-ECO · ${data.mode} · ${accList.length} accepted`;
+  const rej = rejList.map(r => `<div style="color:var(--err);font-size:11.5px;margin-top:4px;">拦截危险提案：${escapeHtml(typeof r === "string" ? r : (r.reason || JSON.stringify(r)))}</div>`).join("");
+  const acc = accList.map(a => `<div style="color:var(--ok);font-size:11.5px;margin-top:4px;">通过护栏：${escapeHtml(a.target_designator || "")}.${escapeHtml(a.net_name || "")} (${escapeHtml(a.from_pin || "-")} → ${escapeHtml(a.to_pin || a.resistor_value || "-")})</div>`).join("");
+  box.innerHTML = `
+    <div style="padding:8px 10px;border-radius:10px;background:${data.ok ? "var(--ok-soft)" : "var(--err-soft)"};color:${data.ok ? "var(--ok)" : "var(--err)"};font-weight:700;">
+      ${escapeHtml(data.summary || "NL ECO 执行完毕")}
+    </div>
+    ${acc}${rej}
+  `;
+  if (data.ok && data.eco_execution?.output_project_dir) {
+    selectProject(data.eco_execution.output_project_dir);
+    showToast("自然语言 ECO 已通过安全护栏并写回");
+  }
+}
+
 async function runAiAdvise() {
   showDockTab("ai");
   const sel = document.getElementById("aiProviderSelect");
@@ -2587,14 +2734,19 @@ async function refreshDiscovery() {
   const res = await fetch("/api/projects/discover");
   const d = await res.json();
   renderSidebarDiscovered(d);
-  let html = "";
-  (d.active_sessions || []).filter(s => s.is_eprj3).forEach(s => {
-    html += `<div class="dir-row" onclick="loadImportedProject('${s.project_dir.replace(/\\/g, "/").replace(/'/g, "\\'")}')"><div><strong>${escapeHtml(s.title)}</strong><div class="mono" style="font-size:11px;color:var(--text-3);">${escapeHtml(s.project_dir)}</div></div><span class="eprj-pill">LIVE</span></div>`;
-  });
-  [...(d.user_projects || []), ...(d.imported_projects || [])].forEach(p => {
-    html += `<div class="dir-row" onclick="loadImportedProject('${p.path.replace(/\\/g, "/").replace(/'/g, "\\'")}')"><div><strong>${escapeHtml(p.name)}</strong><div class="mono" style="font-size:11px;color:var(--text-3);">${escapeHtml(p.path)}</div></div><span class="eprj-pill">${p.source === "imported" ? "ZIP" : "LOCAL"}</span></div>`;
-  });
-  box.innerHTML = html || `<div style="padding:14px;color:var(--text-2);font-size:12px;">未在默认目录发现工程，请切换【浏览本地文件】（点「下载目录」可直接加载刚下载的 .epro2）或直接拖入上传。</div>`;
+  box.innerHTML = "";
+  const appendRow = (title, pathStr, badge) => {
+    const row = document.createElement("div");
+    row.className = "dir-row";
+    row.innerHTML = `<div><strong>${escapeHtml(title)}</strong><div class="mono" style="font-size:11px;color:var(--text-3);">${escapeHtml(pathStr)}</div></div><span class="eprj-pill">${escapeHtml(badge)}</span>`;
+    row.addEventListener("click", () => loadImportedProject(pathStr));
+    box.appendChild(row);
+  };
+  (d.active_sessions || []).filter(s => s.is_eprj3).forEach(s => appendRow(s.title, s.project_dir, "LIVE"));
+  [...(d.user_projects || []), ...(d.imported_projects || [])].forEach(p => appendRow(p.name, p.path, p.source === "imported" ? "ZIP" : "LOCAL"));
+  if (!box.childElementCount) {
+    box.innerHTML = `<div style="padding:14px;color:var(--text-2);font-size:12px;">未在默认目录发现工程，请切换【浏览本地文件】（点「下载目录」可直接加载刚下载的 .epro2）或直接拖入上传。</div>`;
+  }
 }
 
 async function browseDir(pathStr) {
@@ -2604,18 +2756,41 @@ async function browseDir(pathStr) {
   state.browseCurrentPath = d.current_path;
   document.getElementById("browsePathInput").value = d.current_path;
   document.getElementById("btnOpenCurrentDir").style.display = d.is_eprj3 ? "inline-flex" : "none";
-  document.getElementById("driveBtns").innerHTML = (d.drives || []).map(dr =>
-    `<button class="btn btn-soft" style="height:28px;padding:0 8px;" onclick="browseDir('${escapeHtml(dr)}')">${escapeHtml(dr)}</button>`
-  ).join("");
-  let html = "";
+  const driveBox = document.getElementById("driveBtns");
+  driveBox.innerHTML = "";
+  (d.drives || []).forEach(dr => {
+    const btn = document.createElement("button");
+    btn.className = "btn btn-soft";
+    btn.style.height = "28px";
+    btn.style.padding = "0 8px";
+    btn.textContent = dr;
+    btn.addEventListener("click", () => browseDir(dr));
+    driveBox.appendChild(btn);
+  });
+  const listBox = document.getElementById("dirBrowserList");
+  listBox.innerHTML = "";
   if (d.parent_path) {
-    html += `<div class="dir-row" onclick="browseDir('${d.parent_path.replace(/\\/g, "/").replace(/'/g, "\\'")}')"><span style="display:flex;align-items:center;gap:6px;">${SVG_UP} 上一级</span><span class="mono" style="color:var(--text-3);">..</span></div>`;
+    const up = document.createElement("div");
+    up.className = "dir-row";
+    up.innerHTML = `<span style="display:flex;align-items:center;gap:6px;">${SVG_UP} 上一级</span><span class="mono" style="color:var(--text-3);">..</span>`;
+    up.addEventListener("click", () => browseDir(d.parent_path));
+    listBox.appendChild(up);
   }
-  html += (d.subdirs || []).map(sub => sub.is_eprj3
-    ? `<div class="dir-row" onclick="loadImportedProject('${sub.path.replace(/\\/g, "/").replace(/'/g, "\\'")}')"><span style="display:flex;align-items:center;gap:6px;">${SVG_CPU} <strong>${escapeHtml(sub.name)}</strong></span><span class="eprj-pill">加载</span></div>`
-    : `<div class="dir-row" onclick="browseDir('${sub.path.replace(/\\/g, "/").replace(/'/g, "\\'")}')"><span style="display:flex;align-items:center;gap:6px;">${SVG_FOLDER} ${escapeHtml(sub.name)}</span><span style="color:var(--text-3);">打开</span></div>`
-  ).join("");
-  document.getElementById("dirBrowserList").innerHTML = html || `<div style="padding:12px;color:var(--text-3);">无子目录或工程文件</div>`;
+  (d.subdirs || []).forEach(sub => {
+    const row = document.createElement("div");
+    row.className = "dir-row";
+    if (sub.is_eprj3) {
+      row.innerHTML = `<span style="display:flex;align-items:center;gap:6px;">${SVG_CPU} <strong>${escapeHtml(sub.name)}</strong></span><span class="eprj-pill">加载</span>`;
+      row.addEventListener("click", () => loadImportedProject(sub.path));
+    } else {
+      row.innerHTML = `<span style="display:flex;align-items:center;gap:6px;">${SVG_FOLDER} ${escapeHtml(sub.name)}</span><span style="color:var(--text-3);">打开</span>`;
+      row.addEventListener("click", () => browseDir(sub.path));
+    }
+    listBox.appendChild(row);
+  });
+  if (!listBox.childElementCount) {
+    listBox.innerHTML = `<div style="padding:12px;color:var(--text-3);">无子目录或工程文件</div>`;
+  }
 }
 
 function openBrowsedProject() { if (state.browseCurrentPath) loadImportedProject(state.browseCurrentPath); }

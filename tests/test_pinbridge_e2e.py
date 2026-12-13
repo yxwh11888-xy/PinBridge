@@ -146,7 +146,7 @@ def test_mcp_server_jsonrpc_protocol_and_tools(tmp_path: Path) -> None:
     r_list = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     assert r_list is not None
     tool_names = {t["name"] for t in r_list["result"]["tools"]}
-    assert len(tool_names) == 10
+    assert len(tool_names) == 13
     assert {
         "pinbridge_doctor",
         "pinbridge_list_projects",
@@ -199,7 +199,7 @@ def test_studio_local_import_browse_zip_and_mcp_api(tmp_path: Path) -> None:
     # 1. MCP info endpoint
     r_mcp = client.get("/api/mcp/info")
     assert r_mcp.status_code == 200
-    assert len(r_mcp.json()["tools"]) == 10
+    assert len(r_mcp.json()["tools"]) == 13
     assert "pinbridge" in r_mcp.json()["config_snippet"]["mcpServers"]
 
     # 2. Local directory browser on examples/
@@ -360,7 +360,7 @@ def test_phase2_moat_reverse_audit_power_health_and_review_report() -> None:
     assert reg.resolve("STM32F103RCT6")["chip_id"] == "STM32F103C8T6"
     assert reg.resolve("STM32F407ZGT6")["chip_id"] == "STM32F407VET6"
     assert reg.resolve("ESP-12F")["chip_id"] == "ESP8266"
-    assert reg.resolve("STM32F401CCU6")["chip_id"] == "STM32F411CEU6"
+    assert reg.resolve("STM32F411RET6")["chip_id"] == "STM32F411CEU6"
 
     stm_ir = parse_eprj3_project(EXAMPLES / "stm32f103_sensor_node")
     cubemx_h = """

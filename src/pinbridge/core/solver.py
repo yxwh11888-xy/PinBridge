@@ -251,23 +251,45 @@ def _audit_board_level_feasibility(
         usbc_connectors.append(comp.designator)
         cc_nets_seen: list[tuple[str, str]] = []
         missing_cc: list[tuple[str, str]] = []
+        bad_cc_details: list[str] = []
+        comp_by_desig = {c.designator: c for c in ir.components}
         for cp in sorted(cc_pins):
             cnet = comp.pins.get(cp, "")
             if not cnet or cnet.upper().startswith("NC"):
                 missing_cc.append((cp, cnet or "NC"))
                 continue
+            if _is_gnd_net(cnet):
+                missing_cc.append((cp, cnet))
+                bad_cc_details.append(f"{cp} 直连地 {cnet}（0Ω 短路，非 5.1kΩ）")
+                continue
             cc_nets_seen.append((cp, cnet))
             if cnet in active_cc_ic_nets:
                 continue
             _, pulldowns, _ = _find_pull_resistors(ir, cnet, extra_vdd_nets=vdd_nets)
-            if not pulldowns and not _is_gnd_net(cnet):
+            if not pulldowns:
                 missing_cc.append((cp, cnet))
+            else:
+                # Verify pulldown resistor value is in USB-C Rd range (4.5kΩ..5.6kΩ); unknown value is tolerated
+                has_valid_rd = False
+                bad_vals: list[str] = []
+                for rd_des in pulldowns:
+                    rc = comp_by_desig.get(rd_des)
+                    val_s = (rc.value if rc else "") or ""
+                    ohms = _parse_ohms(val_s)
+                    if ohms is None or 4500.0 <= ohms <= 5600.0:
+                        has_valid_rd = True
+                    else:
+                        bad_vals.append(f"{rd_des}={val_s}")
+                if not has_valid_rd:
+                    missing_cc.append((cp, cnet))
+                    bad_cc_details.append(f"{cp}({cnet}) 下拉阻值错误({', '.join(bad_vals)}，规范须为 5.1kΩ)")
         if missing_cc:
             usbc_cc_status = "missing_5k1"
             miss_desc = ", ".join(f"{p}({n})" for p, n in missing_cc)
+            extra_reason = f"（异常明细：{'; '.join(bad_cc_details)}）" if bad_cc_details else ""
             first_eco: EcoAction | None = None
             for cp_name, cc_net in missing_cc:
-                target_net = cc_net if (cc_net and not cc_net.upper().startswith("NC")) else f"{comp.designator}_{cp_name}"
+                target_net = cc_net if (cc_net and not cc_net.upper().startswith("NC") and not _is_gnd_net(cc_net)) else f"{comp.designator}_{cp_name}"
                 eco = EcoAction(
                     action_id=f"ECO-{eco_idx:03d}",
                     action_type="add_pulldown_resistor",
@@ -285,11 +307,11 @@ def _audit_board_level_feasibility(
                 ConflictItem(
                     code="PB-USBC-CC-009",
                     severity="CRITICAL",
-                    title=f"USB Type-C {comp.designator} 的 CC 引脚缺失 5.1kΩ 对地下拉电阻（C-to-C 线插电无供电）",
+                    title=f"USB Type-C {comp.designator} 的 CC 引脚缺失合规 5.1kΩ 对地下拉电阻（C-to-C 线插电无供电）",
                     designator=comp.designator,
                     mcu_pin=None,
                     net_name=missing_cc[0][1],
-                    detail=f"检测到 Type-C 接口 {comp.designator} 的 {miss_desc} 未接对地 5.1kΩ 下拉电阻。使用双头 C-to-C 数据线接电脑或 PD 充电器时，供电端无法识别受电设备（Rd），板卡将输出 0V 完全无法通电！",
+                    detail=f"检测到 Type-C 接口 {comp.designator} 的 {miss_desc} 未接合规对地 5.1kΩ 下拉电阻{extra_reason}。使用双头 C-to-C 数据线接电脑或 PD 充电器时，供电端无法识别受电设备（Rd），板卡将输出 0V 完全无法通电！",
                     datasheet_ref="USB Type-C Spec R2.1 §4.5.1 (UFP Sink Rd = 5.1kΩ ±1% independently on CC1 & CC2)",
                     suggested_eco=first_eco,
                 )
@@ -830,14 +852,27 @@ def check_hardware_conflicts(
                         )
                     )
 
-    # Rule 2: Strapping pin pull-up / pull-down conflict
+    # Rule 2: Strapping pin pull-up / pull-down conflict (ignore ultra-weak >=100kΩ ESD/bleed resistors!)
+    comp_map_all = {c.designator: c for c in ir.components}
+
+    def _is_strong_pull(res_desigs: list[str]) -> list[str]:
+        strong: list[str] = []
+        for rd in res_desigs:
+            rc = comp_map_all.get(rd)
+            ohms = _parse_ohms((rc.value if rc else "") or "")
+            if ohms is None or ohms < 100_000.0:
+                strong.append(rd)
+        return strong
+
     for mpin, net in mcu_comp.pins.items():
         spec = pins_spec.get(mpin)
         if not spec or not spec.get("strapping"):
             continue
         forbidden = spec.get("strapping_forbidden_pull", "none")
         pullups, pulldowns, _ = _find_pull_resistors(ir, net)
-        if forbidden == "pull_down" and pulldowns:
+        strong_pulldowns = _is_strong_pull(pulldowns)
+        strong_pullups = _is_strong_pull(pullups)
+        if forbidden == "pull_down" and strong_pulldowns:
             repl = _pick_safe_replacement_pin(chip_data, used_mcu_pins, "GPIO", symbol_pins)
             if repl:
                 used_mcu_pins.add(repl)
@@ -848,7 +883,7 @@ def check_hardware_conflicts(
                 net_name=net,
                 from_pin=mpin,
                 to_pin=repl,
-                rationale=f"解除启动 Strapping 脚 {mpin} 上的强下拉风险（电阻 {','.join(pulldowns)}），将网络 {net} 迁移至普通脚 {repl}",
+                rationale=f"解除启动 Strapping 脚 {mpin} 上的强下拉风险（电阻 {','.join(strong_pulldowns)}），将网络 {net} 迁移至普通脚 {repl}",
             )
             eco_idx += 1
             eco_plan.append(eco)
@@ -857,15 +892,15 @@ def check_hardware_conflicts(
                     code="PB-STRAP-001",
                     severity="CRITICAL",
                     title=f"启动 Strapping 引脚 {mpin} 被外部电阻强下拉（上电无法正常启动）",
-                    designator=",".join(pulldowns),
+                    designator=",".join(strong_pulldowns),
                     mcu_pin=mpin,
                     net_name=net,
-                    detail=f"网络 {net} 连接到 {mpin} 且存在对地电阻 {', '.join(pulldowns)}。{spec.get('strapping_rule', '')}",
+                    detail=f"网络 {net} 连接到 {mpin} 且存在对地强下拉电阻 {', '.join(strong_pulldowns)}。{spec.get('strapping_rule', '')}",
                     datasheet_ref=ds_ref,
                     suggested_eco=eco,
                 )
             )
-        elif forbidden == "pull_up" and pullups:
+        elif forbidden == "pull_up" and strong_pullups:
             repl = _pick_safe_replacement_pin(chip_data, used_mcu_pins, "GPIO", symbol_pins)
             if repl:
                 used_mcu_pins.add(repl)
@@ -876,7 +911,7 @@ def check_hardware_conflicts(
                 net_name=net,
                 from_pin=mpin,
                 to_pin=repl,
-                rationale=f"解除 Strapping 脚 {mpin} 误上拉（{','.join(pullups)}），迁移至 {repl}",
+                rationale=f"解除 Strapping 脚 {mpin} 误上拉（{','.join(strong_pullups)}），迁移至 {repl}",
             )
             eco_idx += 1
             eco_plan.append(eco)
@@ -885,16 +920,16 @@ def check_hardware_conflicts(
                     code="PB-STRAP-002",
                     severity="CRITICAL",
                     title=f"启动 Strapping 引脚 {mpin} 被外部误上拉（可能烧毁或无法启动）",
-                    designator=",".join(pullups),
+                    designator=",".join(strong_pullups),
                     mcu_pin=mpin,
                     net_name=net,
-                    detail=f"网络 {net} 连接到 {mpin} 且存在上拉电阻 {', '.join(pullups)}。{spec.get('strapping_rule', '')}",
+                    detail=f"网络 {net} 连接到 {mpin} 且存在上拉电阻 {', '.join(strong_pullups)}。{spec.get('strapping_rule', '')}",
                     datasheet_ref=ds_ref,
                     suggested_eco=eco,
                 )
             )
 
-    # Rule 3: I2C Bus missing external pull-up resistors (ONLY check actual SDA/SCL open-drain lines!)
+    # Rule 3: I2C Bus missing or out-of-spec external pull-up resistors (valid range 1kΩ..20kΩ; reject 0Ω short & 1MΩ open!)
     checked_i2c_nets: set[str] = set()
     for pb in ir.peripherals:
         if pb.bus_type != "I2C":
@@ -911,27 +946,43 @@ def check_hardware_conflicts(
                 continue
             checked_i2c_nets.add(net)
             pullups, _, _ = _find_pull_resistors(ir, net, extra_vdd_nets=vdd_nets_on_mcu)
-            if not pullups:
+            bad_pu_vals: list[str] = []
+            has_valid_pu = False
+            for pu_des in pullups:
+                rc = comp_map_all.get(pu_des)
+                val_s = (rc.value if rc else "") or ""
+                ohms = _parse_ohms(val_s)
+                if ohms is None or 1000.0 <= ohms <= 20_000.0:
+                    has_valid_pu = True
+                else:
+                    bad_pu_vals.append(f"{pu_des}={val_s}")
+            if not pullups or not has_valid_pu:
                 eco = EcoAction(
                     action_id=f"ECO-{eco_idx:03d}",
                     action_type="add_pullup_resistor",
                     target_designator=pb.designator,
                     net_name=net,
                     resistor_value="4.7k",
-                    rationale=f"为开漏总线网络 {net} 补充 4.7kΩ 上拉电阻至 3V3，确保 I2C 通信正常",
+                    rationale=f"为开漏总线网络 {net} 补充合规 4.7kΩ 上拉电阻至 3V3，确保 I2C 通信正常",
                 )
                 eco_idx += 1
                 eco_plan.append(eco)
+                if bad_pu_vals:
+                    title_s = f"I2C 总线网络 {net} 上拉电阻阻值异常（{', '.join(bad_pu_vals)}，需 1kΩ–20kΩ）"
+                    detail_s = f"外设 {pb.designator}({pb.device_name}) 的 I2C 信号 {sig}（网络 {net}）上拉电阻阻值超出合理区间（{', '.join(bad_pu_vals)}）：过小（如 0Ω）会将总线死锁在高电平并烧毁开漏引脚，过大（如 1MΩ）会导致上升沿畸变无法通信。建议更换为 2.2kΩ–10kΩ（推荐 4.7kΩ）。"
+                else:
+                    title_s = f"I2C 总线网络 {net} 缺失外部上拉电阻"
+                    detail_s = f"外设 {pb.designator}({pb.device_name}) 的 I2C 信号 {sig}（网络 {net}）未检测到连接至 3V3/VCC 的上拉电阻，实板极易出现 I2C 扫描超时或波形畸变。"
                 conflicts.append(
                     ConflictItem(
                         code="PB-I2C-002",
                         severity="CRITICAL",
-                        title=f"I2C 总线网络 {net} 缺失外部上拉电阻",
+                        title=title_s,
                         designator=pb.designator,
                         mcu_pin=pb.signal_to_mcu_pin.get(sig),
                         net_name=net,
-                        detail=f"外设 {pb.designator}({pb.device_name}) 的 I2C 信号 {sig}（网络 {net}）未检测到连接至 3V3/VCC 的上拉电阻，实板极易出现 I2C 扫描超时或波形畸变。",
-                        datasheet_ref="I2C-bus specification UM10204 (Open-drain pull-up requirement, 2.2k–10kΩ)",
+                        detail=detail_s,
+                        datasheet_ref="I2C-bus specification UM10204 (Open-drain pull-up requirement, 1.5k–10kΩ)",
                         suggested_eco=eco,
                     )
                 )

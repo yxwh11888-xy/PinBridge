@@ -1,6 +1,6 @@
 {
   "chip_id": "STM32F411CEU6",
-  "aliases": ["STM32F411CEU6", "STM32F411CCU6", "STM32F411RET6", "STM32F411", "STM32F401CCU6", "STM32F401"],
+  "aliases": ["STM32F411CEU6", "STM32F411CCU6", "STM32F411RET6", "STM32F411"],
   "family": "stm32f4",
   "datasheet_ref": "STM32F411xC/E Datasheet DS10314 Rev 8 (Table 8 Pin Definitions)",
   "vdd_nominal": 3.3,

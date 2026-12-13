@@ -1,16 +1,20 @@
 """PinBridge Standard MCP Server (JSON-RPC 2.0 over stdio).
 
-Exposes PinBridge's full hardware-software co-design capabilities to any MCP-compatible
-AI client (Antigravity / Gemini, Cursor, Claude Code, and JLCEDA Official Agent):
+Exposes PinBridge's full Neuro-Symbolic hardware-software co-design capabilities (13 tools)
+to any MCP-compatible AI client (Antigravity / Gemini, Cursor, Claude Code, Codex, Trae, WorkBuddy, JLCEDA Agent):
   - pinbridge_doctor
   - pinbridge_list_projects
   - pinbridge_inspect_eprj3
   - pinbridge_check_conflicts
   - pinbridge_apply_eco
+  - pinbridge_nl_eco
   - pinbridge_generate_firmware
+  - pinbridge_synthesize_drivers
   - pinbridge_sync_diff
   - pinbridge_migrate_mcu
   - pinbridge_audit_firmware
+  - pinbridge_flash_bringup
+  - pinbridge_run_agent
 
 Run via:
   pinbridge mcp
@@ -162,6 +166,51 @@ TOOLS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "pinbridge_nl_eco",
+        "description": "开放式自然语言改板 ECO 工具：将用户的自然语言原理图修改需求（如“把 LED1 改到空闲 GPIO14 并补 2.2kΩ 上拉”）经大模型规划并过确定性安全引脚/阻值校验器后落盘执行。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_path": {"type": "string", "description": ".eprj3 / .epro2 工程路径或内置示例名"},
+                "instruction": {"type": "string", "description": "自然语言改板指令"},
+                "apply_changes": {"type": "boolean", "description": "是否写入隔离副本（默认 true）", "default": True},
+                "provider_id": {"type": "string", "description": "可选：指定模型厂商 ID"},
+            },
+            "required": ["project_path", "instruction"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "pinbridge_synthesize_drivers",
+        "description": "AI 驱动业务代码合成与反审自愈闭环：基于真实原理图外设与 board_pins.h 自动编写可编译的 src/user_app.cpp 驱动逻辑，并经反向审计防幻觉校验与多轮自愈重写。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_path": {"type": "string", "description": ".eprj3 / .epro2 工程路径或内置示例名"},
+                "requirement": {"type": "string", "description": "业务驱动需求（例如：OLED 显示温湿度并驱动 WS2812 呼吸灯）"},
+                "output_dir": {"type": "string", "description": "可选：固件输出目录"},
+                "provider_id": {"type": "string", "description": "可选：指定模型厂商 ID"},
+            },
+            "required": ["project_path"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "pinbridge_run_agent",
+        "description": "启动 PinBridge 内置多步 ReAct 软硬协同自主 Agent：自主规划并调用解析、20 项防炸板体检、受控 ECO、BSP 与外设驱动合成、A4 签核单导出，全程自带确定性门禁护栏与思考轨迹。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_path": {"type": "string", "description": ".eprj3 / .epro2 工程路径或内置示例名"},
+                "goal": {"type": "string", "description": "自然语言工程目标"},
+                "provider_id": {"type": "string", "description": "可选：指定模型厂商 ID"},
+                "max_steps": {"type": "integer", "description": "最大 ReAct 步数（默认 7）", "default": 7},
+            },
+            "required": ["project_path"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -208,55 +257,121 @@ def call_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[str, A
         return {"project_name": ir.project_name, "mcu_chip": ir.mcu_chip, "check": chk.model_dump()}
 
     if name == "pinbridge_apply_eco":
+        import re as _re
+        from datetime import datetime as _dt
+
+        from pinbridge.eda.cli_eco import generate_cli_eco_js
+
         proj = _resolve_project_path(str(args["project_path"]))
         ir = parse_eprj3_project(proj)
         chk = check_hardware_conflicts(ir)
         if chk.passed:
-            return {"already_clean": True, "check": chk.model_dump()}
+            return {"status": "already_clean", "already_clean": True, "check": chk.model_dump()}
+        # Gracefully handle read-only single-file .epro2 archives (same safety contract as Studio API!)
+        if proj.is_file() or not list(proj.glob("*.eprj3")):
+            return {
+                "status": "eco_script_only",
+                "already_clean": False,
+                "eco": {
+                    "ok": True,
+                    "mode": "eco_script_only",
+                    "output_project_dir": str(proj).replace("\\", "/"),
+                    "message": "单文件 .epro2 为只读归档，已生成可直接执行的嘉立创专业版 SCH_Source* ECO 脚本；另存为 .eprj3 目录后可自动写回。",
+                },
+                "cli_js": generate_cli_eco_js(chk.eco_plan),
+                "recheck": chk.model_dump(),
+            }
         env = detect_environment(check_doctor=True)
-        out_dir = Path(args["output_dir"]) if args.get("output_dir") else root / ".pinbridge_tmp" / f"{proj.name}_mcp_eco"
+        slug = _re.sub(r"[^A-Za-z0-9._-]+", "_", proj.name).strip("._") or "project"
+        ts = _dt.now().strftime("%Y%m%d_%H%M%S_%f")[:19]
+        out_dir = Path(args["output_dir"]) if args.get("output_dir") else root / ".pinbridge_tmp" / f"{slug}_mcp_eco_{ts}"
         prefer_live = bool(args.get("prefer_live_cli", False) and env.ok and env.editor_connected)
         eco_res = apply_eco_to_project_copy(proj, chk.eco_plan, output_dir=out_dir, eda_env=env, prefer_live_cli=prefer_live)
         if prefer_live and not eco_res.get("ok"):
             eco_res = apply_eco_to_project_copy(proj, chk.eco_plan, output_dir=out_dir, eda_env=env, prefer_live_cli=False)
         fixed_ir = parse_eprj3_project(eco_res["output_project_dir"])
         recheck = check_hardware_conflicts(fixed_ir)
-        return {"already_clean": False, "eco": eco_res, "recheck": recheck.model_dump()}
+        return {
+            "status": "fixed" if recheck.passed else "partial",
+            "already_clean": False,
+            "eco": eco_res,
+            "recheck": recheck.model_dump(),
+        }
 
     if name == "pinbridge_generate_firmware":
+        import re as _re
+
         proj = _resolve_project_path(str(args["project_path"]))
         ir = parse_eprj3_project(proj)
         chk = check_hardware_conflicts(ir)
         if not chk.passed:
             return {
+                "status": "blocked",
                 "blocked": True,
+                "artifacts_written": False,
+                "next_action": "请先调用 pinbridge_apply_eco 修复致命硬件冲突，再重新生成固件。",
                 "reason": f"检测到 {chk.critical_count} 个致命硬件冲突，已阻断固件生成，请先调用 pinbridge_apply_eco 修复。",
                 "check": chk.model_dump(),
             }
-        out_dir = Path(args["output_dir"]) if args.get("output_dir") else root / ".pinbridge_tmp" / f"fw_{ir.project_name}"
+        slug = _re.sub(r"[^A-Za-z0-9._-]+", "_", ir.project_name).strip("._") or "board"
+        out_dir = Path(args["output_dir"]) if args.get("output_dir") else root / ".pinbridge_tmp" / f"fw_{slug}"
         fw = generate_firmware_project(ir, out_dir, run_compile=bool(args.get("run_compile", False)))
-        return fw.model_dump()
+        res_d = fw.model_dump()
+        res_d["status"] = "ok" if (not args.get("run_compile") or fw.compile_exit_code == 0) else "compile_failed"
+        res_d["blocked"] = False
+        res_d["artifacts_written"] = True
+        return res_d
 
     if name == "pinbridge_sync_diff":
         ir1 = parse_eprj3_project(_resolve_project_path(str(args["base_project"])))
         ir2 = parse_eprj3_project(_resolve_project_path(str(args["new_project"])))
         diff_rep = diff_projects(ir1, ir2)
-        result: dict[str, Any] = {"diff": diff_rep.model_dump()}
+        result: dict[str, Any] = {"status": "diff_only", "blocked": False, "diff": diff_rep.model_dump()}
         if args.get("firmware_dir"):
+            chk2 = check_hardware_conflicts(ir2)
+            if not chk2.passed:
+                return {
+                    "status": "blocked",
+                    "blocked": True,
+                    "artifacts_written": False,
+                    "next_action": "新版原理图存在致命电气冲突，请先对新版工程调用 pinbridge_apply_eco 修复后再同步固件。",
+                    "reason": f"新版工程存在 {chk2.critical_count} 项致命电气冲突，已阻断固件同步写入！",
+                    "diff": diff_rep.model_dump(),
+                    "check": chk2.model_dump(),
+                }
             fw = generate_firmware_project(ir2, Path(str(args["firmware_dir"])), run_compile=False)
+            result["status"] = "synced"
+            result["artifacts_written"] = True
             result["firmware"] = fw.model_dump()
         return result
 
     if name == "pinbridge_migrate_mcu":
+        import re as _re
+
         src_ir = parse_eprj3_project(_resolve_project_path(str(args["project_path"])))
         target = str(args.get("target_chip") or "ESP32-C3")
         mig_ir, diff_rep = plan_cross_mcu_migration(src_ir, target)
-        out_dir = Path(args["output_dir"]) if args.get("output_dir") else root / ".pinbridge_tmp" / f"fw_{mig_ir.project_name}"
-        fw = generate_firmware_project(mig_ir, out_dir, run_compile=False)
         chk = check_hardware_conflicts(mig_ir)
+        if not chk.passed:
+            return {
+                "status": "blocked",
+                "blocked": True,
+                "artifacts_written": False,
+                "migrated_mcu": mig_ir.mcu_chip,
+                "check_passed": False,
+                "reason": f"迁移至 {target} 后仍存在 {chk.critical_count} 项致命电气冲突，已阻断固件导出。",
+                "diff": diff_rep.model_dump(),
+                "check": chk.model_dump(),
+            }
+        slug = _re.sub(r"[^A-Za-z0-9._-]+", "_", mig_ir.project_name).strip("._") or "migrated"
+        out_dir = Path(args["output_dir"]) if args.get("output_dir") else root / ".pinbridge_tmp" / f"fw_{slug}"
+        fw = generate_firmware_project(mig_ir, out_dir, run_compile=False)
         return {
+            "status": "migrated",
+            "blocked": False,
+            "artifacts_written": True,
             "migrated_mcu": mig_ir.mcu_chip,
-            "check_passed": chk.passed,
+            "check_passed": True,
             "diff": diff_rep.model_dump(),
             "firmware": fw.model_dump(),
         }
@@ -285,6 +400,52 @@ def call_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[str, A
         if args.get("serial_log"):
             out_res["log_verification"] = parse_bringup_serial_log(ir, str(args["serial_log"]))
         return out_res
+
+    if name == "pinbridge_nl_eco":
+        from pinbridge.agents.codesign_agent import plan_and_apply_nl_eco
+
+        proj = _resolve_project_path(str(args["project_path"]))
+        return plan_and_apply_nl_eco(
+            proj,
+            instruction=str(args["instruction"]),
+            provider_id=args.get("provider_id"),
+            apply_changes=bool(args.get("apply_changes", True)),
+        )
+
+    if name == "pinbridge_synthesize_drivers":
+        import re as _re
+
+        from pinbridge.agents.codesign_agent import synthesize_drivers_with_self_heal
+
+        proj = _resolve_project_path(str(args["project_path"]))
+        ir = parse_eprj3_project(proj)
+        chk = check_hardware_conflicts(ir)
+        if not chk.passed:
+            return {
+                "status": "blocked",
+                "blocked": True,
+                "reason": f"存在 {chk.critical_count} 项致命电气冲突，已阻断 AI 业务驱动合成，请先执行 pinbridge_apply_eco 修复。",
+                "check": chk.model_dump(),
+            }
+        slug = _re.sub(r"[^A-Za-z0-9._-]+", "_", ir.project_name).strip("._") or "board"
+        out_dir = Path(args["output_dir"]) if args.get("output_dir") else root / ".pinbridge_tmp" / f"fw_{slug}"
+        req_txt = str(args.get("requirement") or "为板载全部外设生成可编译业务初始化与状态监测代码")
+        return synthesize_drivers_with_self_heal(ir, out_dir, user_requirement=req_txt, provider_id=args.get("provider_id"))
+
+    if name == "pinbridge_run_agent":
+        from pinbridge.agents.codesign_agent import run_codesign_agent
+
+        proj = _resolve_project_path(str(args["project_path"]))
+        goal = str(
+            args.get("goal")
+            or "全面体检该原理图，若有致命电气或烧录缺陷则自动执行 ECO 修复，随后生成固件并为板载外设合成业务驱动代码，最后输出打样前签核报告。"
+        )
+        return run_codesign_agent(
+            proj,
+            user_goal=goal,
+            provider_id=args.get("provider_id"),
+            max_steps=int(args.get("max_steps") or 7),
+        )
 
     raise ValueError(f"Unknown tool: {name}")
 
@@ -321,11 +482,22 @@ def handle_jsonrpc_message(msg: dict[str, Any]) -> dict[str, Any] | None:
             tname = params.get("name", "")
             targs = params.get("arguments") or {}
             payload = call_tool(tname, targs)
+            is_biz_blocked = bool(isinstance(payload, dict) and payload.get("blocked") is True)
+            content_blocks = [{"type": "text", "text": json.dumps(payload, ensure_ascii=False, indent=2)}]
+            if is_biz_blocked:
+                content_blocks.insert(
+                    0,
+                    {
+                        "type": "text",
+                        "text": f"[PINBRIDGE_GATE_BLOCKED] {payload.get('reason', '硬件安全门禁已阻断，未生成产物。')}",
+                    },
+                )
             return {
                 "jsonrpc": "2.0",
                 "id": msg_id,
                 "result": {
-                    "content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False, indent=2)}],
+                    "content": content_blocks,
+                    "structuredContent": payload if isinstance(payload, dict) else {"value": payload},
                     "isError": False,
                 },
             }

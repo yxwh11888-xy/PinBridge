@@ -247,6 +247,60 @@ def call_llm_hardware_advisor(
                 raise
         raise last_exc  # type: ignore[misc]
 
+    def _extract_content_text(raw_content: Any) -> str:
+        """Safely extract plain text whether API returns str, list of content blocks, or None."""
+        if isinstance(raw_content, str):
+            return raw_content
+        if isinstance(raw_content, list):
+            parts: list[str] = []
+            for blk in raw_content:
+                if isinstance(blk, str):
+                    parts.append(blk)
+                elif isinstance(blk, dict) and blk.get("text"):
+                    parts.append(str(blk["text"]))
+            return "".join(parts)
+        return ""
+
+    def _safe_deterministic_fallback(reason: str) -> dict[str, Any]:
+        """Explicitly labeled deterministic fallback report when remote LLM fails (never silently drops guidance)."""
+        conflicts = check_summary.get("conflicts") or []
+        proj_n = ir_summary.get("project") or ir_summary.get("project_name") or "当前工程"
+        mcu_n = ir_summary.get("mcu") or ir_summary.get("mcu_chip") or "无主控扩展板"
+        if conflicts:
+            items_md = "\n".join(
+                f"- **[{c.get('severity')}] `{c.get('code')}`**（`{c.get('designator')}` / `{c.get('mcu_pin') or c.get('net_name') or '-'}`）：{c.get('title')}"
+                for c in conflicts[:10]
+            )
+            advice = (
+                f"> **【离线确定性规则兜底报告 · 非大模型生成】**（远端模型不可用：`{reason}`）\n\n"
+                f"### 1. 首板上电风险预警\n"
+                f"`{proj_n}`（`{mcu_n}`）当前存在 **{check_summary.get('critical_count', len(conflicts))} 项致命电气冲突**，禁止直接通电或烧录！\n\n"
+                f"### 2. 确定性规则拦截明细\n{items_md}\n\n"
+                f"### 3. 下一步建议\n请点击「一键 ECO 修复」或执行 `pinbridge check <project> --fix` 后复验归零再打样。"
+            )
+        else:
+            periphs = ir_summary.get("peripherals") or []
+            p_md = "\n".join(
+                f"- `{p.get('designator')}`（{p.get('device_name')} · `{p.get('bus_type')}`）：`{p.get('signal_to_mcu_pin')}`"
+                for p in periphs[:8]
+            ) or "- 未检出独立外设总线"
+            advice = (
+                f"> **【离线确定性规则兜底报告 · 非大模型生成】**（远端模型不可用：`{reason}`）\n\n"
+                f"### 1. 首板上电安全结论\n`{proj_n}`（`{mcu_n}`）已通过 20 项确定性防炸板规则体检（0 致命冲突）。\n\n"
+                f"### 2. 原理图外设真值摘要\n{p_md}\n\n"
+                f"### 3. 首板实测建议\n1) 断电测 3V3/GND 阻值 >500Ω；2) 5V/200mA 限流上电核对 3.3V；3) 烧录 `smoke_test.cpp` 观察 115200bps 串口。"
+            )
+        return {
+            "ok": False,
+            "mode": "deterministic_fallback",
+            "provider_id": pid,
+            "vendor": p.get("vendor", pid),
+            "model": model,
+            "error": reason,
+            "advice": advice,
+            "is_fallback": True,
+        }
+
     try:
         if p.get("protocol") == "anthropic":
             clean_base = base_url.rstrip("/")
@@ -264,7 +318,8 @@ def call_llm_hardware_advisor(
             }
             resp = _post_with_retry(url, headers, body)
             data = resp.json()
-            text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
+            blocks = data.get("content") if isinstance(data, dict) else []
+            text = _extract_content_text(blocks).strip()
         else:
             clean_base = base_url.rstrip("/")
             if clean_base.endswith("/chat/completions"):
@@ -284,28 +339,153 @@ def call_llm_hardware_advisor(
                     {"role": "user", "content": user_payload},
                 ],
             }
-            if any(tok in model.lower() for tok in ("kimi", "deepseek-r1", "o1", "o3", "o4")):
+            if any(tok in model.lower() for tok in ("kimi", "deepseek-r1", "doubao-seed", "seed", "o1", "o3", "o4")):
                 text = _post_openai_stream(url, headers, body)
             else:
                 try:
                     resp = _post_with_retry(url, headers, body)
                     data = resp.json()
-                    msg = data["choices"][0]["message"]
-                    text = (msg.get("content") or msg.get("reasoning_content") or "").strip()
+                    choices = data.get("choices") if isinstance(data, dict) else None
+                    if not isinstance(choices, list) or not choices:
+                        return _safe_deterministic_fallback("模型返回空 choices 列表")
+                    msg = choices[0].get("message") if isinstance(choices[0], dict) else None
+                    if not isinstance(msg, dict):
+                        return _safe_deterministic_fallback("模型返回缺少 message 对象")
+                    text = (_extract_content_text(msg.get("content")) or _extract_content_text(msg.get("reasoning_content"))).strip()
                 except httpx.RemoteProtocolError:
                     text = _post_openai_stream(url, headers, body)
+        if not text:
+            return _safe_deterministic_fallback("模型返回空响应正文")
         return {
-            "ok": bool(text),
+            "ok": True,
             "mode": "live_llm",
             "provider_id": pid,
             "vendor": p.get("vendor", pid),
             "model": model,
             "advice": text,
+            "is_fallback": False,
         }
-    except (httpx.HTTPError, KeyError, ValueError, OSError) as exc:
+    except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError, OSError) as exc:
+        return _safe_deterministic_fallback(str(exc))
+
+
+def call_llm_raw_chat(
+    messages: list[dict[str, Any]],
+    provider_id: str | None = None,
+    max_tokens: int = 2000,
+    temperature: float = 0.2,
+    timeout: float = 90.0,
+) -> dict[str, Any]:
+    """Generic multi-vendor chat completion primitive powering PinBridge Co-Design ReAct Agent & Driver Synthesizer."""
+    cfg = load_providers_config()
+    pid = provider_id or os.getenv("PINBRIDGE_PROVIDER") or cfg.get("default_provider", "custom_relay")
+    p = (cfg.get("providers") or {}).get(pid)
+    # If default provider isn't configured, automatically pick the first configured provider!
+    if not p or (p.get("api_key_env") and not os.getenv(p.get("api_key_env", ""), "").strip()):
+        for st in list_provider_status():
+            if st["configured"] and st["id"] != "ollama":
+                pid = st["id"]
+                p = (cfg.get("providers") or {}).get(pid)
+                break
+    if not p:
+        return {"ok": False, "error": "未配置任何可用大模型 API Key", "provider_id": pid}
+
+    base_url = _resolve_provider_base_url(pid, p)
+    api_key = os.getenv(p.get("api_key_env", ""), "").strip() if p.get("api_key_env") else ""
+    model = _resolve_provider_model(pid, p)
+    if not base_url or not model or (p.get("api_key_env") and not api_key):
+        return {"ok": False, "error": f"厂商 {pid} 未配置 API Key", "provider_id": pid, "model": model}
+
+    try:
+        if p.get("protocol") == "anthropic":
+            clean_base = base_url.rstrip("/")
+            url = f"{clean_base}/messages" if clean_base.endswith("/v1") else f"{clean_base}/v1/messages"
+            sys_txt = "\n".join(m["content"] for m in messages if m.get("role") == "system")
+            anth_msgs = [m for m in messages if m.get("role") != "system"]
+            headers = {
+                "x-api-key": api_key,
+                "anthropic-version": "2023-06-01",
+                "content-type": "application/json",
+                "User-Agent": "PinBridge/0.3.0",
+            }
+            body: dict[str, Any] = {"model": model, "max_tokens": max_tokens, "messages": anth_msgs}
+            if sys_txt:
+                body["system"] = sys_txt
+            with httpx.Client(trust_env=True, timeout=timeout) as client:
+                resp = client.post(url, headers=headers, json=body)
+                resp.raise_for_status()
+                data = resp.json()
+            text = "".join(
+                str(b.get("text", ""))
+                for b in (data.get("content") or [])
+                if isinstance(b, dict) and b.get("type") == "text"
+            ).strip()
+        else:
+            clean_base = base_url.rstrip("/")
+            if clean_base.endswith("/chat/completions"):
+                url = clean_base
+            elif any(clean_base.endswith(sfx) for sfx in ("/v1", "/v2", "/v3", "/v4", "/openai")):
+                url = f"{clean_base}/chat/completions"
+            else:
+                url = f"{clean_base}/v1/chat/completions"
+            headers = {"Content-Type": "application/json", "User-Agent": "PinBridge/0.3.0", "Connection": "close"}
+            if api_key:
+                headers["Authorization"] = f"Bearer {api_key}"
+            use_stream = any(tok in model.lower() for tok in ("kimi", "deepseek-r1", "doubao-seed", "seed", "o1", "o3", "o4"))
+            body = {"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature}
+            if use_stream:
+                body["stream"] = True
+                chunks: list[str] = []
+                r_chunks: list[str] = []
+                with (
+                    httpx.Client(trust_env=True, timeout=timeout) as client,
+                    client.stream("POST", url, headers=headers, json=body) as resp,
+                ):
+                    resp.raise_for_status()
+                    for line in resp.iter_lines():
+                        if not line or not line.startswith("data:"):
+                            continue
+                        pl = line[5:].strip()
+                        if pl == "[DONE]":
+                            break
+                        try:
+                            obj = json.loads(pl)
+                        except json.JSONDecodeError:
+                            continue
+                        chs = obj.get("choices") or []
+                        if not chs:
+                            continue
+                        delta = chs[0].get("delta") or {}
+                        if delta.get("content"):
+                            chunks.append(str(delta["content"]))
+                        elif delta.get("reasoning_content"):
+                            r_chunks.append(str(delta["reasoning_content"]))
+                text = ("".join(chunks) or "".join(r_chunks)).strip()
+            else:
+                with httpx.Client(trust_env=True, timeout=timeout) as client:
+                    resp = client.post(url, headers=headers, json=body)
+                    if resp.status_code == 400 and "temperature" in body:
+                        body.pop("temperature", None)
+                        resp = client.post(url, headers=headers, json=body)
+                    resp.raise_for_status()
+                    data = resp.json()
+                chs = data.get("choices") if isinstance(data, dict) else []
+                msg = chs[0].get("message", {}) if chs and isinstance(chs[0], dict) else {}
+                raw_c = msg.get("content") or msg.get("reasoning_content") or ""
+                if isinstance(raw_c, list):
+                    text = "".join(str(b.get("text", "")) for b in raw_c if isinstance(b, dict)).strip()
+                else:
+                    text = str(raw_c).strip()
+        return {
+            "ok": bool(text),
+            "provider_id": pid,
+            "vendor": p.get("vendor", pid),
+            "model": model,
+            "content": text,
+        }
+    except Exception as exc:  # noqa: BLE001
         return {
             "ok": False,
-            "mode": "llm_error",
             "provider_id": pid,
             "vendor": p.get("vendor", pid),
             "model": model,

@@ -35,13 +35,14 @@ def inspect(project: str = typer.Argument(..., help=".eprj3 工程目录路径")
 
 @app.command()
 def check(
-    project: str = typer.Argument(..., help=".eprj3 工程目录路径"),
+    project: str = typer.Argument(..., help=".eprj3 / .epro2 工程路径"),
     fix: bool = typer.Option(False, "--fix", help="若发现冲突，在工程安全副本上执行受控 ECO 修复"),
+    live: bool = typer.Option(False, "--live", help="优先调用真机嘉立创EDA专业版 CLI SCH_Source* 写回（默认离线安全副本）"),
 ) -> None:
     """执行软硬引脚约束与防炸板冲突检测；可选在安全副本上执行受控 ECO。"""
     ir = parse_eprj3_project(project)
     rep = check_hardware_conflicts(ir)
-    table = Table(title=f"PinBridge 硬件冲突体检 — {ir.project_name} ({ir.mcu_chip})")
+    table = Table(title=f"PinBridge 硬件冲突体检 — {ir.project_name} ({ir.mcu_chip or 'BOARD_MODE'})")
     table.add_column("规则码")
     table.add_column("级别")
     table.add_column("器件/引脚")
@@ -53,8 +54,9 @@ def check(
 
     if fix and rep.eco_plan:
         env = detect_environment(check_doctor=True)
-        eco_res = apply_eco_to_project_copy(project, rep.eco_plan, eda_env=env)
-        console.print("[bold green]受控 ECO 已执行：[/bold green]")
+        eco_res = apply_eco_to_project_copy(project, rep.eco_plan, eda_env=env, prefer_live_cli=live)
+        mode_tag = eco_res.get("mode", "offline")
+        console.print(f"[bold green]受控 ECO 已执行（模式：{mode_tag}）：[/bold green]")
         console.print_json(json.dumps(eco_res, ensure_ascii=False, indent=2))
         fixed_ir = parse_eprj3_project(eco_res["output_project_dir"])
         recheck = check_hardware_conflicts(fixed_ir)
@@ -67,7 +69,7 @@ def check(
 
 @app.command()
 def build(
-    project: str = typer.Argument(..., help=".eprj3 工程目录路径"),
+    project: str = typer.Argument(..., help=".eprj3 / .epro2 工程路径"),
     out: str = typer.Option("out_firmware", "--out", "-o", help="固件输出目录"),
     compile_fw: bool = typer.Option(False, "--compile", help="调用本地 PlatformIO 真实交叉编译"),
 ) -> None:
@@ -79,31 +81,72 @@ def build(
         raise typer.Exit(code=1)
     res = generate_firmware_project(ir, out, run_compile=compile_fw)
     console.print_json(res.model_dump_json(indent=2))
+    if compile_fw and res.compile_exit_code != 0:
+        console.print(
+            f"[bold red]PlatformIO 编译失败（exit_code={res.compile_exit_code}），请检查上方编译日志或工具链环境。[/bold red]"
+        )
+        raise typer.Exit(code=1)
 
 
 @app.command()
 def sync(
-    base_project: str = typer.Argument(..., help="旧版 .eprj3 目录"),
-    new_project: str = typer.Argument(..., help="改版后 .eprj3 目录"),
-    firmware_dir: str = typer.Option("out_firmware", "--firmware-dir", help="现有固件目录（将保留 user_app.cpp 业务区）"),
+    base_project: str = typer.Argument(..., help="旧版 .eprj3 / .epro2 工程路径"),
+    new_project: str = typer.Argument(..., help="改版后 .eprj3 / .epro2 工程路径"),
+    firmware_dir: str = typer.Option(
+        "out_firmware",
+        "--firmware-dir",
+        "--out",
+        "-o",
+        help="现有固件目录（将保留 user_app.cpp 业务区；同时兼容 --firmware-dir 与 --out）",
+    ),
 ) -> None:
-    """硬件挪脚/新增外设后，增量同步 BSP 并保护用户业务代码区。"""
+    """硬件挪脚/新增外设后，先过电气安全门禁，再增量同步 BSP 并保护用户业务代码区。"""
     ir_old = parse_eprj3_project(base_project)
     ir_new = parse_eprj3_project(new_project)
     diff_rep = diff_projects(ir_old, ir_new)
+    chk_new = check_hardware_conflicts(ir_new)
+    if not chk_new.passed:
+        console.print_json(
+            json.dumps(
+                {
+                    "blocked": True,
+                    "reason": f"改版后工程存在 {chk_new.critical_count} 项致命电气冲突，已阻断同步固件写盘，请先执行 ECO 修复！",
+                    "diff": diff_rep.model_dump(),
+                    "check": chk_new.model_dump(),
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        raise typer.Exit(code=1)
     generate_firmware_project(ir_new, firmware_dir, run_compile=False)
     console.print_json(diff_rep.model_dump_json(indent=2))
 
 
 @app.command()
 def migrate(
-    project: str = typer.Argument(..., help="源 .eprj3 目录"),
+    project: str = typer.Argument(..., help="源 .eprj3 / .epro2 工程路径"),
     target: str = typer.Option("ESP32-C3", "--target", help="目标主控芯片型号，如 ESP32-C3 / ESP32-S3 / STM32F103C8T6"),
     out: str = typer.Option("out_migrated_fw", "--out", "-o", help="迁移后固件输出目录"),
 ) -> None:
-    """跨主控架构自动引脚重映射与固件迁移。"""
+    """跨主控架构自动引脚重映射、电气门禁校验与固件迁移。"""
     src_ir = parse_eprj3_project(project)
     mig_ir, diff_rep = plan_cross_mcu_migration(src_ir, target)
+    chk_mig = check_hardware_conflicts(mig_ir)
+    if not chk_mig.passed:
+        console.print_json(
+            json.dumps(
+                {
+                    "blocked": True,
+                    "reason": f"迁移至 {target} 后存在 {chk_mig.critical_count} 项致命冲突，已阻断固件生成。",
+                    "diff": diff_rep.model_dump(),
+                    "check": chk_mig.model_dump(),
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        raise typer.Exit(code=1)
     fw_res = generate_firmware_project(mig_ir, out, run_compile=False)
     console.print_json(json.dumps({"diff": diff_rep.model_dump(), "firmware": fw_res.model_dump()}, ensure_ascii=False, indent=2))
 
@@ -198,17 +241,83 @@ def flash(
 @app.command("verify-log")
 def verify_log(
     project: str = typer.Argument(..., help=".eprj3 / .epro2 工程路径"),
-    log_file: str = typer.Argument(..., help="串口冒烟日志文本文件（115200bps）"),
+    log_file: str | None = typer.Argument(None, help="串口冒烟日志文本文件（115200bps）"),
+    log_opt: str | None = typer.Option(None, "--log", "-l", help="串口冒烟日志文件路径（与位置参数二选一）"),
 ) -> None:
     """对照原理图预期外设自动验收首板上电与串口冒烟自检日志（识别欠压/下载卡死/I2C NACK）。"""
     from pinbridge.core.flash_bringup import parse_bringup_serial_log
 
+    chosen = log_opt or log_file
+    if not chosen:
+        console.print("[bold red]请提供串口日志路径（位置参数或 --log <file>）[/bold red]")
+        raise typer.Exit(code=2)
     ir = parse_eprj3_project(project)
-    raw = Path(log_file).read_text(encoding="utf-8", errors="replace")
+    raw = Path(chosen).read_text(encoding="utf-8", errors="replace")
     rep = parse_bringup_serial_log(ir, raw)
     console.print_json(json.dumps(rep, ensure_ascii=False, indent=2))
     if not rep["passed"]:
         raise typer.Exit(code=1)
+
+
+@app.command()
+def agent(
+    project: str = typer.Argument(..., help=".eprj3 / .epro2 工程路径"),
+    goal: str = typer.Option(
+        "全面体检该原理图，若有致命电气或烧录缺陷则自动执行 ECO 修复，随后生成固件并为板载外设合成业务驱动代码，最后输出打样前签核报告。",
+        "--goal",
+        "-g",
+        help="自然语言工程任务目标",
+    ),
+    provider: str = typer.Option("", "--provider", help="可选：指定模型厂商 ID（如 zhipu / volcengine / anthropic / openai）"),
+    max_steps: int = typer.Option(7, "--max-steps", help="最大 ReAct 规划步数"),
+    live: bool = typer.Option(False, "--live", help="优先使用真机嘉立创EDA CLI 写回"),
+    compile_fw: bool = typer.Option(False, "--compile", help="生成后调用 PlatformIO 真编译"),
+) -> None:
+    """启动 PinBridge 神经符号软硬协同自主 AI Agent（多步 ReAct 规划 + 20 项防雷护栏 + 驱动自愈合成）。"""
+    from pinbridge.agents.codesign_agent import run_codesign_agent
+
+    res = run_codesign_agent(
+        project,
+        user_goal=goal,
+        provider_id=provider or None,
+        max_steps=max_steps,
+        prefer_live_cli=live,
+        run_compile=compile_fw,
+    )
+    console.print_json(json.dumps(res, ensure_ascii=False, indent=2))
+
+
+@app.command("nl-eco")
+def nl_eco(
+    project: str = typer.Argument(..., help=".eprj3 / .epro2 工程路径"),
+    instruction: str = typer.Option(..., "--instruction", "-i", help="自然语言改板指令"),
+    provider: str = typer.Option("", "--provider", help="可选：指定模型厂商 ID"),
+    apply_changes: bool = typer.Option(True, "--apply/--plan-only", help="是否在隔离副本落盘执行"),
+) -> None:
+    """开放式自然语言改板：LLM 规划结构化 ECO → 确定性引脚/阻值安全校验 → 隔离副本写回。"""
+    from pinbridge.agents.codesign_agent import plan_and_apply_nl_eco
+
+    res = plan_and_apply_nl_eco(project, instruction=instruction, provider_id=provider or None, apply_changes=apply_changes)
+    console.print_json(json.dumps(res, ensure_ascii=False, indent=2))
+
+
+@app.command("synth-drivers")
+def synth_drivers(
+    project: str = typer.Argument(..., help=".eprj3 / .epro2 工程路径"),
+    out: str = typer.Option("out_firmware", "--out", "-o", help="固件输出目录"),
+    requirement: str = typer.Option("为当前板载全部外设编写可编译业务初始化与监测逻辑", "--requirement", "-r", help="外设业务驱动需求"),
+    provider: str = typer.Option("", "--provider", help="可选：指定模型厂商 ID"),
+) -> None:
+    """AI 合成真实外设业务驱动代码（src/user_app.cpp）并执行确定性反审自愈闭环。"""
+    from pinbridge.agents.codesign_agent import synthesize_drivers_with_self_heal
+
+    ir = parse_eprj3_project(project)
+    chk = check_hardware_conflicts(ir)
+    if not chk.passed:
+        console.print(f"[bold red]已阻断业务驱动合成：{chk.summary}[/bold red]")
+        raise typer.Exit(code=1)
+    res = synthesize_drivers_with_self_heal(ir, out, user_requirement=requirement, provider_id=provider or None)
+    console.print_json(json.dumps(res, ensure_ascii=False, indent=2))
 
 
 @app.command()

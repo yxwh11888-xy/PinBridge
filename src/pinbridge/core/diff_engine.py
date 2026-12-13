@@ -37,9 +37,20 @@ def diff_projects(base_ir: SemanticNetlistIR, new_ir: SemanticNetlistIR) -> Sync
             )
         else:
             bp = base_periphs[desig]
-            for sig, new_pin in np.signal_to_mcu_pin.items():
+            all_sigs = sorted(set(bp.signal_to_mcu_pin.keys()) | set(np.signal_to_mcu_pin.keys()))
+            for sig in all_sigs:
                 old_pin = bp.signal_to_mcu_pin.get(sig)
+                new_pin = np.signal_to_mcu_pin.get(sig)
                 if old_pin != new_pin:
+                    detail_msg = (
+                        f"外设 {desig} 信号 {sig} 已断开（原接 {old_pin}），请同步清理固件引用。"
+                        if new_pin is None
+                        else (
+                            f"外设 {desig} 新增信号 {sig} 接入 {new_pin}，增量补全引脚宏。"
+                            if old_pin is None
+                            else f"外设 {desig} 信号 {sig} 引脚由 {old_pin} 挪动至 {new_pin}，仅增量更新引脚映射与初始化代码。"
+                        )
+                    )
                     changes.append(
                         DiffChange(
                             change_type="pin_remapped",
@@ -47,7 +58,7 @@ def diff_projects(base_ir: SemanticNetlistIR, new_ir: SemanticNetlistIR) -> Sync
                             before=old_pin,
                             after=new_pin,
                             impact_files=["include/board_pins.h", "src/bsp_init.cpp"],
-                            detail=f"外设 {desig} 信号 {sig} 引脚由 {old_pin} 挪动至 {new_pin}，仅增量更新引脚映射与初始化代码。",
+                            detail=detail_msg,
                         )
                     )
 
@@ -121,7 +132,9 @@ def plan_cross_mcu_migration(
                     net_to_new_pin[net_name] = allocated
         pb.signal_to_mcu_pin = new_map
 
-    # Also update MCU component pins map
+    # Also update MCU component pins map AND rebuild migrated.nets so IR stays 100% self-consistent
+    from pinbridge.core.models import PinConnection
+
     for c in migrated.components:
         if c.designator == migrated.mcu_designator:
             c.device_name = target_chip["chip_id"]
@@ -130,6 +143,22 @@ def plan_cross_mcu_migration(
                 for sig, mpin in pb.signal_to_mcu_pin.items():
                     new_c_pins[mpin] = pb.signal_to_net.get(sig, f"{pb.designator}_{sig}")
             c.pins = new_c_pins
+
+    rebuilt_nets: dict[str, list[PinConnection]] = {}
+    for c in migrated.components:
+        for idx, (pname, nname) in enumerate(c.pins.items(), start=1):
+            if not nname:
+                continue
+            rebuilt_nets.setdefault(nname, []).append(
+                PinConnection(
+                    designator=c.designator,
+                    device_name=c.device_name,
+                    pin_num=str(idx),
+                    pin_name=pname,
+                    net_name=nname,
+                )
+            )
+    migrated.nets = rebuilt_nets
 
     diff_rep = diff_projects(source_ir, migrated)
     return migrated, diff_rep
