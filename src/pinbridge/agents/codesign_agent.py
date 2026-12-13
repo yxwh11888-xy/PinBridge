@@ -638,8 +638,7 @@ def run_codesign_agent(
         return issues_found
 
     def _build_human_reply(summary_text: str, completed_ok: bool, llm_err: str | None = None) -> str:
-        """Build a clean, jargon-free Chinese conversational reply grounded in verified actions."""
-        ir_now: SemanticNetlistIR | None = state.get("ir")
+        """Build a concise, zero-fluff engineering reply showing only actual changes, defects, and outputs."""
         init_chk = state.get("initial_check")
         cur_chk = state.get("check")
         eco = state.get("eco")
@@ -647,48 +646,37 @@ def run_codesign_agent(
         drv = state.get("drivers")
         lines: list[str] = []
 
-        if ir_now:
-            lines.append(f"已为你完成工程 **{ir_now.project_name}**（主控：`{ir_now.mcu_chip or '无主控扩展板'}`）的软硬协同处理：")
-        if summary_text and summary_text != "Agent 闭环执行完成。":
-            lines.append("")
-            lines.append(summary_text)
-
-        lines.append("")
-        lines.append("### 处理结果清单")
-        if init_chk and init_chk.critical_count > 0:
-            fault_titles = "；".join(c.title for c in init_chk.conflicts if c.severity == "CRITICAL")
-            lines.append(f"- **发现的风险（共 {init_chk.critical_count} 项致命问题）**：{fault_titles}")
-        elif cur_chk and cur_chk.passed:
-            lines.append("- **硬件防炸板体检**：通过，未发现通电短路、烧录锁死或引脚冲突问题。")
-        elif cur_chk and not cur_chk.passed:
-            rem_titles = "；".join(c.title for c in cur_chk.conflicts if c.severity == "CRITICAL")
-            lines.append(f"- **仍未解除的致命风险（{cur_chk.critical_count} 项）**：{rem_titles}")
-
         if eco:
-            eco_mode = eco.get("mode", "")
-            eco_dir = eco.get("output_project_dir", "")
             acts = state.get("eco_actions_applied") or []
-            act_desc = "；".join(a.rationale for a in acts[:4]) if acts else "已按规范重映射冲突引脚并补齐缺失电阻"
-            if eco_mode == "live_lceda_cli":
-                lines.append(f"- **原理图已直接修改（嘉立创 EDA 真机内核写回）**：{act_desc}。修复后的新工程位于 `{eco_dir}`（已自动在当前画布加载，复验冲突已归零）。")
-            elif eco_mode == "eco_script_only":
-                lines.append("- **只读 .epro2 改图方案**：已生成嘉立创专业版一键修复脚本，可在立创 EDA 客户端中直接执行写回原图。")
-            else:
-                lines.append(f"- **原理图已直接修改（安全副本模式，防止损坏原稿）**：{act_desc}。修复后的完整 `.eprj3` 工程已保存至 `{eco_dir}` 并自动载入画布；如需覆盖原工程，可点击下方【应用到原工程】。")
-        elif cur_chk and not cur_chk.passed:
-            lines.append("- **原理图状态**：尚未修改完成，需先处理上述致命故障后再生成固件。")
+            lines.append("**已执行原理图 ECO 修改：**")
+            for a in acts:
+                lines.append(f"- {a.rationale}")
+            eco_dir = eco.get("output_project_dir", "")
+            if eco.get("mode") == "eco_script_only":
+                lines.append("- 已生成嘉立创专业版 SCH_Source* 写回脚本，可在客户端执行。")
+            elif eco_dir:
+                lines.append(f"- 修复后工程已保存并载入画布：`{eco_dir}`（复验剩余致命冲突：{cur_chk.critical_count if cur_chk else 0} 项）。")
+        elif init_chk and init_chk.critical_count > 0:
+            lines.append(f"**检出 {init_chk.critical_count} 项待修复致命缺陷：**")
+            for c in init_chk.conflicts:
+                if c.severity == "CRITICAL":
+                    lines.append(f"- `{c.code}` {c.title}")
 
         if fw:
-            lines.append(f"- **底层固件已生成**：已输出 `board_pins.h`、`bsp_init.cpp`、`smoke_test.cpp` 与上电防炸板检查表（目录：`{fw.output_dir}`）。")
+            lines.append(f"- **固件已生成**：`{fw.output_dir}`（含 `board_pins.h` / `bsp_init.cpp` / `smoke_test.cpp`）。")
         if drv:
             audit_ok = bool((drv.get("audit") or {}).get("passed", False))
             lines.append(
-                f"- **外设业务驱动代码**：已自动编写 `src/user_app.cpp` 并通过防幻觉反向核对（{'通过' if audit_ok else '存在告警'}，可直接点击下方【查看生成代码】复制或打包下载）。"
+                f"- **外设业务驱动**：已写入 `src/user_app.cpp`（反向引脚核验：{'通过' if audit_ok else '存在告警'}）。"
             )
-        if llm_err and not completed_ok:
-            lines.append(f"- **模型调用提示**：中途接口异常（{llm_err}），部分步骤未能完成，请稍后重试或切换其他已连通模型。")
 
-        return "\n".join(lines)
+        if summary_text and summary_text != "Agent 闭环执行完成。" and (not lines or (not eco and not fw and not drv)):
+            lines.append(summary_text)
+
+        if llm_err and not completed_ok:
+            lines.append(f"- **模型调用中断**：{llm_err}")
+
+        return "\n".join(lines) or "执行完成。"
 
     def _exec_tool(tool_name: str, tool_args: dict[str, Any]) -> tuple[dict[str, Any], bool]:
         """Run one deterministic hardware tool; returns (observation_dict, guardrail_triggered)."""

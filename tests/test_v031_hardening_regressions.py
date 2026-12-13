@@ -292,7 +292,7 @@ def test_studio_fix_clean_and_chat_and_mcp_error_flag() -> None:
     assert d_chat["ok"] is True
     assert d_chat["passed"] is True
     assert d_chat["schematic_modified"] is True
-    assert "原理图已直接修改" in d_chat["user_reply"]
+    assert "已执行原理图 ECO 修改" in d_chat["user_reply"]
 
     # MCP blocked call must report isError=True!
     mcp_resp = handle_jsonrpc_message(
@@ -326,7 +326,7 @@ def test_all_three_fault_boards_one_click_fix_to_zero_and_ai_report_no_cache() -
     r_rep = client.get("/api/report/html?project_path=esp32_classic_smart_relay")
     assert r_rep.status_code == 200
     assert "no-store" in r_rep.headers.get("cache-control", "")
-    assert "让 AI 一键直接修好原理图" in r_rep.text
-    assert "不改会怎样" in r_rep.text
+    assert "执行 ECO 原理图修复" in r_rep.text
+    assert "失效后果" in r_rep.text
     assert "人工复核确认" not in r_rep.text
 
