@@ -150,7 +150,7 @@ args = ["mcp"]
 | 2 | `pinbridge_list_projects` | 发现 9 套内置验证工程、本机 JLCEDA 打开会话与本地 `.eprj3`/`.epro2` 工程 |
 | 3 | `pinbridge_inspect_eprj3` | 解析原理图权威语义网表 IR（17 款 MCU、外设总线、供电轨、PCB 双面布局与测试点） |
 | 4 | `pinbridge_check_conflicts` | 20 项数据手册级硬约束体检（引脚防炸板/电源去耦/通电烧录/器件降额/社区高频陷阱） |
-| 5 | `pinbridge_deep_audit` | **AI 深度电路拓扑审查（超越规则库）**：注入多跳网表真值事实并过 4 道确定性反幻觉门禁（Gate 1 位号 + Gate 2 控制脚状态 + Gate 3 被动元件连通性图 + Gate 4 幻影子系统护栏；Gate 1–3 有消融实测证据） |
+| 5 | `pinbridge_deep_audit` | **AI 深度电路拓扑审查（超越规则库）**：注入多跳网表真值事实并过 4 道确定性反幻觉门禁（Gate 1 位号 + Gate 2 控制脚状态 + Gate 3 被动元件连通性图 + Gate 4 幻影子系统护栏；Gate 1–4 已完成确定性消融 PASS：6 探针拦 5 幻觉，Gate 4 拦 2 处幻影子系统，1 真实硬伤保留） |
 | 6 | `pinbridge_apply_eco` | 在安全隔离副本执行受控 ECO 修复（支持真机 `SCH_Source*` 写回与只读 `.epro2` 脚本降级） |
 | 7 | `pinbridge_nl_eco` | **自然语言受控 ECO 改线**：AI 规划改线方案，经芯片约束与冲突护栏强校验后才落盘 |
 | 8 | `pinbridge_generate_firmware` | 生成可编译 PlatformIO BSP、自检固件、`PINOUT_HANDOFF.md` 与上电核对清单 |

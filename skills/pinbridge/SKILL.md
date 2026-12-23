@@ -55,9 +55,9 @@ description: 面向嘉立创EDA专业版（.eprj3 / .epro2）的神经符号软�
 1. **Gate 1 · 位号与网络存在性拦截**：AI 引用不存在的位号（如 `U999`）或虚构网络，自动剔除；无真实锚点的整条发现丢弃。
 2. **Gate 2 · 引脚状态矛盾拦截**：把网表中已明确接 `GND/3V3` 的控制脚（如 `STBY`）说成“未连接”，或把已接分压网络的主控脚（如 `PB0`）说成“悬空”，直接拦截。
 3. **Gate 3 · 网表连通性图拦截**：AI 声称“网络 A 连接到网络 B”（如 `CANH/CANL` 连到 `24V`）时，内核在被动元件跳数图上核验真实通路；不连通则判为连线幻觉并静默过滤。
-4. **Gate 4 · 幻影子系统护栏**：当板上不存在运放或 CAN 收发器硬件时，拦截模型关于运放/CAN 子系统的编造发现（附加护栏，尚无独立消融证据）。
+4. **Gate 4 · 幻影子系统护栏**：当板上不存在运放或 CAN 收发器硬件时，拦截模型关于运放/CAN 子系统的编造发现（已完成确定性消融：单独拦下 2 处无运放/无 CAN 板虚构的运放/CAN 子系统发现）。
 
-> 消融证据口径：仓库 `eval_reports/summary.md` 覆盖 **Gate 1–3** 确定性消融（3/3 幻觉拦截、1/1 真实硬伤保留）；Gate 4 为已实现的附加护栏。固件代码反向审计（裸引脚/漂移拦截）在 `pinbridge_audit_firmware` 中独立执行，不占 Gate 编号。
+> 消融证据口径：Gate 1–4 已完成确定性消融 PASS（6 探针拦 5 幻觉，Gate 4 拦 2 处幻影子系统，1 真实硬伤保留，见仓库 `eval_reports/summary.md` §三）。固件代码反向审计（裸引脚/漂移拦截）在 `pinbridge_audit_firmware` 中独立执行，不占 Gate 编号。
 
 > **触发幻觉拦截时的沟通规范**：不向用户展示被拦截的错误信息；透明注明已过滤 N 条与网表矛盾的模型推测；若剩余高可信深度发现为 0，诚实建议切换更强模型或本机 Agent（MCP 模式）复审。
 
@@ -93,7 +93,7 @@ description: 面向嘉立创EDA专业版（.eprj3 / .epro2）的神经符号软�
 | 2 | `pinbridge_list_projects` | 列出内置验证套件与本机发现的嘉立创工程 |
 | 3 | `pinbridge_inspect_eprj3` | 解析 `.eprj3`/`.epro2` 输出权威语义网表 IR |
 | 4 | `pinbridge_check_conflicts` | 执行 20 项确定性电气/通电/降额规则体检 |
-| 5 | `pinbridge_deep_audit` | 超越规则库的 AI 深度电路拓扑审查 + 4 道反幻觉网表核验（Gate 1–4；Gate 1–3 有消融实测） |
+| 5 | `pinbridge_deep_audit` | 超越规则库的 AI 深度电路拓扑审查 + 4 道反幻觉网表核验（Gate 1–4 均已完成确定性消融） |
 | 6 | `pinbridge_apply_eco` | 在安全隔离副本执行 ECO 写回（含只读 `.epro2` 降级） |
 | 7 | `pinbridge_nl_eco` | 自然语言开放式改板 → 安全校验 → ECO 执行与异常回滚 |
 | 8 | `pinbridge_generate_firmware` | 过门禁后生成可编译 PlatformIO BSP 与交接清单 |

@@ -3,6 +3,32 @@
   <h1>PinBridge v0.4.0 — 面向嘉立创EDA的神经符号软硬协同 AI Agent</h1>
 </div>
 
+---
+
+## 先抓真缺陷，再谈 AI：3 个真实硬件痛点与 2 个已验证开源实战捕获
+
+评委只需记住一件事：**EDA 原厂 DRC 全绿，不等于上电不烧板、不等于能通信。** PinBridge 不画图、不吹牛，专攻打样前把“原厂 DRC 放行但物理上必翻车”和“规则库之外的模拟/选型硬伤”揪出来。
+
+### 3 个真实硬件痛点
+1. **原厂 DRC 0 报错照样开不了机 / 烧板**：嘉立创EDA DRC 主要查间距、走线与基础 ERC 规则，不查数据手册级电气约束——Type-C `CC1/CC2` 没接独立 `5.1kΩ` 下拉、USB-UART `TX/RX` 未交叉、LDO 耐压不足或电流太小（如 `XC6206` 带 ESP32 射频负载）、EN 复位脚短地，原厂 DRC 全放行，回板插上双头 C-to-C 线 VBUS 就是 `0V`。
+2. **规则库管不到模拟/选型盲区，纯大模型又会“一本正经编硬件”**：`STM32F103C8T6` 无片内 DAC、运放增益削顶、小封装电感饱和等规则外硬伤，死规则查不出；但直接让 7B 小模型自由审板，又会虚构 `CANH/CANL -> 24V` 连线、编造位号，甚至编造板上根本不存在的运放/CAN 子系统。
+3. **软硬引脚漂移 + 演示闭环造假**：硬件改了原理图，固件 `board_pins.h` 引脚宏没跟着改，一上电驱动错脚；AI 生成的固件不真编译、不反向审计、不核对串口日志；评测再把中转站共享端点或早期版本连通记录混进官方主榜——评委看到的全是“自嗨分”。
+
+### 2 个已验证的开源/真实工程捕获（证据可查，边界如实标注）
+- **捕获 ①｜GitHub 真实开源千兆 PoE 板 `MC-XiaoHei/KyberLink`（132 器件）：原厂 DRC 0 报错，PinBridge 抓出 Type-C CC1/CC2 悬空 = 0V**
+  - 主控 `CH32V208GBU6`（`U4`），132 器件 / 188 网络；嘉立创原厂 DRC **0 报错**。
+  - PinBridge 命中致命规则 **`PB-USBC-CC-009`**：原厂在 `.epru` 源文件里给 `USB1 (TYPE C-14P XUBF-0314-0910)` 的 `CC1 (e13)` 与 `CC2 (e41)` 实打实挂了 `NO_CONNECT` 悬空属性。双头 C-to-C 线插入时 Source 端检测不到 Rd，**VBUS 输出 `0V`**，板子拿不到电也无法通信。
+  - **仓库 JSON 可复核**：[`v02_real_board_and_live_eco_verified.json`](./acceptance_evidence/v02_real_board_and_live_eco_verified.json) → `mass_public_github_epro2_stress_corpus.wild_bug_caught`（第三方原文件遵循开源协议未入库）。
+- **捕获 ②｜立创开源 `STM32 CAN 可调电压电流采集板`（52 器件）：F103C8T6 无片内 DAC + 运放 2× 削顶，4 项规则外硬伤**
+  - 20 条确定性规则跑完 **0 致命**（仅 1 条无独立烧录口警示），换普通规则检查器到此为止。
+  - PinBridge AI 深度拓扑审查在真实网表上揪出 **4 项规则外硬伤**：**`STM32F103C8T6` 无片内 DAC**（软件设定模拟电压根本无 DAC 可输出）、**`MCP6002` 2× 增益削顶后级 `OPA548T.ILIM`**、**`5×5mm 330µH` 功率电感饱和风险**、**`PB8/PB9 CAN1_REMAP` 重映射冲突**。
+  - 同时模型曾编造 `CANH/CANL -> 24V` 连线，被 **Gate 3 被动元件连通性图**当场拦截——既抓人漏掉的硬伤，也拦住 AI 自己的幻觉。
+  - **诚实边界**：该案例属于 4 套**本地补充验证**之一（第三方原文件未提交至仓库，无法仅凭仓库原文件复现）；Gate 1–4 确定性消融可用仓库内测试 100% 复现。
+
+> **一句话定位**：PinBridge 把“规则能写死的 20 条电气红线 + 真机 `SCH_Source*` 改线”交给确定性 Python 内核，把“规则写不全的模拟/选型审查”交给大模型并套上 4 道确定性网表核验门禁，最后落到可编译固件与串口冒烟验收脚本。
+
+---
+
 [![PinBridge CI & Real PlatformIO Compile](https://github.com/yxwh11888-xy/PinBridge/actions/workflows/ci.yml/badge.svg)](https://github.com/yxwh11888-xy/PinBridge/actions/workflows/ci.yml)
 [![Product Showcase](https://img.shields.io/badge/Product%20Showcase-GitHub%20Pages-1f7f5c.svg)](https://yxwh11888-xy.github.io/PinBridge/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-1f7f5c.svg)](./LICENSE)
@@ -23,7 +49,7 @@ PinBridge 专注 **打样前审板、软硬引脚对齐、可编译固件与回�
 
 1. **L1 确定性底座（Python 内核，0.1s、规则可复现）**：`.eprj3` / `.epro2` 权威语义网表解析、20 项防炸板/通电/烧录/降额硬红线、受控 `SCH_Source*` ECO 写回脚本、固件代码反向审计门禁与双面 PCB 分层解析。
 2. **L2 内置 AI 深度审板与自愈闭环（`pinbridge deep-audit` / `pinbridge agent` / `pinbridge synth-drivers`）**：
-   - **超越规则库的 AI 深度电路拓扑审查**：向大模型注入 L1 预提取的多跳网表真值事实（主控能力约束、Buck vs LDO 拓扑、CAN 120Ω 终端、控制脚实连、分压网络），并通过 **4 道确定性防幻觉护栏（Gate 1 位号存在性 + Gate 2 控制脚状态一致性 + Gate 3 被动元件连通性图核验 + Gate 4 幻影子系统护栏）** 拦截编造连线（Gate 1–3 已有确定性消融实测证据；Gate 4 为已实现的附加护栏，尚无独立消融证据；实测成功拦截 `Qwen2.5-7B` 虚构 `CANH/CANL -> 24V`）；
+   - **超越规则库的 AI 深度电路拓扑审查**：向大模型注入 L1 预提取的多跳网表真值事实（主控能力约束、Buck vs LDO 拓扑、CAN 120Ω 终端、控制脚实连、分压网络），并通过 **4 道确定性防幻觉护栏（Gate 1 位号存在性 + Gate 2 控制脚状态一致性 + Gate 3 被动元件连通性图核验 + Gate 4 幻影子系统护栏）** 拦截编造连线（Gate 1–4 已完成确定性消融 PASS（6 探针拦 5 幻觉，Gate 4 拦 2 处幻影子系统，1 真实硬伤保留）；实测成功拦截 `Qwen2.5-7B` 虚构 `CANH/CANL -> 24V`）；
    - **多轮会话上下文与 A/B/C 级诚实修复边界**：追问“能不能自动修好”时，明确区分 **A 级（`.eprj3` 自动改线落盘）**、**B 级（只读 `.epro2` 输出 `SCH_Source*` 脚本）** 与 **C 级（芯片换型/功率电感升级/模拟架构重构，严禁编造自动修好，直接输出 BOM 替换与原理图手工改动清单）**；
    - **AI 真实外设 C++ 驱动自愈合成**：大模型按真实网表编写 `src/user_app.cpp`，强制引用 `board_pins.h` 宏并经最多 3 轮反向审计自愈归零。
 3. **L3 本机强 Agent 免 API 接管（14 工具 MCP + 三文档 Skill）**：将本仓库接入 Antigravity / Claude Code / Cursor / Codex 后，可直接由本机前沿模型结合 [`SKILL.md`](./skills/pinbridge/SKILL.md) 与 [`engineer_checklists.md`](./skills/pinbridge/references/engineer_checklists.md) 完成首席工程师级模拟/选型深审（在立创真实 `STM32 CAN 可调电源板` 上实测揪出 `STM32F103C8T6 无片内 DAC`、`MCP6002 2× 增益削顶 OPA548T.ILIM`、`5×5mm 330uH 电感饱和` 与 `PB8/PB9 CAN1_REMAP` 4 项规则外真实硬伤）。
@@ -55,13 +81,13 @@ PinBridge 专注 **打样前审板、软硬引脚对齐、可编译固件与回�
 | 能力维度 | 工程落地状态 | 可复现证据 |
 |---|---|---|
 | **原生工程与双面 PCB 解析** | 支持 `.eprj3` 目录与 `.epro2`（V3 `.epru`）压缩工程；精确处理顺时针旋转/镜像、双排核心板插座聚合、EasyEDA Pro `layerId=11` `POLY(NORMAL)` 真实板框与 Top/Bottom 双面分层、`Short-Symbol` 短接桥与串阻 1 跳穿透 | [`eprj3_parser.py`](./src/pinbridge/eda/eprj3_parser.py) |
-| **9 套原生验证工程** | 覆盖 6 种主控架构；仓库内 `format_validate_v4_1_126.json` 记录 **8 套 / 16 个 `.esch2`/`.epcb2` 文件**通过本机 `lceda-pro v4.1.126 format validate` **0 Error / 0 Warning**；第 9 套 `esp32s3_flash_power_fault` 的 2 个文件尚待 owner 在桌面 `lceda-pro` 重新导出补录（当前 headless 环境未伪造 9/18 证据）；内置 3 套故障板支持 1 键 ECO `5→0 / 4→0 / 3→0` 归零（5→0 由回归测试覆盖，机器证据待补） | [`format_validate_v4_1_126.json`](./acceptance_evidence/format_validate_v4_1_126.json) |
+| **9 套原生验证工程** | 覆盖 6 种主控架构；仓库内 `format_validate_v4_1_126.json` 记录 **9 套 / 18 个 `.esch2`/`.epcb2` 文件（9/18 全覆盖）**通过本机 `lceda-pro v4.1.126`（`4.1.126.e878aa07`）原生 `format validate` **0 Error / 0 Warning**（含第 9 套 `esp32s3_flash_power_fault` 的 2 个文件，证据已补齐）；内置 3 套故障板均已完成真机 ECO 写回（见下行） | [`format_validate_v4_1_126.json`](./acceptance_evidence/format_validate_v4_1_126.json) |
 | **16 套真实板卡案例（12 套仓库 JSON 可审计 + 4 套本地补充）** | 仓库内 JSON 可逐项复核 **12 套**（v02 证据 8 套 + real_oshwhub 4 套），涵盖 **嘉立创官方 292 器件 `ESP32-S31`**、**`MC-XiaoHei/KyberLink`（抓出原厂 DRC 放行的 `USB1.CC1/CC2` 悬空）**、**DSD Tech 商业 USB-CAN ×3**、**`ESP-Ditto`**、**`RhythKeyPro` ×2** 与 **立创开源热门板卡 ×4**；另 **4 套**（`STM32 CAN 可调电源板`、`电赛 STM32C8T6 拓展板`、`CH343P 微型双面下载器`、`ESP32-S3 TF 拓展板`）为本地补充验证，第三方原文件未提交至仓库；v02 JSON 逐项记录 **9/9 破坏测试必抓** | [`v02_real_board_and_live_eco_verified.json`](./acceptance_evidence/v02_real_board_and_live_eco_verified.json) · [`real_oshwhub_boards_verified.json`](./acceptance_evidence/real_oshwhub_boards_verified.json) · [`real_board_casebook.md`](./skills/pinbridge/references/real_board_casebook.md) |
 | **17 款主流 MCU 约束库** | 插件化 JSON + 封装族最长前缀匹配：`ESP32-S31/S3/C3/C6/Classic`、`ESP8266`、`STM32F072/F103/F407/F411/G431`、`GD32F103`、`CH32V307/V208/V003`、`RP2040`、`nRF52840`；自动支持无主控独立扩展板模式。诚实标注：ESP32-S31 当前复用 S3 目标（parse-and-audit-only，未对 S31 硅片编译/上板）；nRF52840 仅生成/审计、未做硬件编译验证 | [`chips/`](./chips) |
-| **真机 `SCH_Source*` 写回（2 套实测）** | 在 Strapping/I2C（4→0）与 `Type-C 与烧录故障板`（3→0，11.8s）上真机跑通：自动放置立创库 `C23186 (5.1kΩ)` / `C25804 (10kΩ)` 并改线，原生 `format validate` 0 Error | [`live_cli_eco_v4_1_126.json`](./acceptance_evidence/live_cli_eco_v4_1_126.json) |
+| **真机 `SCH_Source*` 写回（3 套全部真机写回）** | 3 套故障板均在嘉立创专业版 `4.1.126` 真机 `live_lceda_cli` 写回并全部致命项归零：`smart_relay` **5→0**（7 项动作）、`strapping_i2c` **3 crit→0 + 1 warn kept**（原始 4 项中 3 项致命改线归零、保留 1 条 LED `PB-STRAP-WARN` 非致命提示，总项 4→1，3 项动作）、`flash_power_fault` **3→0**（4 项动作）；自动放置立创库电阻（`C23186` 5.1kΩ、`C23162` 4.7kΩ、`C25804` 10kΩ）并改线，post-ECO 原生 `format validate` 全部 **0 Error / 0 Warning**（当前 JSON 实测单套 6.0–6.7s） | [`live_cli_eco_v4_1_126.json`](./acceptance_evidence/live_cli_eco_v4_1_126.json) |
 | **20 项确定性规则底座** | 引脚防炸板（1–6）、电源去耦（7–8）、通电烧录通道（9–12，含 `PB-STM32-ISP-011`）、器件降额（13–16：`LDO 过压/压差`、`LED 限流`、`CH340E 缺 DTR#`、`MLCC 耐压`）与社区高频陷阱（17–20：`ESP32 弱 LDO`、`CH340 V3`、`USB D+/D- 反接`、`BOOT0 悬空`） | [`solver.py`](./src/pinbridge/core/solver.py) |
-| **AI 深度电路审查 + 4 道防幻觉门禁（`v0.4.0`）** | 超越 20 项死规则深审模拟/运放/耐压/选型/重映射；内置多跳真值注入 + **Gate 1 位号 + Gate 2 控制脚状态 + Gate 3 被动元件连通性图 + Gate 4 幻影子系统护栏** 拦截模型幻觉（Gate 1–3 有消融实测证据，Gate 4 为附加护栏）；支持多轮上下文 A/B/C 级诚实整改引导 | [`codesign_agent.py`](./src/pinbridge/agents/codesign_agent.py) |
-| **防幻觉固件生成与反向代码审计** | 自动生成 `board_pins.h`、`smoke_test.cpp`、`PINOUT_HANDOFF.md`、`SMOKE_CHECKLIST.md`、`flash_board.bat`；支持导入既有 C/C++ 代码反向审计漂移（`FW-DRIFT-001`）与保留脚误用；CI 配置 ESP32-S3 / ESP32-C3 / STM32F103 三板卡 PlatformIO 真编译（仓库证据对应旧提交 `dcfd1d8`，待当前 HEAD 重跑刷新） | [`firmware_audit.py`](./src/pinbridge/core/firmware_audit.py) · [CI Workflow](./.github/workflows/ci.yml) |
+| **AI 深度电路审查 + 4 道防幻觉门禁（`v0.4.0`）** | 超越 20 项死规则深审模拟/运放/耐压/选型/重映射；内置多跳真值注入 + **Gate 1 位号 + Gate 2 控制脚状态 + Gate 3 被动元件连通性图 + Gate 4 幻影子系统护栏** 拦截模型幻觉（Gate 1–4 已完成确定性消融 PASS：6 探针拦 5 幻觉，Gate 4 拦 2 处幻影子系统，1 真实硬伤保留）；支持多轮上下文 A/B/C 级诚实整改引导 | [`codesign_agent.py`](./src/pinbridge/agents/codesign_agent.py) |
+| **防幻觉固件生成与反向代码审计** | 自动生成 `board_pins.h`、`smoke_test.cpp`、`PINOUT_HANDOFF.md`、`SMOKE_CHECKLIST.md`、`flash_board.bat`；支持导入既有 C/C++ 代码反向审计漂移（`FW-DRIFT-001`）与保留脚误用；CI 对 ESP32-S3 / ESP32-C3 / STM32F103 三板卡执行 PlatformIO 真编译：提交 `ec1efb7` 本地 `pytest -q` **122 passed**，GitHub Actions CI run [`51373892779`](https://github.com/yxwh11888-xy/PinBridge/actions/runs/51373892779) **4/4 jobs 全绿**（CI 内 pytest 122 passed + 三板卡真编译全 PASS）；`verify-log` 的 `"bus 0 device"` 假阴性已在 `ec1efb7` 修复并通过 **10 条回归测试** | [`firmware_audit.py`](./src/pinbridge/core/firmware_audit.py) · [CI Workflow](./.github/workflows/ci.yml) |
 | **14 工具标准 MCP Server + 三文档 Skill** | 原生 `pinbridge mcp`（stdio JSON-RPC 2.0，新增 `pinbridge_deep_audit`），配套三文档按需加载 Skill（`SKILL.md` + `engineer_checklists.md` + `real_board_casebook.md`），一行接入 Antigravity / Cursor / Claude Code / Codex / Trae | [`mcp_server.py`](./src/pinbridge/mcp_server.py) · [`skills/pinbridge/`](./skills/pinbridge/SKILL.md) |
 
 ---
@@ -72,11 +98,11 @@ PinBridge 专注 **打样前审板、软硬引脚对齐、可编译固件与回�
 
 | 目标 ID | 验收项 | 权重 | 复现命令 | 机器判定标准 | 证据路径 | 当前状态 |
 |---|---|---|---|---|---|---|
-| G1 | 权威语义网表解析（`.eprj3` + `.epro2` + 双面 PCB） | 20% | `pinbridge inspect examples/esp32s3_ai_badge` | 9 套内置工程可解析；仓库内原生 `format validate` 证据覆盖 8 套/16 文件 0 Error/0 Warning；12 套真实板卡有仓库 JSON 证据（另 4 套本地补充） | [`format_validate_v4_1_126.json`](./acceptance_evidence/format_validate_v4_1_126.json) · [`v02_real_board_and_live_eco_verified.json`](./acceptance_evidence/v02_real_board_and_live_eco_verified.json) · [`real_oshwhub_boards_verified.json`](./acceptance_evidence/real_oshwhub_boards_verified.json) | 部分通过：8/16 文件原生校验有证据，`esp32s3_flash_power_fault` 的 9/18 证据待 owner 桌面 `lceda-pro` 复跑补录；IR 晶振/JSON Schema 抽取仍待补齐 |
-| G2 | 20 项硬规则拦截与真机 `SCH_Source*` 写回 | 25% | `pinbridge check examples/esp32s3_flash_power_fault --fix --live` | 故障板 100% 拦截并阻断固件；真机 v4.1.126 自动放立创库电阻并改线，二次核验故障归零；`.epro2` 只读降级输出 `SCH_Source*` 脚本 | [`live_cli_eco_v4_1_126.json`](./acceptance_evidence/live_cli_eco_v4_1_126.json) · [`v02_real_board_and_live_eco_verified.json`](./acceptance_evidence/v02_real_board_and_live_eco_verified.json) | 真机 2 套通过（4→0 / 3→0）；5→0（smart_relay）由回归测试覆盖，仓库缺对应机器证据 |
-| G3 | BSP + AI 自愈驱动与 PlatformIO 真编译 | 25% | `pinbridge build examples/esp32s3_ai_badge --compile` | ESP32-S3 / ESP32-C3 / STM32F103 三板卡 CI 实编退出码 `0`；AI 驱动反向审计 0 漂移；其他芯片未编译者明确标注 | [`platformio_ci_compile_verified.json`](./acceptance_evidence/platformio_ci_compile_verified.json) · [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) | CI 已配置三板卡；仓库证据对应旧提交 `dcfd1d8`，待当前 HEAD 重跑 CI 刷新；CH32V307/RP2040/ESP8266/STM32F411/nRF52840/ESP32-S31 未做硬件编译验证（ESP32-S31 当前仅按 S3 目标解析/审板） |
-| G4 | 改版同步、跨主控迁移与全量回归 | 15% | `pytest -q` | 改版同步整文件保护 `src/user_app.cpp`（含标记区内外用户代码，按原始字节核验）；跨主控迁移基于芯片 JSON `bus_roles` + `bus_remap_variants` + `shared_peripheral_blocks` 做同实例角色配对（SCL/SDA、SCLK/MOSI/MISO、TX/RX 端点交叉；STM32F103 I2C1 PB6/PB7 或 PB8/PB9 原子重映射；nRF 共享外设块互斥），CS 作为普通安全 GPIO，PC13 等弱驱动脚禁用，保留供电/BOOT/NRST 证据与目标封装脚号；未建模芯片明确报错（不含完整时钟树/DMA/NVIC 重配）；本地 pytest 全绿 | [`tests/`](./tests) | 本地 pytest 全绿（提交前实测，数量见提交说明）；跨主控迁移范围按上述诚实口径收窄 |
-| G5 | 10+ 家独立模型厂商同版本同测试集实测 | 15% | `pinbridge eval --vendors siliconflow,zhipu` | 同一代码版本 + 同一组 4 案例自动化实测通过 ≥10 家独立主流模型厂商（立项书 G5 口径），输出模型名/版本/命令/编译日志 | [`eval_reports/summary.md`](./eval_reports/summary.md) | **未达标**：仅 2 家 v0.4.0 严苛实测（硅基流动 `Qwen2.5-7B`、智谱 `glm-4-flash`）；另 8 家仅 v0.1.0 历史连通、不计入同版本主榜；现有 v0.4.0 结果基于旧提交 `71b07aa` |
+| G1 | 权威语义网表解析（`.eprj3` + `.epro2` + 双面 PCB） | 20% | `pinbridge inspect examples/esp32s3_ai_badge` | 9 套内置工程可解析；仓库内原生 `format validate` 证据覆盖 9 套/18 文件（9/18）全部 0 Error/0 Warning（`4.1.126.e878aa07`）；12 套真实板卡有仓库 JSON 证据（另 4 套本地补充） | [`format_validate_v4_1_126.json`](./acceptance_evidence/format_validate_v4_1_126.json) · [`v02_real_board_and_live_eco_verified.json`](./acceptance_evidence/v02_real_board_and_live_eco_verified.json) · [`real_oshwhub_boards_verified.json`](./acceptance_evidence/real_oshwhub_boards_verified.json) | 部分通过：原生 `format validate` 已补齐 9 套/18 文件全部 0 Error/0 Warning；IR 晶振/JSON Schema 抽取仍待补齐 |
+| G2 | 20 项硬规则拦截与真机 `SCH_Source*` 写回 | 25% | `pinbridge check examples/esp32s3_flash_power_fault --fix --live` | 故障板 100% 拦截并阻断固件；真机 v4.1.126 自动放立创库电阻并改线，二次核验致命故障归零；`.epro2` 只读降级输出 `SCH_Source*` 脚本 | [`live_cli_eco_v4_1_126.json`](./acceptance_evidence/live_cli_eco_v4_1_126.json) · [`v02_real_board_and_live_eco_verified.json`](./acceptance_evidence/v02_real_board_and_live_eco_verified.json) | 3 套全部真机写回（`live_lceda_cli` 机器证据已齐）：`smart_relay` 5→0、`strapping_i2c` 3 crit→0 + 1 warn kept（原始 4 项中 3 crit 归零、1 warn 保留，总项 4→1）、`flash_power_fault` 3→0，post-ECO `format validate` 全部 0 Error/0 Warning |
+| G3 | BSP + AI 自愈驱动与 PlatformIO 真编译 | 25% | `pinbridge build examples/esp32s3_ai_badge --compile` | ESP32-S3 / ESP32-C3 / STM32F103 三板卡 CI 实编退出码 `0`；AI 驱动反向审计 0 漂移；其他芯片未编译者明确标注 | [`platformio_ci_compile_verified.json`](./acceptance_evidence/platformio_ci_compile_verified.json) · [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) | 提交 `ec1efb7` 的 CI run [`51373892779`](https://github.com/yxwh11888-xy/PinBridge/actions/runs/51373892779) 已真实完成并全绿（4/4 success，三板卡真编译通过，`platformio_ci_compile_verified.json` 已同步为该 run）；CH32V307/RP2040/ESP8266/STM32F411/nRF52840/ESP32-S31 未做硬件编译验证（ESP32-S31 当前仅按 S3 目标解析/审板） |
+| G4 | 改版同步、跨主控迁移与全量回归 | 15% | `pytest -q` | 改版同步整文件保护 `src/user_app.cpp`（含标记区内外用户代码，按原始字节核验）；跨主控迁移基于芯片 JSON `bus_roles` + `bus_remap_variants` + `shared_peripheral_blocks` 做同实例角色配对（SCL/SDA、SCLK/MOSI/MISO、TX/RX 端点交叉；STM32F103 I2C1 PB6/PB7 或 PB8/PB9 原子重映射；nRF 共享外设块互斥），CS 作为普通安全 GPIO，PC13 等弱驱动脚禁用，保留供电/BOOT/NRST 证据与目标封装脚号；未建模芯片明确报错（不含完整时钟树/DMA/NVIC 重配）；本地 pytest 全绿 | [`tests/`](./tests) | 本地与 CI（`ec1efb7`，run `51373892779`）pytest 均为 **122 passed**；`verify-log` 的 `"bus 0 device"` 假阴性已修复并通过 10 条回归测试；跨主控迁移范围按上述诚实口径收窄 |
+| G5 | 10+ 家独立模型厂商同版本同测试集实测 | 15% | `pinbridge eval --vendors siliconflow,zhipu` | 同一代码版本 + 同一组 4 案例自动化实测通过 ≥10 家独立主流模型厂商（立项书 G5 口径），输出模型名/版本/命令/编译日志 | [`eval_reports/summary.md`](./eval_reports/summary.md) | **未达标（官方主榜 1 家通过）**：官方主榜仅 **硅基流动 `Qwen/Qwen2.5-7B-Instruct`** 在 `v0.4.0` 严苛实测通过（主榜 **1/1**，见 `eval_reports/summary.md` §一）；`source=relay` 中转站共享端点（`endpoint_type=relay_openai_compatible`）非独立厂商官方 API，**严格排除在官方主榜之外**——本轮 relay 横评中智谱 `global:glm-5.4` 与阿里云 `global:qwen4-max` 为 503 FAIL、DeepSeek `global:deepseek-v4.1-flash` 为 FAIL，腾讯混元 `global:hy4flash-free` 的 relay 自测通过亦不计入主榜；附录另有 **7 家**仅为 `v0.1.0` 历史 API 连通记录（`summary.md` §四），不计入同版本主榜且不与 `v0.4.0` 严苛通过共用绿色通过徽章 |
 | G6 | 14 工具 MCP + 三文档 Skill 生态交付（附加生态项） | 不占立项权重 | `pinbridge deep-audit examples/esp32s3_ai_badge` | `pinbridge mcp` 暴露 14 工具（含 `pinbridge_deep_audit`），三文档 Skill 与 Windows 一键启动包同步打包 | [`docs/MCP_INTEGRATION_GUIDE.md`](./docs/MCP_INTEGRATION_GUIDE.md) · [`skills/pinbridge/SKILL.md`](./skills/pinbridge/SKILL.md) | 已实现（附加生态项，不参与 G1–G5 权重） |
 
 ---
@@ -211,12 +237,12 @@ PinBridge/
 │   ├── eda/             # 嘉立创EDA CLI探测、.eprj3/.epro2/.epru 解析、双面 PCB 板框、SCH_Source* 真机写回
 │   ├── core/            # 语义网表 IR、20 项硬规则求解器、固件反审、通电/烧录串口诊断、增量 Diff 与迁移
 │   ├── agents/          # AI 深度拓扑审查（4 道防幻觉 Gate 1–4）、ReAct Agent、NL ECO、AI 驱动自愈、BSP 与 A4 评审单
-│   ├── eval/            # 多模型厂商反幻觉 + Gate 1–3 门禁消融 + ReAct Tool-Calling 自动化评测 Harness
+│   ├── eval/            # 多模型厂商反幻觉 + Gate 1–4 门禁消融 + ReAct Tool-Calling 自动化评测 Harness
 │   ├── mcp_server.py    # 标准 JSON-RPC 2.0 stdio MCP Server（14 工具）
 │   └── studio/          # FastAPI 后端（含多轮会话上下文与 A/B/C 分级追问）+ 双主题中文硬件工作台
 ├── skills/pinbridge/    # 三文档按需加载 Agent Skill（SKILL.md + references/ 工程师审板清单与真实案例库）
 ├── chips/               # 17 款主流 MCU 插件化约束 JSON 库
-├── examples/            # 9 套内置 .eprj3 验证工程（仓库证据覆盖其中 8 套/16 文件原生 format validate）
+├── examples/            # 9 套内置 .eprj3 验证工程（9 套/18 文件全部通过原生 format validate 0 Error/0 Warning）
 ├── docs/                # GitHub Pages 产品主页 (index.html)、MCP 指南与 v0.4.0 实机截图
 ├── acceptance_evidence/ # 供评委与自动化脚本复核的机器验收证据 JSON
 ├── eval_reports/        # 多模型厂商反幻觉、深度拓扑审查与门禁消融实测报告
