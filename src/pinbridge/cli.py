@@ -10,7 +10,7 @@ from rich.table import Table
 from pinbridge.agents.firmware_gen import generate_firmware_project
 from pinbridge.core.diff_engine import diff_projects, plan_cross_mcu_migration
 from pinbridge.core.solver import check_hardware_conflicts
-from pinbridge.eda.cli_eco import apply_eco_to_project_copy
+from pinbridge.eda.cli_eco import apply_eco_to_project_copy, generate_cli_eco_js
 from pinbridge.eda.detector import detect_environment
 from pinbridge.eda.eprj3_parser import parse_eprj3_project
 from pinbridge.eval.benchmark import run_vendor_benchmark
@@ -53,6 +53,21 @@ def check(
     console.print(rep.summary)
 
     if fix and rep.eco_plan:
+        proj_path = Path(project).resolve()
+        if proj_path.is_file() or not list(proj_path.glob("*.eprj3")):
+            cli_js = generate_cli_eco_js(rep.eco_plan)
+            payload = {
+                "mode": "eco_script_only",
+                "read_only": True,
+                "source_project": str(proj_path).replace("\\", "/"),
+                "message": "单文件 .epro2（或非 .eprj3 目录）为只读归档，已生成可直接执行的嘉立创专业版 SCH_Source* ECO 修复脚本；在嘉立创专业版另存为 .eprj3 目录后即可一键自动写回。",
+                "applied_actions": [e.model_dump() for e in rep.eco_plan],
+                "cli_js": cli_js,
+                "recheck": rep.model_dump(),
+            }
+            console.print("[bold yellow]受控 ECO 只读降级（eco_script_only）：未修改源工程，已输出 SCH_Source* 脚本。[/bold yellow]")
+            console.print_json(json.dumps(payload, ensure_ascii=False, indent=2))
+            return
         env = detect_environment(check_doctor=True)
         eco_res = apply_eco_to_project_copy(project, rep.eco_plan, eda_env=env, prefer_live_cli=live)
         mode_tag = eco_res.get("mode", "offline")
@@ -81,6 +96,12 @@ def build(
         raise typer.Exit(code=1)
     res = generate_firmware_project(ir, out, run_compile=compile_fw)
     console.print_json(res.model_dump_json(indent=2))
+    if compile_fw and not res.compile_attempted:
+        console.print(
+            "[bold yellow]PlatformIO 未安装或未找到 pio，未执行编译（这不是编译失败）："
+            "请运行 pip install -e \".[flash]\" 或 pip install platformio 后重试。[/bold yellow]"
+        )
+        raise typer.Exit(code=1)
     if compile_fw and res.compile_exit_code != 0:
         console.print(
             f"[bold red]PlatformIO 编译失败（exit_code={res.compile_exit_code}），请检查上方编译日志或工具链环境。[/bold red]"
@@ -131,7 +152,11 @@ def migrate(
 ) -> None:
     """跨主控架构自动引脚重映射、电气门禁校验与固件迁移。"""
     src_ir = parse_eprj3_project(project)
-    mig_ir, diff_rep = plan_cross_mcu_migration(src_ir, target)
+    try:
+        mig_ir, diff_rep = plan_cross_mcu_migration(src_ir, target)
+    except ValueError as exc:
+        console.print(f"[bold red]跨主控迁移失败：{exc}[/bold red]")
+        raise typer.Exit(code=1) from exc
     chk_mig = check_hardware_conflicts(mig_ir)
     if not chk_mig.passed:
         console.print_json(
@@ -334,7 +359,7 @@ def deep_audit(
     project: str = typer.Argument(..., help=".eprj3 / .epro2 工程路径"),
     provider: str = typer.Option("", "--provider", help="可选：指定模型厂商 ID（如 siliconflow / zhipu / deepseek）"),
 ) -> None:
-    """执行超越 20 项确定性规则库的 AI 深度电路拓扑审查（带 3 重网表连通性反幻觉核验）。"""
+    """执行超越 20 项确定性规则库的 AI 深度电路拓扑审查（带 4 道网表连通性反幻觉核验 Gate 1–4）。"""
     from pinbridge.agents.codesign_agent import run_ai_deep_circuit_audit
 
     res = run_ai_deep_circuit_audit(project, provider_id=provider or None)

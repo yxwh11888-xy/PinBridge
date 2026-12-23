@@ -1,4 +1,4 @@
-"""Deterministic builder for PinBridge's 8 authentic EasyEDA Pro v4.1.126 .eprj3 projects.
+"""Deterministic builder for PinBridge's 9 authentic EasyEDA Pro v4.1.126 .eprj3 projects.
 
 Covers 6 MCU architectures (ESP32-S3, ESP32, ESP32-C3, STM32F103, CH32V307 RISC-V, RP2040)
 across clean production boards, multi-fault interception boards, shared SPI/I2C industrial

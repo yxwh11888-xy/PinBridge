@@ -14,7 +14,11 @@ from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from pinbridge import __version__
-from pinbridge.agents.firmware_gen import generate_firmware_project
+from pinbridge.agents.firmware_gen import (
+    USER_BEGIN,
+    USER_END,
+    generate_firmware_project,
+)
 from pinbridge.agents.llm_client import (
     call_llm_hardware_advisor,
     get_project_root,
@@ -62,6 +66,11 @@ def _safe_dir_slug(name: str) -> str:
     return slug[:64] or "pinbridge_board"
 
 
+def _extract_user_block_text(text: str) -> str | None:
+    m = re.search(re.escape(USER_BEGIN) + r"(.*?)" + re.escape(USER_END), text, re.DOTALL)
+    return m.group(1) if m else None
+
+
 def _project_mtime_sig(proj: Path) -> tuple[tuple[str, int, int], ...]:
     """Compute a per-file (relpath, size, mtime_ns) snapshot signature so editing any older file invalidates cache."""
     if proj.is_file():
@@ -101,6 +110,7 @@ class ProjectReq(BaseModel):
 class SyncReq(BaseModel):
     base_project: str
     new_project: str
+    firmware_dir: str | None = None
 
 
 class MigrateReq(BaseModel):
@@ -528,20 +538,41 @@ def api_sync(req: SyncReq) -> dict[str, Any]:
             status_code=400,
             detail=f"改版后工程存在 {chk2.critical_count} 个致命电气冲突，已阻断固件增量同步，请先执行受控 ECO 修复！",
         )
-    out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{_safe_dir_slug(ir1.project_name)}_synced"
-    generate_firmware_project(ir1, out_dir, run_compile=False)
+    if req.firmware_dir:
+        out_dir = Path(req.firmware_dir).resolve()
+    else:
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+        out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{_safe_dir_slug(ir1.project_name)}_synced_{ts}"
     user_fp = out_dir / "src" / "user_app.cpp"
-    orig_user = user_fp.read_text(encoding="utf-8").replace(
-        'Serial.println("[USER_APP] Ready for your product logic!");',
-        'Serial.println("[USER_APP] 自定义业务逻辑：已完整保留，未被硬件改版覆盖！");',
-    )
-    user_fp.write_text(orig_user, encoding="utf-8")
-    fw_after = generate_firmware_project(ir2, out_dir, run_compile=False)
+    before_text: str | None = None
+    if user_fp.is_file():
+        before_text = user_fp.read_text(encoding="utf-8", errors="replace")
+    else:
+        # No existing firmware supplied: materialize the base revision first so sync has a real user_app.cpp to preserve.
+        generate_firmware_project(ir1, out_dir, registry=_CHIP_REGISTRY, run_compile=False)
+        if user_fp.is_file():
+            before_text = user_fp.read_text(encoding="utf-8", errors="replace")
+    fw_after = generate_firmware_project(ir2, out_dir, registry=_CHIP_REGISTRY, run_compile=False)
+    after_text = user_fp.read_text(encoding="utf-8", errors="replace") if user_fp.is_file() else ""
+    before_block = _extract_user_block_text(before_text) if before_text is not None else None
+    after_block = _extract_user_block_text(after_text)
+    if before_text is None:
+        user_app_preserved = False
+        preservation_mode = "missing_before"
+    elif before_block is not None:
+        user_app_preserved = after_block == before_block
+        preservation_mode = "marked_block"
+    else:
+        # Unmarked handwritten user_app.cpp is intentionally left 100% untouched by firmware_gen.
+        user_app_preserved = before_text == after_text
+        preservation_mode = "unmarked_file_untouched"
     return {
         "diff": diff_rep.model_dump(),
-        "user_app_preserved": "自定义业务逻辑：已完整保留" in user_fp.read_text(encoding="utf-8"),
+        "firmware_dir": str(out_dir).replace("\\", "/"),
+        "user_app_preserved": user_app_preserved,
+        "user_app_preservation_mode": preservation_mode,
         "board_pins_after": (out_dir / "include" / "board_pins.h").read_text(encoding="utf-8"),
-        "user_app_after": user_fp.read_text(encoding="utf-8"),
+        "user_app_after": after_text,
         "build": fw_after.model_dump(),
     }
 

@@ -1,4 +1,4 @@
-"""PinBridge v0.3.0 Neuro-Symbolic Hardware-Software Co-Design AI Agent.
+"""PinBridge v0.4.0 Neuro-Symbolic Hardware-Software Co-Design AI Agent.
 
 Brings true AI Agent autonomy to JLCEDA Pro hardware-software co-design while keeping
 every electrical & pinout boundary enforced by PinBridge's 20 deterministic guardrails:
@@ -1408,7 +1408,7 @@ def run_ai_deep_circuit_audit(
     project_path: str | Path,
     provider_id: str | None = None,
 ) -> dict[str, Any]:
-    """Run LLM semantic circuit topology review BEYOND PinBridge's 12 deterministic rules, with anti-hallucination grounding."""
+    """Run LLM semantic circuit topology review BEYOND PinBridge's 20 deterministic rules, with anti-hallucination grounding."""
     proj = Path(project_path).resolve()
     ir = parse_eprj3_project(proj)
     chk = check_hardware_conflicts(ir)

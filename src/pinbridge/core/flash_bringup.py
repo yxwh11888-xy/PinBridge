@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from pinbridge.core.chips import ChipRegistry
+from pinbridge.core.chips import ChipRegistry, normalize_family
 from pinbridge.core.models import CheckReport, SemanticNetlistIR
 from pinbridge.eda.detector import find_pio_executable
 
@@ -200,7 +200,7 @@ def build_flash_plan(
     reg = registry or ChipRegistry()
     chip = reg.resolve(ir.mcu_chip) if ir.mcu_chip else None
     is_non_mcu_board = not ir.mcu_chip and chip is None
-    fam = "none" if is_non_mcu_board else (chip.get("family") if chip else "esp32").lower()
+    fam = "none" if is_non_mcu_board else normalize_family(chip.get("family") if chip else "esp32")
     chip_id = "NONE" if is_non_mcu_board else (chip.get("chip_id") if chip else (ir.mcu_chip or "UNKNOWN")).upper()
     pio_board = "N/A" if is_non_mcu_board else (chip.get("platformio", {}).get("board") if chip else "esp32-s3-devkitc-1")
     port_str = (port or "").strip() or ("COM3" if os.name == "nt" else "/dev/ttyUSB0")
@@ -234,6 +234,10 @@ def build_flash_plan(
         pio_cmd = f"pio run -d \"{fw_path}\" -t upload"
         raw_cmd = "picotool load -f firmware.uf2 && picotool reboot"
         boot_tip = "按住 BOOTSEL 键插入 USB，将生成的 firmware.uf2 直接拖入弹出的 RPI-RP2 U 盘即可完成烧录。"
+    elif fam == "nrf52":
+        pio_cmd = f"pio run -d \"{fw_path}\" -t upload --upload-port {port_str}"
+        raw_cmd = "adafruit-nrfutil dfu serial --package firmware.zip --port COMx --baudrate 115200  (或双击 RESET 进入 UF2 拖入 firmware.uf2)"
+        boot_tip = "nRF52840 使用 Adafruit UF2 Bootloader：双击 RESET 进入 UF2 盘拖入 firmware.uf2；也可用 adafruit-nrfutil DFU 或 SWD 调试器烧录（未做硬件编译验证）。"
     else:
         pio_cmd = f"pio run -d \"{fw_path}\" -t upload --upload-port {port_str}"
         raw_cmd = f"pio run -t upload --upload-port {port_str}"
@@ -530,10 +534,31 @@ def parse_bringup_serial_log(ir: SemanticNetlistIR, raw_log: str) -> dict[str, A
     }
 
 
+def _boot_banner_for_ir(ir: SemanticNetlistIR) -> str:
+    """Return an MCU-family-appropriate boot banner (never a hardcoded ESP32 rst banner for STM32/CH32V/RP2040/nRF)."""
+    chip = ChipRegistry().resolve(ir.mcu_chip) if ir.mcu_chip else None
+    fam = normalize_family(chip.get("family") if chip else "")
+    chip_id = str((chip.get("chip_id") if chip else ir.mcu_chip) or "BOARD")
+    up = chip_id.upper()
+    if fam == "esp32":
+        if "8266" in up:
+            return "ets Jan  8 2013,rst cause:2, boot mode:(3,6)"
+        return "rst:0x1 (POWERON_RESET),boot:0x8 (SPI_FAST_FLASH_BOOT)"
+    if fam == "stm32":
+        return f"[BOOT] {chip_id} Reset_Handler -> SystemInit -> main()"
+    if fam == "ch32v":
+        return f"[BOOT] {chip_id} RISC-V Reset_Handler -> SystemInit -> main()"
+    if fam == "rp2040":
+        return "[BOOT] RP2040 bootrom -> runtime_init -> main()"
+    if fam == "nrf52":
+        return f"[BOOT] {chip_id} Reset_Handler -> SystemInit -> main()"
+    return f"[BOOT] {chip_id} bring-up -> main()"
+
+
 def make_demo_bringup_log(ir: SemanticNetlistIR, inject_fault: bool = False) -> str:
     """Create a realistic 115200bps smoke-test serial log tailored to the current board's real peripherals."""
     lines = [
-        "rst:0x1 (POWERON_RESET),boot:0x8 (SPI_FAST_FLASH_BOOT)",
+        _boot_banner_for_ir(ir),
         f"=== PinBridge Bring-Up Smoke Test :: {ir.project_name} ({ir.mcu_chip}) ===",
         "[PASS] MCU Clock & 3V3 Supply Rail Stable (3.29V)",
     ]

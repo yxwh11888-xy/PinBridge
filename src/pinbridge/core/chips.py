@@ -5,6 +5,24 @@ from pathlib import Path
 from typing import Any
 
 
+def normalize_family(family: str | None) -> str:
+    """Normalize chip JSON family labels to the canonical implementation branch.
+
+    - stm32f4 / gd32* -> stm32
+    - esp8266 -> esp32
+    - ch32 / ch32v* -> ch32v
+    - nrf52 / rp2040 / other stay as-is
+    """
+    raw = str(family or "").strip().lower()
+    if raw.startswith(("stm32", "gd32")):
+        return "stm32"
+    if raw.startswith("esp"):
+        return "esp32"
+    if raw.startswith("ch32"):
+        return "ch32v"
+    return raw
+
+
 def get_chips_dir() -> Path:
     repo_chips = Path(__file__).resolve().parents[3] / "chips"
     if repo_chips.is_dir():

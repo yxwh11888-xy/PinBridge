@@ -25,6 +25,11 @@ dev = [
     "pytest>=8.3.0",
     "ruff>=0.7.0",
 ]
+flash = [
+    "platformio>=6.0.0",
+    "esptool>=4.0.0",
+    "pyserial>=3.5",
+]
 
 [project.scripts]
 pinbridge = "pinbridge.cli:app"

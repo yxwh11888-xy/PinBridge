@@ -5,6 +5,7 @@
   "vdd_nominal": 3.3,
   "vdd_max": 3.6,
   "datasheet_ref": "Espressif ESP32-S31 QFN80 Datasheet (GPIO0-62, CHIP_PU, GPIO58/59 UART0, GPIO61 BOOT)",
+  "notes": "PlatformIO 目标当前复用 ESP32-S3 (esp32-s3-devkitc-1) 进行解析/审板/固件生成验证，并非 ESP32-S31 专用板级支持包；尚未对 ESP32-S31 硅片做硬件编译或上板验证，按 parse-and-audit-only 使用。",
   "platformio": {
     "platform": "espressif32",
     "board": "esp32-s3-devkitc-1",

@@ -1,0 +1,115 @@
+"""Validate all 17 chip constraint JSON files against chips/_schema.json and keep bundled data in sync."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from pinbridge.core.chips import normalize_family
+
+ROOT = Path(__file__).resolve().parents[1]
+CHIPS_DIR = ROOT / "chips"
+DATA_CHIPS_DIR = ROOT / "src" / "pinbridge" / "_data" / "chips"
+
+
+def _load_json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _validate_chip_against_schema(chip: Any, schema: dict[str, Any], filename: str) -> None:
+    assert isinstance(chip, dict), f"{filename}: chip JSON must be an object"
+    for key in schema["required"]:
+        assert key in chip, f"{filename}: missing required top-level field {key!r}"
+
+    props = schema["properties"]
+    assert isinstance(chip["chip_id"], str) and chip["chip_id"].strip(), f"{filename}: invalid chip_id"
+    assert isinstance(chip["aliases"], list) and chip["aliases"], f"{filename}: aliases must be a non-empty list"
+    assert all(isinstance(a, str) and a.strip() for a in chip["aliases"]), f"{filename}: aliases must be strings"
+    assert chip["family"] in props["family"]["enum"], f"{filename}: family {chip['family']!r} not in schema enum"
+    for numeric_key in ("vdd_nominal", "vdd_max"):
+        assert isinstance(chip[numeric_key], (int, float)) and not isinstance(chip[numeric_key], bool), (
+            f"{filename}: {numeric_key} must be a number"
+        )
+    if "datasheet_ref" in chip:
+        assert isinstance(chip["datasheet_ref"], str), f"{filename}: datasheet_ref must be a string"
+    if "notes" in chip:
+        assert isinstance(chip["notes"], str), f"{filename}: notes must be a string"
+
+    pio = chip["platformio"]
+    assert isinstance(pio, dict), f"{filename}: platformio must be an object"
+    for key in props["platformio"]["required"]:
+        assert key in pio, f"{filename}: platformio missing {key!r}"
+        assert isinstance(pio[key], str) and pio[key].strip(), f"{filename}: platformio.{key} must be a non-empty string"
+
+    pins = chip["pins"]
+    assert isinstance(pins, dict) and pins, f"{filename}: pins must be a non-empty object"
+    pin_schema = props["pins"]["additionalProperties"]
+    pin_props = pin_schema["properties"]
+    for pin_name, spec in pins.items():
+        assert isinstance(pin_name, str) and pin_name, f"{filename}: invalid pin name"
+        assert isinstance(spec, dict), f"{filename}: pin {pin_name} spec must be an object"
+        for key in pin_schema["required"]:
+            assert key in spec, f"{filename}: pin {pin_name} missing {key!r}"
+        assert isinstance(spec["functions"], list) and spec["functions"], (
+            f"{filename}: pin {pin_name} functions must be a non-empty list"
+        )
+        assert all(isinstance(f, str) and f for f in spec["functions"]), (
+            f"{filename}: pin {pin_name} functions must be strings"
+        )
+        assert spec["direction"] in pin_props["direction"]["enum"], (
+            f"{filename}: pin {pin_name} invalid direction {spec['direction']!r}"
+        )
+        if "pin_num" in spec:
+            assert isinstance(spec["pin_num"], str), f"{filename}: pin {pin_name} pin_num must be a string"
+        if "strapping" in spec:
+            assert isinstance(spec["strapping"], bool), f"{filename}: pin {pin_name} strapping must be bool"
+        if "five_volt_tolerant" in spec:
+            assert isinstance(spec["five_volt_tolerant"], bool), (
+                f"{filename}: pin {pin_name} five_volt_tolerant must be bool"
+            )
+        if "strapping_forbidden_pull" in spec:
+            assert spec["strapping_forbidden_pull"] in pin_props["strapping_forbidden_pull"]["enum"], (
+                f"{filename}: pin {pin_name} invalid strapping_forbidden_pull"
+            )
+        for text_key in ("strapping_rule", "reserved_reason", "notes"):
+            if text_key in spec:
+                assert isinstance(spec[text_key], str), f"{filename}: pin {pin_name} {text_key} must be a string"
+
+
+def test_all_17_chip_jsons_validate_against_schema() -> None:
+    schema = _load_json(CHIPS_DIR / "_schema.json")
+    expected_families = {"esp32", "esp8266", "stm32", "stm32f4", "ch32v", "rp2040", "nrf52", "other"}
+    assert set(schema["properties"]["family"]["enum"]) == expected_families
+
+    chip_files = sorted(p for p in CHIPS_DIR.glob("*.json") if p.name != "_schema.json")
+    assert len(chip_files) == 17, f"expected 17 chip JSON files, found {len(chip_files)}"
+
+    seen_ids: set[str] = set()
+    for fp in chip_files:
+        chip = _load_json(fp)
+        _validate_chip_against_schema(chip, schema, fp.name)
+        assert chip["chip_id"] not in seen_ids, f"duplicate chip_id {chip['chip_id']}"
+        seen_ids.add(chip["chip_id"])
+
+
+def test_repo_chips_and_bundled_data_chips_stay_identical() -> None:
+    repo_files = sorted(p.name for p in CHIPS_DIR.glob("*.json"))
+    data_files = sorted(p.name for p in DATA_CHIPS_DIR.glob("*.json"))
+    assert repo_files == data_files, "chips/ and src/pinbridge/_data/chips/ file lists differ"
+    for name in repo_files:
+        assert (CHIPS_DIR / name).read_bytes() == (DATA_CHIPS_DIR / name).read_bytes(), (
+            f"chips/{name} and src/pinbridge/_data/chips/{name} differ; copy the canonical file to both locations"
+        )
+
+
+def test_family_normalization_maps_all_actual_families_to_supported_branches() -> None:
+    assert normalize_family("stm32f4") == "stm32"
+    assert normalize_family("stm32") == "stm32"
+    assert normalize_family("gd32") == "stm32"
+    assert normalize_family("esp8266") == "esp32"
+    assert normalize_family("esp32") == "esp32"
+    assert normalize_family("ch32v") == "ch32v"
+    assert normalize_family("ch32") == "ch32v"
+    assert normalize_family("rp2040") == "rp2040"
+    assert normalize_family("nrf52") == "nrf52"
+    assert normalize_family("other") == "other"

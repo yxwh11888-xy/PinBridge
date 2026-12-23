@@ -330,7 +330,7 @@ def run_vendor_benchmark(
             if not agent_eval["passed"]:
                 all_pass = False
 
-        # Live AI Deep Circuit Topology Audit + 3-Gate Grounding evaluation
+        # Live AI Deep Circuit Topology Audit + Gate 1-3 Grounding evaluation
         deep_audit_eval: dict[str, Any] | None = None
         if (examples_dir / "stm32f103_sensor_node").is_dir():
             da = run_ai_deep_circuit_audit(examples_dir / "stm32f103_sensor_node", provider_id=pid)
@@ -420,7 +420,7 @@ def run_vendor_benchmark(
     md.extend(
         [
             "",
-            "## 二、v0.4.0 神经符号 3 重防幻觉门禁消融实测（100% 确定性可复现）",
+            "## 二、v0.4.0 神经符号 Gate 1–3 防幻觉门禁消融实测（100% 确定性可复现；Gate 4 为附加护栏，未纳入本次消融）",
             "",
             "| 消融测试项 | 结果 | 说明 |",
             "|---|---|---|",

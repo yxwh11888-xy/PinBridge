@@ -6,8 +6,9 @@
   "properties": {
     "chip_id": { "type": "string" },
     "aliases": { "type": "array", "items": { "type": "string" } },
-    "family": { "type": "string", "enum": ["esp32", "stm32", "rp2040", "ch32", "other"] },
+    "family": { "type": "string", "enum": ["esp32", "esp8266", "stm32", "stm32f4", "ch32v", "rp2040", "nrf52", "other"] },
     "datasheet_ref": { "type": "string" },
+    "notes": { "type": "string" },
     "vdd_nominal": { "type": "number" },
     "vdd_max": { "type": "number" },
     "platformio": {

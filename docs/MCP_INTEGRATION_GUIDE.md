@@ -1,6 +1,6 @@
 # PinBridge MCP 全主流客户端接入指南（14 大神经符号硬件工具 + 三文档 Agent Skill）
 
-**PinBridge MCP Server** 遵循标准 **MCP 协议（JSON-RPC 2.0 over `stdio`，Protocol `2024-11-05`）**，通过一条命令 `pinbridge mcp` 即可把「读懂嘉立创 `.eprj3`/`.epro2` 原理图、20 项确定性防炸板/通电/烧录硬门禁、AI 深度电路拓扑审查（3 重反幻觉网表核验）、真机 `SCH_Source*` 改线写回、自然语言受控 ECO、AI 外设驱动自愈合成、多步 ReAct Agent 闭环、串口冒烟日志验收与固件代码反向审计」14 项硬件协同能力直接注入你正在使用的任意 AI 客户端。
+**PinBridge MCP Server** 遵循标准 **MCP 协议（JSON-RPC 2.0 over `stdio`，Protocol `2024-11-05`）**，通过一条命令 `pinbridge mcp` 即可把「读懂嘉立创 `.eprj3`/`.epro2` 原理图、20 项确定性防炸板/通电/烧录硬门禁、AI 深度电路拓扑审查（4 道反幻觉门禁 Gate 1–4）、真机 `SCH_Source*` 改线写回、自然语言受控 ECO、AI 外设驱动自愈合成、多步 ReAct Agent 闭环、串口冒烟日志验收与固件代码反向审计」14 项硬件协同能力直接注入你正在使用的任意 AI 客户端。
 
 > 同时仓库根目录自带标准三文档 Agent Skill：[`skills/pinbridge/SKILL.md`](../skills/pinbridge/SKILL.md)（主规程）+ [`engineer_checklists.md`](../skills/pinbridge/references/engineer_checklists.md)（6 阶段资深工程师审板清单）+ [`real_board_casebook.md`](../skills/pinbridge/references/real_board_casebook.md)（真实开源板踩坑案例库），可一键复制给 Antigravity / Claude Code / Codex / Cursor，实现零额外 API 的本机强 Agent 接管审板与写驱动。
 
@@ -11,7 +11,7 @@
 ## 一、前置确认（10 秒获取可执行路径）
 
 在已完成安装（或双击运行过 `PinBridge-一键启动.bat`）的仓库目录中，可执行文件路径通常为：
-- **Windows（推荐使用虚拟环境绝对路径，零 PATH 踩坑）**：`E:/嘉立创赛事申报项目/pinbridge/.venv/Scripts/pinbridge.exe`（替换为你的实际路径，或直接使用已加入 PATH 的 `pinbridge`）
+- **Windows（推荐使用虚拟环境绝对路径，零 PATH 踩坑）**：`<repo-path>/.venv/Scripts/pinbridge.exe`（替换为你的实际仓库路径，或直接使用已加入 PATH 的 `pinbridge`）
 - **macOS / Linux**：`/path/to/PinBridge/.venv/bin/pinbridge`
 
 > 提示：启动 `PinBridge Studio` 后，点底部面板 **`MCP (14)`** 可一键复制针对你本机绝对路径自动生成的标准 JSON 配置。
@@ -150,7 +150,7 @@ args = ["mcp"]
 | 2 | `pinbridge_list_projects` | 发现 9 套内置验证工程、本机 JLCEDA 打开会话与本地 `.eprj3`/`.epro2` 工程 |
 | 3 | `pinbridge_inspect_eprj3` | 解析原理图权威语义网表 IR（17 款 MCU、外设总线、供电轨、PCB 双面布局与测试点） |
 | 4 | `pinbridge_check_conflicts` | 20 项数据手册级硬约束体检（引脚防炸板/电源去耦/通电烧录/器件降额/社区高频陷阱） |
-| 5 | `pinbridge_deep_audit` | **AI 深度电路拓扑审查（超越规则库）**：注入多跳网表真值事实并过 3 重确定性反幻觉门禁（位号/状态/被动元件连通性图） |
+| 5 | `pinbridge_deep_audit` | **AI 深度电路拓扑审查（超越规则库）**：注入多跳网表真值事实并过 4 道确定性反幻觉门禁（Gate 1 位号 + Gate 2 控制脚状态 + Gate 3 被动元件连通性图 + Gate 4 幻影子系统护栏；Gate 1–3 有消融实测证据） |
 | 6 | `pinbridge_apply_eco` | 在安全隔离副本执行受控 ECO 修复（支持真机 `SCH_Source*` 写回与只读 `.epro2` 脚本降级） |
 | 7 | `pinbridge_nl_eco` | **自然语言受控 ECO 改线**：AI 规划改线方案，经芯片约束与冲突护栏强校验后才落盘 |
 | 8 | `pinbridge_generate_firmware` | 生成可编译 PlatformIO BSP、自检固件、`PINOUT_HANDOFF.md` 与上电核对清单 |

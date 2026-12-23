@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>PinBridge v0.4.0 · 面向嘉立创EDA的神经符号软硬协同 AI Agent</title>
-  <meta name="description" content="PinBridge v0.4.0 — 神经符号软硬协同 AI Agent：20 条确定性电气/通电/烧录/降额硬护栏、超越规则库的 AI 深度电路拓扑审查（3 重网表反幻觉）、双面 PCB 分层、真机 SCH_Source* 改线与 14 工具 MCP Server。" />
+  <meta name="description" content="PinBridge v0.4.0 — 神经符号软硬协同 AI Agent：20 条确定性电气/通电/烧录/降额硬护栏、超越规则库的 AI 深度电路拓扑审查（4 道防幻觉门禁 Gate 1–4）、双面 PCB 分层、真机 SCH_Source* 改线与 14 工具 MCP Server。" />
   <link rel="icon" type="image/svg+xml" href="./images/pinbridge-logo.svg" />
   <style>
     :root {
@@ -893,7 +893,7 @@
         <nav class="nav-links">
           <a href="#showcase">实机界面</a>
           <a href="#rules">20 条硬规则</a>
-          <a href="#real-boards">16 板真测账本</a>
+          <a href="#real-boards">16 板实测（12+4）</a>
           <a href="#ecosystem">MCP 与模型</a>
         </nav>
         <a class="btn-ink" href="https://github.com/yxwh11888-xy/PinBridge" target="_blank" rel="noopener">
@@ -910,13 +910,13 @@
             <div class="eyebrow mono">NEURO-SYMBOLIC AI AGENT · JLCEDA PRO CLI</div>
             <h1>原理图到可烧录驱动，<br><span class="copper">AI 闭环、零幻觉不炸板。</span></h1>
             <p class="lead">
-              <strong>AI 深度电路拓扑审查（3 重网表防幻觉）+ ReAct 多步 Agent + 外设驱动自愈合成</strong>，叠加 <strong>20 条确定性电气/通电/烧录/降额硬护栏与嘉立创真机 <code>SCH_Source*</code> 改线</strong>。
+              <strong>AI 深度电路拓扑审查（4 道网表防幻觉 Gate 1–4）+ ReAct 多步 Agent + 外设驱动自愈合成</strong>，叠加 <strong>20 条确定性电气/通电/烧录/降额硬护栏与嘉立创真机 <code>SCH_Source*</code> 改线</strong>。
               直读 <code>.eprj3</code> 与立创开源 <code>.epro2</code>，支持双面 PCB 精确分层、14 工具 MCP 与三文档 <code>SKILL.md</code>，从 292 器件量产板一路闭环至真编译与串口冒烟验收。
             </p>
             <div class="hero-actions">
               <a class="btn-ink btn-hero" href="https://github.com/yxwh11888-xy/PinBridge" target="_blank" rel="noopener">获取源码与一键启动包</a>
               <a class="btn-outline" href="#showcase">体验 5 大实机视图</a>
-              <a class="btn-outline" href="#real-boards">16 套真板压测账本</a>
+              <a class="btn-outline" href="#real-boards">16 板实测账本（12 仓库 JSON + 4 本地补充）</a>
             </div>
           </div>
 
@@ -1007,7 +1007,7 @@
             <button class="sh-tab active" onclick="switchShowcase(0, this)">
               <div class="sh-tab-top"><span class="sh-idx mono">VIEW 01</span><span class="sh-tag">v0.4 AI 深审</span></div>
               <div class="sh-title">AI 深度电路拓扑审查（规则之外）</div>
-              <div class="sh-desc">在 STM32 CAN 采集板上执行超越 20 条死规则的深审，经 3 重网表连通性护栏过滤编造连线。</div>
+              <div class="sh-desc">在 STM32 CAN 采集板上执行超越 20 条死规则的深审，经 4 道防幻觉护栏（Gate 1–4；Gate 1–3 有消融实测，Gate 4 为幻影子系统护栏）过滤编造连线。</div>
             </button>
             <button class="sh-tab" onclick="switchShowcase(1, this)">
               <div class="sh-tab-top"><span class="sh-idx mono">VIEW 02</span><span class="sh-tag">AI 驱动自愈</span></div>
@@ -1110,16 +1110,19 @@
         <div class="sec-head">
           <div>
             <div class="sec-kicker mono">REAL-WORLD CORPUS · ZERO PAPER CLAIMS</div>
-            <h2>16 套真实官方与社区 .epro2 板卡实测账本</h2>
+            <h2>16 套真实板卡案例账本（12 套仓库 JSON 可审计 + 4 套本地补充）</h2>
           </div>
           <p>拒绝只跑玩具测试图：直接拉取嘉立创官方参考板、商业量产 USB-CAN 适配器与 GitHub/立创开源真板压测，真抓出隐藏硬件缺陷。</p>
         </div>
+        <p style="font-size:12.5px;color:var(--ink-2);margin:0 0 10px;">
+          证据口径：仓库内 <code>acceptance_evidence/</code> JSON 可逐项复核 <strong>12 套</strong>（v02 证据 8 套 + <code>real_oshwhub_boards_verified.json</code> 4 套）；另有 <strong>4 套本地补充验证</strong>（STM32 CAN 可调电源板、电赛 STM32C8T6 拓展板、CH343P 微型双面下载器、ESP32-S3 TF 拓展板），第三方原文件未入库、评委无法仅凭仓库复现。
+        </p>
 
         <div class="callout-catch">
           <div>
             <h4>真实野生缺陷捕获案例：开源 132 器件千兆 PoE 主板 <code>MC-XiaoHei/KyberLink</code></h4>
             <p>
-              该工程在嘉立创原厂 DRC 下 0 报错，但 PinBridge 离线实测直接揪出 <strong><code>PB-USBC-CC-009</code> 致命问题</strong>：原作者在 <code>USB1 (TYPE C-14P)</code> 的 <code>CC1/CC2</code> 引脚放置了 <code>NO_CONNECT</code> 悬空标记，导致双头 C-to-C 线插入电脑时 VBUS 输出 0V 无法通信。同时验证了其余 <strong>11 套健康真板 0 致命误报</strong> + <strong>11 项人为破坏实测 100% 必抓</strong>。
+              该工程在嘉立创原厂 DRC 下 0 报错，但 PinBridge 离线实测直接揪出 <strong><code>PB-USBC-CC-009</code> 致命问题</strong>：原作者在 <code>USB1 (TYPE C-14P)</code> 的 <code>CC1/CC2</code> 引脚放置了 <code>NO_CONNECT</code> 悬空标记，导致双头 C-to-C 线插入电脑时 VBUS 输出 0V 无法通信。仓库 JSON 可审计的其余 <strong>11 套健康真板 0 致命误报</strong> + <strong>v02 JSON 逐项记录的 9/9 人为破坏测试必抓</strong>（另 4 套为本地补充验证，不计入仓库 JSON 账本）。
             </p>
           </div>
           <span class="st-catch mono">REAL WILD BUG CAUGHT</span>
@@ -1198,7 +1201,7 @@
         </div>
       </section>
 
-      <!-- ECOSYSTEM: NEURO-SYMBOLIC BENCHMARK + 13 MCP TOOLS + SKILL.MD -->
+      <!-- ECOSYSTEM: NEURO-SYMBOLIC BENCHMARK + 14 MCP TOOLS + SKILL.MD -->
       <section class="sec" id="ecosystem">
         <div class="sec-head">
           <div>
@@ -1210,19 +1213,19 @@
 
         <div class="eco-grid">
           <div class="eco-card">
-            <h3 style="font-size:17px;font-weight:800;">10 家主流大模型接入 · v0.4.0 反幻觉 + 深度审板真测</h3>
-            <p style="font-size:13px;color:var(--ink-2);margin-top:4px;">升级严格评测口径：核验元器件位号零幻觉、Gate 1–3 被动元件连通性消融拦截（3/3 拦截、1/1 真硬伤保留）、故障板禁通电护栏与多步真实 ReAct 闭环。</p>
+            <h3 style="font-size:17px;font-weight:800;">2 家 v0.4.0 严苛实测 + 8 家 v0.1.0 历史连通（G5 ≥10 家同版本尚未达标）</h3>
+            <p style="font-size:13px;color:var(--ink-2);margin-top:4px;">严格评测口径：核验元器件位号零幻觉、Gate 1–3 被动元件连通性消融拦截（3/3 拦截、1/1 真硬伤保留）、故障板禁通电护栏与多步真实 ReAct 闭环；Gate 4 幻影子系统为附加护栏（尚无独立消融证据）。历史 v0.1.0 连通记录不计入同版本主榜。</p>
             <div class="vendor-grid mono">
-              <div class="v-row"><span>硅基流动 · Qwen2.5-7B</span><span class="ok">✓ v0.4 反幻觉+深审+Agent</span></div>
-              <div class="v-row"><span>智谱 AI · glm-4-flash</span><span class="ok">✓ v0.4 深审+Agent PASS</span></div>
-              <div class="v-row"><span>Anthropic · claude-opus</span><span class="ok">✓ 历史连通 4/4</span></div>
-              <div class="v-row"><span>OpenAI · gpt-5.6-terra</span><span class="ok">✓ 历史连通 4/4</span></div>
-              <div class="v-row"><span>Google · gemini-4-neon</span><span class="ok">✓ 历史连通 4/4</span></div>
-              <div class="v-row"><span>xAI · grok-4.5</span><span class="ok">✓ 历史连通 4/4</span></div>
-              <div class="v-row"><span>DeepSeek · deepseek-v4</span><span class="ok">✓ 历史连通 4/4</span></div>
-              <div class="v-row"><span>月之暗面 · kimi-k3</span><span class="ok">✓ 历史连通 4/4</span></div>
-              <div class="v-row"><span>腾讯混元 · hy4-flash</span><span class="ok">✓ 历史连通 4/4</span></div>
-              <div class="v-row"><span>火山豆包 · doubao-seed</span><span class="ok">✓ 历史连通 4/4</span></div>
+              <div class="v-row"><span>硅基流动 · Qwen2.5-7B</span><span class="ok">✓ v0.4.0 反幻觉+深审+Agent</span></div>
+              <div class="v-row"><span>智谱 AI · glm-4-flash</span><span class="ok">✓ v0.4.0 深审+Agent PASS</span></div>
+              <div class="v-row"><span>Anthropic · claude-opus</span><span class="ok">✓ v0.1.0 历史连通（不计主榜）</span></div>
+              <div class="v-row"><span>OpenAI · gpt-5.6-terra</span><span class="ok">✓ v0.1.0 历史连通（不计主榜）</span></div>
+              <div class="v-row"><span>Google · gemini-4-neon</span><span class="ok">✓ v0.1.0 历史连通（不计主榜）</span></div>
+              <div class="v-row"><span>xAI · grok-4.5</span><span class="ok">✓ v0.1.0 历史连通（不计主榜）</span></div>
+              <div class="v-row"><span>DeepSeek · deepseek-v4</span><span class="ok">✓ v0.1.0 历史连通（不计主榜）</span></div>
+              <div class="v-row"><span>月之暗面 · kimi-k3</span><span class="ok">✓ v0.1.0 历史连通（不计主榜）</span></div>
+              <div class="v-row"><span>腾讯混元 · hy4-flash</span><span class="ok">✓ v0.1.0 历史连通（不计主榜）</span></div>
+              <div class="v-row"><span>火山豆包 · doubao-seed</span><span class="ok">✓ v0.1.0 历史连通（不计主榜）</span></div>
             </div>
           </div>
 

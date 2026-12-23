@@ -4,7 +4,7 @@ import re
 from collections import defaultdict
 from typing import Any
 
-from pinbridge.core.chips import ChipRegistry
+from pinbridge.core.chips import ChipRegistry, normalize_family
 from pinbridge.core.models import (
     CheckReport,
     ConflictItem,
@@ -1274,7 +1274,7 @@ def check_hardware_conflicts(
         eco_idx,
         vdd_nets_on_mcu,
         mcu_net_to_pins,
-        (chip_data.get("family") or "").lower(),
+        normalize_family(chip_data.get("family")),
     )
     usbc_connectors = b_meta["usbc_connectors"]
     usbc_cc_status = b_meta["usbc_cc_status"]
@@ -1346,7 +1346,7 @@ def check_hardware_conflicts(
         break
 
     # Rule 20: STM32 / GD32 / CH32V BOOT0 Floating Pin Trap (random ISP boot failure!)
-    if (chip_data.get("family") or "").lower() in ("stm32", "gd32", "ch32v") and len(ir.components) >= 15:
+    if normalize_family(chip_data.get("family")) in ("stm32", "ch32v") and len(ir.components) >= 15:
         for mpin, net in mcu_comp.pins.items():
             mp_parts = {tok.strip() for tok in mpin.upper().split("/")}
             if "BOOT0" not in mp_parts:
@@ -1551,7 +1551,7 @@ def check_hardware_conflicts(
             )
         )
 
-    fam = (chip_data.get("family") or "").lower()
+    fam = normalize_family(chip_data.get("family"))
     chip_id_up = (chip_data.get("chip_id") or ir.mcu_chip or "").upper()
     if "ESP32-S3" in chip_id_up:
         rec_tool, rec_cmd = "PlatformIO / esptool", "pio run -t upload  (或 esptool --chip esp32s3 -p COMx write_flash 0x0 firmware.bin)"
@@ -1567,6 +1567,8 @@ def check_hardware_conflicts(
         rec_tool, rec_cmd = "BOOTSEL UF2 / picotool", "按住 BOOTSEL 插入 USB 拖入 firmware.uf2  (或 picotool load -f firmware.uf2)"
     elif fam == "stm32":
         rec_tool, rec_cmd = "ST-Link SWD / PlatformIO", "pio run -t upload  (或 STM32_Programmer_CLI -c port=SWD -w firmware.bin 0x08000000)"
+    elif fam == "nrf52":
+        rec_tool, rec_cmd = "Adafruit UF2 / adafruit-nrfutil", "双击 RESET 进入 UF2 拖入 firmware.uf2  (或 adafruit-nrfutil dfu serial --package firmware.zip --port COMx --baudrate 115200)"
     else:
         rec_tool, rec_cmd = "PlatformIO CLI", "pio run -t upload"
 

@@ -4,6 +4,6 @@
 
 ## 安装步骤（30 秒）
 1. 在嘉立创EDA专业版顶部菜单点击：**设置 → 扩展 → 扩展管理器**；
-2. 点击 **「导入」**，选择 `dist/pinbridge-lceda-extension-v0.3.0.eext`；
+2. 点击 **「导入」**，选择 `dist/pinbridge-lceda-extension-v0.4.0.eext`；
 3. 启用后顶部菜单栏即出现 **「PinBridge」** 菜单；
 4. 双击根目录下的 **`PinBridge-一键启动.bat`** 启动本地工作台，之后在嘉立创专业版里随时点菜单即可一键直达当前工程！

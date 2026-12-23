@@ -104,19 +104,50 @@ def plan_cross_mcu_migration(
     used_pins: set[str] = set()
     target_pins = target_chip["pins"]
 
-    def alloc_pin(bus_type: str) -> str:
-        for pname, spec in target_pins.items():
+    # Strict alternate-function matching for real peripheral buses: never silently fall back to plain GPIO.
+    _STRICT_BUS_FUNCS: dict[str, set[str]] = {
+        "I2C": {"I2C"},
+        "SPI": {"SPI"},
+        "UART": {"UART"},
+        "I2S": {"I2S"},
+    }
+    _FLEX_BUS_FUNCS: dict[str, set[str]] = {
+        "PWM": {"PWM", "GPIO"},
+        "WS2812": {"WS2812", "GPIO", "PWM"},
+        "GPIO": {"GPIO"},
+        "ADC": {"ADC", "GPIO"},
+    }
+    _FORBIDDEN_FUNCS = {"USB_DN", "USB_DP", "UART0_TX", "UART0_RX", "SWDIO", "SWCLK"}
+
+    def alloc_pin(bus_type: str, signal: str, designator: str) -> str:
+        bt = bus_type.upper()
+        sig_up = signal.upper()
+        required = _STRICT_BUS_FUNCS.get(bt) or _FLEX_BUS_FUNCS.get(bt) or {"GPIO"}
+        candidates: list[tuple[int, int, str]] = []
+        for idx, (pname, spec) in enumerate(target_pins.items()):
             if pname in used_pins:
                 continue
             if spec.get("direction") != "io" or spec.get("strapping"):
                 continue
-            funcs = [f.upper() for f in spec.get("functions", [])]
-            if any(f in ("USB_DN", "USB_DP", "UART0_TX", "UART0_RX", "SWDIO", "SWCLK") for f in funcs):
+            funcs = {f.upper() for f in spec.get("functions", [])}
+            if funcs & _FORBIDDEN_FUNCS:
                 continue
-            if bus_type.upper() in funcs or "GPIO" in funcs:
-                used_pins.add(pname)
-                return pname
-        raise RuntimeError(f"目标芯片 {target_chip['chip_id']} 可用安全 IO 引脚不足以承载外设 {bus_type}")
+            if not (funcs & required):
+                continue
+            # Prefer pins whose datasheet notes explicitly name this signal (e.g. I2C1_SCL / I2C1_SDA).
+            notes_up = str(spec.get("notes") or "").upper()
+            hint_rank = 0 if (sig_up and sig_up in notes_up) else 1
+            candidates.append((hint_rank, idx, pname))
+        if not candidates:
+            raise ValueError(
+                f"目标芯片 {target_chip['chip_id']} 没有可用的 {bt} 复用引脚承载外设 {designator}.{signal} "
+                f"（需要功能 {sorted(required)}，且不能是 Strapping/保留/调试脚）；"
+                "已拒绝退回普通 GPIO，请更换目标芯片或手工指定引脚。"
+            )
+        candidates.sort(key=lambda item: (item[0], item[1]))
+        chosen = candidates[0][2]
+        used_pins.add(chosen)
+        return chosen
 
     net_to_new_pin: dict[str, str] = {}
     for pb in migrated.peripherals:
@@ -126,7 +157,7 @@ def plan_cross_mcu_migration(
             if net_name and net_name in net_to_new_pin:
                 new_map[sig] = net_to_new_pin[net_name]
             else:
-                allocated = alloc_pin(pb.bus_type)
+                allocated = alloc_pin(pb.bus_type, sig, pb.designator)
                 new_map[sig] = allocated
                 if net_name:
                     net_to_new_pin[net_name] = allocated

@@ -3,6 +3,7 @@
   "aliases": ["NRF52840", "NRF52840-QIAA", "NRF52840-CKAA", "E73-2G4M08S1C", "PROMICRO-NRF52840"],
   "family": "nrf52",
   "datasheet_ref": "Nordic nRF52840 Product Specification v1.8 (Pin Assignments & Low-Frequency IO)",
+  "notes": "当前提供引脚约束/规则/固件生成与反向审计支持；PlatformIO nRF52 编译与板级引脚映射尚未在本仓库硬件验证（compile-unverified）。",
   "vdd_nominal": 3.3,
   "vdd_max": 3.6,
   "platformio": {

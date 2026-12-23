@@ -1,5 +1,5 @@
 /**
- * PinBridge — JLCEDA Pro / EasyEDA Pro Extension Entry (v0.3.0)
+ * PinBridge — JLCEDA Pro / EasyEDA Pro Extension Entry (v0.4.0)
  * Connects the active JLCEDA Pro Schematic/PCB editor to local PinBridge Studio (http://127.0.0.1:8765).
  */
 (function (root, factory) {
@@ -129,12 +129,12 @@
 
   function showAbout() {
     var text =
-      'PinBridge v0.3.0 — 面向嘉立创EDA专业版的神经符号软硬协同 AI Agent\n\n' +
+      'PinBridge v0.4.0 — 面向嘉立创EDA专业版的神经符号软硬协同 AI Agent\n\n' +
       '• 17 款主流/国产 MCU + 20 项确定性硬规则（防炸板 / Type-C 5.1kΩ / 复位 / CH340 V3 / USB D+/D- / LDO / LED / 电容降额）\n' +
-      '• 内置多步 ReAct 自主协同 Agent + AI 外设业务驱动合成与反审自愈闭环\n' +
+      '• 内置多步 ReAct 自主协同 Agent + AI 深度拓扑审查（4 道防幻觉门禁）+ AI 外设业务驱动合成与反审自愈闭环\n' +
       '• 开放式自然语言改板 ECO + 真机 SCH_Source* 自动改线写回\n' +
       '• 本机串口自动探测 + 一键烧录 + 严格 I2C ACK 冒烟日志诊断\n' +
-      '• 13 工具标准 MCP Server + 标准 SKILL.md 生态包\n\n' +
+      '• 14 工具标准 MCP Server + 三文档 SKILL 生态包\n\n' +
       '使用前请先双击「PinBridge-一键启动.bat」启动本地工作台（http://127.0.0.1:8765）。\n' +
       '开源仓库：https://github.com/yxwh11888-xy/PinBridge';
     try {
@@ -143,7 +143,7 @@
         return;
       }
     } catch (_) {}
-    _notify('PinBridge v0.3.0 — https://github.com/yxwh11888-xy/PinBridge');
+    _notify('PinBridge v0.4.0 — https://github.com/yxwh11888-xy/PinBridge');
   }
 
   return {

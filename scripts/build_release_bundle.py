@@ -1,6 +1,6 @@
-"""Build distributable release artifacts for PinBridge:
-1. JLCEDA Pro Extension package: dist/pinbridge-lceda-extension-v0.1.0.eext
-2. Windows Zero-Friction QuickStart bundle: dist/PinBridge-v0.1.0-Windows-QuickStart.zip
+"""Build distributable release artifacts for the current PinBridge version:
+1. JLCEDA Pro Extension package: dist/pinbridge-lceda-extension-v<version>.eext
+2. Windows Zero-Friction QuickStart bundle: dist/PinBridge-v<version>-Windows-QuickStart.zip
 """
 from __future__ import annotations
 
@@ -136,6 +136,15 @@ def _render_brand_logo_png(out_path: Path, size: int = 128) -> None:
     out_path.write_bytes(png_bytes)
 
 
+def _zip_write_bytes(zf: zipfile.ZipFile, arcname: str, data: bytes) -> None:
+    """Write a member with fixed timestamp/permissions so rebuilding yields byte-identical archives."""
+    info = zipfile.ZipInfo(arcname, date_time=(1980, 1, 1, 0, 0, 0))
+    info.compress_type = zipfile.ZIP_DEFLATED
+    info.create_system = 0
+    info.external_attr = 0o100644 << 16
+    zf.writestr(info, data)
+
+
 def build_eext() -> Path:
     DIST_DIR.mkdir(parents=True, exist_ok=True)
     _render_brand_logo_png(EXT_DIR / "images" / "logo.png", size=128)
@@ -145,9 +154,9 @@ def build_eext() -> Path:
 
     out_eext = DIST_DIR / f"pinbridge-lceda-extension-v{VERSION}.eext"
     with zipfile.ZipFile(out_eext, "w", zipfile.ZIP_DEFLATED) as zf:
-        for fp in sorted(EXT_DIR.rglob("*")):
+        for fp in sorted(EXT_DIR.rglob("*"), key=lambda p: p.relative_to(EXT_DIR).as_posix()):
             if fp.is_file():
-                zf.write(fp, arcname=fp.relative_to(EXT_DIR).as_posix())
+                _zip_write_bytes(zf, fp.relative_to(EXT_DIR).as_posix(), fp.read_bytes())
     shutil.copy2(out_eext, ROOT / "extensions" / out_eext.name)
     return out_eext
 
@@ -169,8 +178,13 @@ def build_windows_quickstart_zip(eext_path: Path) -> Path:
         "config",
         "docs",
         "scripts",
+        "tests",
+        "extensions/lceda-pro-extension",
         "acceptance_evidence",
         "eval_reports",
+    ]
+    include_single_files = [
+        ".github/workflows/ci.yml",
     ]
     skip_parts = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".git", ".venv", ".pinbridge_tmp"}
 
@@ -186,22 +200,24 @@ def build_windows_quickstart_zip(eext_path: Path) -> Path:
         f"  2. 点击【导入】，选择本目录中的 pinbridge-lceda-extension-v{VERSION}.eext。\n"
         "  3. 启用后顶部菜单栏会出现【PinBridge】菜单，一键体检当前工程、反审代码或导出 A4 评审报告。\n\n"
         "三、接入 Antigravity / Cursor / Claude Code / Codex / Trae 等 AI 客户端（14 工具 MCP + 三文档 Skill）\n"
-        "  详见 docs/MCP_INTEGRATION_GUIDE.md 与 skills/pinbridge/SKILL.md（含 references/ 工程师审板清单与真实案例库）。\n"
+        "  详见 docs/MCP_INTEGRATION_GUIDE.md 与 skills/pinbridge/SKILL.md（含 references/ 工程师审板清单与真实案例库）。\n\n"
+        "四、仓库内验证与 CI 复现\n"
+        "  本包已包含 tests/ 与 .github/workflows/ci.yml，可运行 pytest -q / ruff check src tests scripts 复现本地验证。\n"
     )
 
     with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as zf:
         prefix = f"PinBridge-v{VERSION}"
-        zf.writestr(f"{prefix}/使用说明.txt", guide_txt.encode("utf-8"))
-        zf.write(eext_path, arcname=f"{prefix}/{eext_path.name}")
-        for rel in include_top_files:
+        _zip_write_bytes(zf, f"{prefix}/使用说明.txt", guide_txt.encode("utf-8"))
+        _zip_write_bytes(zf, f"{prefix}/{eext_path.name}", eext_path.read_bytes())
+        for rel in [*include_top_files, *include_single_files]:
             fp = ROOT / rel
             if fp.is_file():
-                zf.write(fp, arcname=f"{prefix}/{rel}")
+                _zip_write_bytes(zf, f"{prefix}/{rel}", fp.read_bytes())
         for dname in include_dirs:
             dpath = ROOT / dname
             if not dpath.is_dir():
                 continue
-            for fp in sorted(dpath.rglob("*")):
+            for fp in sorted(dpath.rglob("*"), key=lambda p: p.relative_to(ROOT).as_posix()):
                 if not fp.is_file():
                     continue
                 if any(part in skip_parts or part.endswith(".egg-info") for part in fp.parts):
@@ -216,7 +232,7 @@ def build_windows_quickstart_zip(eext_path: Path) -> Path:
                     or fp.suffix.lower() in (".pyc", ".pyo", ".key", ".pem", ".epro2")
                 ):
                     continue
-                zf.write(fp, arcname=f"{prefix}/{fp.relative_to(ROOT).as_posix()}")
+                _zip_write_bytes(zf, f"{prefix}/{fp.relative_to(ROOT).as_posix()}", fp.read_bytes())
     return out_zip
 
 

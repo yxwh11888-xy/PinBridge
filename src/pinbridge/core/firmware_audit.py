@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from pinbridge.core.chips import ChipRegistry
+from pinbridge.core.chips import ChipRegistry, normalize_family
 from pinbridge.core.models import (
     FirmwareAuditIssue,
     FirmwareAuditReport,
@@ -12,12 +12,12 @@ from pinbridge.core.models import (
 
 # Regex patterns to extract pin bindings from C / C++ / Arduino / ESP-IDF / STM32 / sdkconfig
 _DEFINE_RE = re.compile(
-    r"^\s*#define\s+([A-Za-z_][A-Za-z0-9_]*)\s+\(?((?:GPIO_NUM_|GPIO|GP|IO|P[A-G]|D)?\d+|P[A-G]\d+)\)?\b"
+    r"^\s*#define\s+([A-Za-z_][A-Za-z0-9_]*)\s+\(?((?:GPIO_NUM_|GPIO|GP|IO|P[A-G]|D)?\d+|P[A-G]\d+|P\d+[._]\d+)\)?\b"
 )
 _CUBEMX_PIN_RE = re.compile(r"^\s*#define\s+([A-Za-z_][A-Za-z0-9_]*)_Pin\s+GPIO_PIN_(\d+)\b")
 _CUBEMX_PORT_RE = re.compile(r"^\s*#define\s+([A-Za-z_][A-Za-z0-9_]*)_GPIO_Port\s+GPIO([A-G])\b")
 _CONST_RE = re.compile(
-    r"^\s*(?:static\s+)?(?:constexpr|const)\s+(?:int|uint8_t|int8_t|uint16_t|gpio_num_t)\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*((?:GPIO_NUM_|GPIO|GP|IO)?\d+|P[A-G]\d+)\b"
+    r"^\s*(?:static\s+)?(?:constexpr|const)\s+(?:int|uint8_t|int8_t|uint16_t|gpio_num_t)\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*((?:GPIO_NUM_|GPIO|GP|IO)?\d+|P[A-G]\d+|P\d+[._]\d+)\b"
 )
 _SDKCFG_RE = re.compile(r"^\s*(CONFIG_[A-Za-z0-9_]*(?:PIN|GPIO|SDA|SCL|MOSI|MISO|SCK|CS|TX|RX)[A-Za-z0-9_]*)=(\d+)\b")
 _WIRE_BEGIN_RE = re.compile(r"Wire\d*\.begin\s*\(\s*([A-Za-z0-9_]+)\s*,\s*([A-Za-z0-9_]+)\s*\)")
@@ -78,6 +78,11 @@ _IGNORE_NAME_HINTS = (
 
 def _normalize_fw_pin(raw: str, chip_family: str, chip_pins: dict[str, Any]) -> str | None:
     tok = raw.strip().upper()
+    # nRF52 dotted pins (P0.02 / P0_02) and numeric port*32+pin literals emitted by firmware_gen
+    m_nrf = re.match(r"^P(\d+)[._](\d+)$", tok)
+    if m_nrf:
+        cand = f"P{int(m_nrf.group(1))}.{int(m_nrf.group(2)):02d}"
+        return cand if (not chip_pins or cand in chip_pins) else None
     if tok.startswith("GPIO_NUM_"):
         tok = "GPIO" + tok[len("GPIO_NUM_") :]
     elif tok.startswith("IO") and tok[2:].isdigit():
@@ -92,6 +97,10 @@ def _normalize_fw_pin(raw: str, chip_family: str, chip_pins: dict[str, Any]) -> 
             return f"GPIO{num}"
         return tok
     elif tok.isdigit():
+        if chip_family == "nrf52":
+            num = int(tok)
+            cand = f"P{num // 32}.{num % 32:02d}"
+            return cand if cand in chip_pins else None
         if chip_family in ("rp2040",) and f"GP{tok}" in chip_pins:
             return f"GP{tok}"
         if f"GPIO{tok}" in chip_pins:
@@ -207,7 +216,7 @@ def audit_firmware_against_schematic(
     """
     reg = registry or ChipRegistry()
     chip_data = reg.resolve(ir.mcu_chip) if ir.mcu_chip else None
-    chip_family = str((chip_data or {}).get("family", "")).lower()
+    chip_family = normalize_family((chip_data or {}).get("family"))
     chip_pins: dict[str, Any] = (chip_data or {}).get("pins", {})
     truth = _build_schematic_truth(ir)
 
@@ -381,7 +390,11 @@ def audit_firmware_against_schematic(
                     }
                 )
             else:
-                pin_num_val = re.sub(r"^(?:GPIO|GP)", "", true_pin)
+                m_true_nrf = re.match(r"^P(\d+)\.(\d+)$", true_pin)
+                if chip_family == "nrf52" and m_true_nrf:
+                    pin_num_val = str(int(m_true_nrf.group(1)) * 32 + int(m_true_nrf.group(2)))
+                else:
+                    pin_num_val = re.sub(r"^(?:GPIO|GP)", "", true_pin)
                 suggested = f"#define {sym} {pin_num_val}" if sym.isidentifier() else f"改为 {true_pin}"
                 issues.append(
                     FirmwareAuditIssue(

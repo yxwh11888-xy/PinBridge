@@ -6,6 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from pinbridge import __version__
 from pinbridge.core.models import CheckReport, SemanticNetlistIR
 
 
@@ -19,22 +20,32 @@ def _load_logo_svg() -> str:
 def _fault_impact(code: str) -> str:
     """Concise, direct failure consequence for each deterministic rule code."""
     mapping = {
-        "PB-VOLT-005": "高电压轨（5V/12V）倒灌至 3.3V IO，上电可能直接击穿主控引脚。",
+        "PB-MCU-000": "未识别到主控芯片，需确认是纯扩展板/接口板还是原理图漏标主控型号。",
         "PB-RSV-001": "复用内部 Flash/PSRAM 专用引脚，上电崩溃或无法启动。",
-        "PB-DIR-003": "将仅输入引脚作为输出驱动，对应外设无响应。",
         "PB-STRAP-001": "启动 Strapping 脚被强下拉，上电锁死在下载模式无法正常启动。",
         "PB-STRAP-002": "启动 Strapping 脚被误上拉，Flash 电压/模式异常导致无法启动或损坏。",
+        "PB-STRAP-WARN": "Strapping 引脚被复用为外设输出，需确认上电复位瞬间不会误触发启动模式。",
+        "PB-DIR-003": "将仅输入引脚作为输出驱动，对应外设无响应。",
+        "PB-DUP-004": "多个非共享信号复用同一引脚，存在驱动打架风险。",
+        "PB-VOLT-005": "高电压轨（5V/12V）倒灌至 3.3V IO，上电可能直接击穿主控引脚。",
         "PB-I2C-002": "I²C 上拉缺失或阻值不合规，通信超时或总线锁死。",
         "PB-I2C-ADDR-006": "同总线从机 7-bit 地址冲突，通信互相干扰。",
-        "PB-DUP-004": "多个非共享信号复用同一引脚，存在驱动打架风险。",
         "PB-PWR-SHORT-007": "电源轨与地直连短路，通电过流保护或烧毁供电芯片。",
+        "PB-PWR-DECAP-008": "主控电源轨去耦电容不足，瞬态电流易引发复位或供电纹波超标。",
         "PB-USBC-CC-009": "Type-C CC 引脚缺独立 5.1kΩ 下拉，C-to-C 线供电端输出 0V。",
-        "PB-RST-010": "复位脚直连 GND，芯片永久复位无法启动与烧录。",
+        "PB-USBC-CC-SHARED": "Type-C CC1/CC2 共用同一 5.1kΩ 下拉，C-to-C 线或正反插场景存在识别异常风险。",
+        "PB-RST-010": "复位脚直连 GND 或缺少 RC 上拉，芯片永久复位或无法可靠冷启动。",
         "PB-UART-SWAP-011": "串口桥 TX/RX 与主控直连未交叉，无法建立下载通信。",
+        "PB-STM32-ISP-011": "STM32F103 串口桥未接 USART1（PA9/PA10），无法用于片内 Bootloader 串口 ISP 烧录。",
+        "PB-FLASH-PORT-012": "未检测到 USB/SWD/UART 烧录调试通道，回板后可能无法下载固件。",
+        "PB-LDO-VIN-013": "LDO 输入电压超过芯片最大耐压，上电可能直接烧毁 LDO。",
+        "PB-LED-CUR-014": "LED 未串接合适限流电阻或驱动电流超限，可能烧毁 LED 或主控 IO。",
+        "PB-AUTODL-FEAS-015": "串口桥缺少 DTR#/RTS# 自动下载控制，需人工按 BOOT 键才能进入下载模式。",
         "PB-CAP-DERATE-016": "电容额定耐压不足，存在直流击穿短路风险。",
+        "PB-LDO-CUR-017": "Wi-Fi/RF 主控搭配低电流 LDO，射频发射瞬态易触发 Brownout 重启。",
         "PB-CH340-V3-018": "CH340/CH343 的 V3 引脚供电配置错误，可能烧毁芯片或无法枚举 USB。",
         "PB-USB-DPDM-019": "USB D+/D- 差分极性接反，主机无法识别设备。",
-        "PB-BOOT0-020": "BOOT0 悬空未下拉，上电启动模式不确定。",
+        "PB-BOOT0-FLOAT-020": "BOOT0 悬空未下拉，上电启动模式不确定。",
     }
     return mapping.get(code, "存在电气或烧录约束冲突，直接制板存在功能失效风险。")
 
@@ -454,7 +465,7 @@ def generate_pre_tapeout_html_report(
     </details>
 
     <div class="foot">
-      <span>PinBridge v0.3 · Neuro-Symbolic Hardware-Software Co-Design</span>
+      <span>PinBridge v{__version__} · Neuro-Symbolic Hardware-Software Co-Design</span>
       <span>支持嘉立创 EDA 专业版 .eprj3 / .epro2 与 PlatformIO 实编验证</span>
     </div>
   </div>
