@@ -156,7 +156,7 @@ args = ["mcp"]
 | 8 | `pinbridge_generate_firmware` | 生成可编译 PlatformIO BSP、自检固件、`PINOUT_HANDOFF.md` 与上电核对清单 |
 | 9 | `pinbridge_synthesize_drivers` | **AI 真实外设驱动合成 + 3 轮反向审计自愈**，生成可直接运行的 `src/user_app.cpp` |
 | 10 | `pinbridge_sync_diff` | 硬件改版 Diff 分析、电气门禁校验与固件增量同步（100% 保护 `src/user_app.cpp`） |
-| 11 | `pinbridge_migrate_mcu` | 跨主控自动重映射、门禁复验与固件迁移（如 STM32F103 → ESP32-C3 / CH32V307 / RP2040） |
+| 11 | `pinbridge_migrate_mcu` | 跨主控自动迁移与门禁复验（如 STM32F103 → ESP32-C3 / CH32V307 / RP2040）：引脚/总线角色重映射与 BSP 生成，不含完整时钟树/DMA/NVIC 重配 |
 | 12 | `pinbridge_audit_firmware` | **反向审计现有固件代码**（支持 CubeMX / ESP-IDF / Arduino），拦截引脚漂移与保留脚误用 |
 | 13 | `pinbridge_flash_bringup` | 扫描本机 COM 口、生成一键烧录计划并自动诊断 115200bps 串口冒烟日志 |
 | 14 | `pinbridge_run_agent` | **多步 ReAct Tool-Calling 协同 Agent**：全自动执行「体检→改线→BSP→驱动自愈→报告」闭环 |

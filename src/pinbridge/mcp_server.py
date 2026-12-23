@@ -81,7 +81,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "pinbridge_deep_audit",
-        "description": "超越 20 项确定性规则库的 AI 深度电路拓扑与模拟/供电耐压审查：注入多跳网表真值事实并经 4 道反幻觉护栏（Gate 1 位号存在性 + Gate 2 控制脚状态一致性 + Gate 3 被动元件连通性图 + Gate 4 幻影子系统；Gate 1–3 有消融实测证据）核验，输出高可信规则外风险与整改建议。",
+        "description": "超越 20 项确定性规则库的 AI 深度电路拓扑与模拟/供电耐压审查：注入多跳网表真值事实并经 4 道反幻觉护栏（Gate 1 位号存在性 + Gate 2 控制脚状态一致性 + Gate 3 被动元件连通性图 + Gate 4 幻影子系统；Gate 1–4 有消融实测证据）核验，输出高可信规则外风险与整改建议。",
         "inputSchema": {
             "type": "object",
             "properties": {

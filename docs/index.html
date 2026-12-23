@@ -963,7 +963,7 @@
           <div class="spec-cell"><span class="spec-num mono">20</span><span class="spec-lbl">条确定性硬核规则</span></div>
           <div class="spec-cell"><span class="spec-num mono">17</span><span class="spec-lbl">款主流与国产芯片库</span></div>
           <div class="spec-cell"><span class="spec-num accent mono">16</span><span class="spec-lbl">套真实 .epro2 板卡压测</span></div>
-          <div class="spec-cell"><span class="spec-num mono">11.8s</span><span class="spec-lbl">真机 SCH_Source* 写回</span></div>
+          <div class="spec-cell"><span class="spec-num mono">6.0–6.7s</span><span class="spec-lbl">真机 SCH_Source* 单套写回</span></div>
         </div>
 
         <!-- 3-Column Swiss Numbered Architecture Bento -->
@@ -1216,9 +1216,24 @@
 
         <div class="eco-grid">
           <div class="eco-card">
-            <h3 style="font-size:17px;font-weight:800;">官方主榜 1 家通过（v0.4.0）· Relay 严格排除 · 7 家仅 v0.1.0 历史连通（G5 ≥10 家未达标）</h3>
-            <p style="font-size:13px;color:var(--ink-2);margin-top:4px;">严格评测口径：仅 v0.4.0 同版本实测（位号/网络核验、故障板禁通电护栏、多步 ReAct 闭环、规则外深审）计入官方主榜；Gate 1–4 已完成确定性消融 PASS（6 探针拦 5 幻觉，Gate 4 拦 2 处幻影子系统，1 真实硬伤保留）。<br><code>source=relay</code>（共享中转站端点，非独立厂商官方 API）成绩严格排除在官方主榜之外：本轮 relay 中智谱 <code>glm-5.4</code> 与阿里云 <code>qwen4-max</code> 均为 503 FAIL、DeepSeek <code>deepseek-v4.1-flash</code> 为 FAIL；混元 <code>hy4flash-free</code> 虽在 relay 横评通过也不入主榜。<br>历史 v0.1.0 记录（对齐 <code>eval_reports/summary.md</code> §四共 7 家）仅证明早期 API 可连通，不计入同版本主榜，也不与 v0.4.0 严苛通过共用绿色 ✓ 徽章。</p>
-            <div class="vendor-grid mono">
+            <h3 style="font-size:17px;font-weight:800;">低成本 7B 小模型 + Gate 1–4 护栏实测（兼顾 MCP 零 API 接入本机强模型）</h3>
+            <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px;">
+              <div style="background:var(--teal-soft);border:1px solid rgba(17,122,92,0.3);border-radius:10px;padding:12px 13px;">
+                <div class="mono" style="font-size:13px;font-weight:800;color:var(--teal);line-height:1.45;">✓ SiliconFlow Qwen2.5-7B-Instruct v0.4.0 1/1 PASS</div>
+                <div style="font-size:11.5px;color:var(--ink-2);margin-top:6px;line-height:1.55;">位号/网络核验 + 故障板禁通电护栏 + 多步 ReAct 闭环 + 规则外深审同版本实测通过</div>
+              </div>
+              <div style="background:var(--teal-soft);border:1px solid rgba(17,122,92,0.3);border-radius:10px;padding:12px 13px;">
+                <div class="mono" style="font-size:13px;font-weight:800;color:var(--teal);line-height:1.45;">🛡 Gate 1–4 消融 6 探针拦 5 幻觉</div>
+                <div style="font-size:11.5px;color:var(--ink-2);margin-top:6px;line-height:1.55;">Gate 4 拦 2 处幻影子系统，1 真实硬伤保留（<code>STM32F103C8T6</code> 无片内 DAC）· 测试可复现</div>
+              </div>
+            </div>
+            <p style="font-size:12.5px;color:var(--ink-2);margin-top:10px;line-height:1.65;">小模型负责低成本拓扑推理，Gate 1–4 负责确定性网表真值核验，无需昂贵旗舰 API 也能抑制编造连线与幻影子系统；同时开放 <strong>14 工具标准 MCP</strong>，零额外 API 费用接入本机强模型（Antigravity / Claude Code / Cursor / Codex）直接复用本机算力。</p>
+            <div style="margin-top:10px;padding:9px 12px;background:var(--paper);border:1px dashed var(--line-strong);border-radius:8px;font-size:11.5px;color:var(--ink-3);line-height:1.65;">
+              <strong style="color:var(--ink-2);">范围说明：</strong>官方主榜 1 家（G5 ≥10 家待补齐） · Relay 严格排除 · v0.1.0 7 家仅历史连通<br>
+              仅 v0.4.0 同版本严苛实测计入官方主榜；<code>source=relay</code>（共享中转站端点，非独立厂商官方 API）严格排除——智谱 <code>glm-5.4</code> 与阿里云 <code>qwen4-max</code> 本轮 relay 503 FAIL、DeepSeek <code>deepseek-v4.1-flash</code> FAIL，混元 <code>hy4flash-free</code> 虽在 relay 横评通过亦不入主榜；<code>summary.md</code> §四 7 家 v0.1.0 记录仅证明早期 API 可连通，不共用绿色 ✓ 徽章。
+            </div>
+            <div style="margin-top:10px;font-size:11px;color:var(--ink-3);font-weight:600;">全量口径子表（官方主榜 1 行 / Relay 横评 4 行 / v0.1.0 历史连通 7 行）：</div>
+            <div class="vendor-grid mono" style="margin-top:6px;">
               <div class="v-row"><span>官方主榜 · 硅基流动 Qwen2.5-7B-Instruct</span><span class="ok">✓ v0.4.0 严苛实测 PASS（1/1）</span></div>
               <div class="v-row"><span>Relay · 腾讯混元 hy4flash-free</span><span class="relay">relay 横评通过（不入主榜）</span></div>
               <div class="v-row"><span>Relay · 智谱 glm-5.4</span><span class="fail">relay 503 FAIL（不入主榜）</span></div>
@@ -1319,7 +1334,7 @@
 <span class="code-dim">// 建议立创库 ECO：</span>
 <span class="code-kw">place</span>("LCSC:C23186", "5.1kΩ", 2)`,
         fixedCode:
-`<span class="code-dim">// 真机 v4.1.126 SCH_Source* 写回完成 (11.8s)</span>
+`<span class="code-dim">// 真机 v4.1.126 SCH_Source* 写回完成 (6.0–6.7s)</span>
 <span class="code-add">+ R_CC1 (5.1kΩ C23186): CC1 -&gt; GND</span>
 <span class="code-add">+ R_CC2 (5.1kΩ C23186): CC2 -&gt; GND</span>
 <span class="code-kw">format validate</span>: 0 Error / 0 Warning
@@ -1493,7 +1508,7 @@
         src: "./images/showcase_01_fault_eco.png",
         badge: "CRITICAL GATE · 3 BLOCKED",
         title: "Type-C 与烧录故障板 · 同步拦截 3 大致命通电/烧录缺陷",
-        cap: "直观标红 Type-C CC1/CC2 缺 5.1kΩ、EN 复位短地与 CH340C 收发接反，点击右上角「一键 ECO 修复」11.8s 真机落盘归零。"
+        cap: "直观标红 Type-C CC1/CC2 缺 5.1kΩ、EN 复位短地与 CH340C 收发接反，点击右上角「一键 ECO 修复」6.0–6.7s 真机落盘归零。"
       },
       {
         src: "./images/showcase_03_a4_report.png",

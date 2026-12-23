@@ -54,6 +54,15 @@ PinBridge 专注 **打样前审板、软硬引脚对齐、可编译固件与回�
    - **AI 真实外设 C++ 驱动自愈合成**：大模型按真实网表编写 `src/user_app.cpp`，强制引用 `board_pins.h` 宏并经最多 3 轮反向审计自愈归零。
 3. **L3 本机强 Agent 免 API 接管（14 工具 MCP + 三文档 Skill）**：将本仓库接入 Antigravity / Claude Code / Cursor / Codex 后，可直接由本机前沿模型结合 [`SKILL.md`](./skills/pinbridge/SKILL.md) 与 [`engineer_checklists.md`](./skills/pinbridge/references/engineer_checklists.md) 完成首席工程师级模拟/选型深审（在立创真实 `STM32 CAN 可调电源板` 上实测揪出 `STM32F103C8T6 无片内 DAC`、`MCP6002 2× 增益削顶 OPA548T.ILIM`、`5×5mm 330uH 电感饱和` 与 `PB8/PB9 CAN1_REMAP` 4 项规则外真实硬伤）。
 
+### 10 秒看懂不可替代性：原厂 DRC vs PinBridge L1 / L2 / L3
+
+| 对比维度 | 嘉立创原厂 DRC | PinBridge L1（20 条数据手册红线 + SCH_Source* 真机写回） | PinBridge L2（AI 深审 + Gate 1–4 反幻觉门禁） | PinBridge L3（14 工具 MCP + 固件反审与冒烟验证） |
+|---|---|---|---|---|
+| **定位与回答的问题** | 图形间距 / 线宽 / 基础 ERC：图连得规不规范？ | 数据手册级电气红线硬算（0.1s 级、纯 Python 可复现）：上电 / 通信会不会翻车？ | 规则库之外的电路拓扑与模拟/选型审查：芯片能力与电路原理对不对？ | 软硬协同执行与落地验收：改完固件对不对、烧进去能不能跑？ |
+| **典型捕获（原厂 DRC 放行项）** | 原厂 DRC **0 报错**仍放行：KyberLink `USB1.CC1/CC2` 悬空（C-to-C 线 0V）、CH340 `TX/RX` 接反、`EN` 短地 | 20 条红线全抓：`PB-USBC-CC-009`（CC 缺 5.1kΩ）、UART 交叉、LDO 耐压/带载不足、BOOT0 悬空、MLCC 耐压等 | 深审揪出 **4 项规则外硬伤**：`F103C8T6` 无片内 DAC、`MCP6002` 增益削顶、330µH 小电感饱和、`PB8/PB9 CAN1_REMAP` 冲突 | 抓 `FW-DRIFT-001` 引脚宏漂移与保留脚误用；诊断串口冒烟日志（精确区分 `bus 0 device ACK` 通过与 `found 0 device` 真失败） |
+| **可信机制与防幻觉** | 确定性几何检查，无 AI 幻觉，但不理解电路物理语义 | 纯规则程序硬算，命中规则 ID 与证据可逐项复核，零模型幻觉 | 多跳网表真值注入 + **Gate 1–4** 四道护栏：消融 **6 探针拦 5 幻觉**（Gate 4 拦 2 处幻影子系统），1 真实硬伤保留 | 工具结构化返回 + 测试与 JSON 证据链核验；A/B/C 级诚实修复边界，不把不能改的吹成「已自动修好」 |
+| **改线 / 固件 / 交付闭环** | 只标错不自动改线；不生成、不反审、不烧录验证固件 | 真机 `live_lceda_cli` `SCH_Source*` 写回（3 套致命项 `5→0` / `3 crit→0 (+1 warn)` / `3→0`，单套 **6.0–6.7s**），`format validate` **0 Error / 0 Warning** | A 级 `.eprj3` 自动改线 / B 级 `.epro2` 输出 `SCH_Source*` 脚本 / C 级给 BOM 与手工清单；AI C++ 驱动 **3 轮反审自愈** | **14 工具 MCP + 三文档 Skill** 一行接入本机强 Agent（免额外 API）；BSP 生成、固件反审、一键烧录与 115200bps 冒烟诊断（跨主控重映射不含完整时钟树/DMA/NVIC 重配） |
+
 ---
 
 ## 产品实机界面预览（PinBridge Studio v0.4.0）
