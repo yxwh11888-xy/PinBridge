@@ -172,6 +172,23 @@ def test_all_17_chip_jsons_validate_against_schema() -> None:
         seen_ids.add(chip["chip_id"])
 
 
+def test_all_17_chip_jsons_have_unique_pin_numbers() -> None:
+    chip_files = sorted(p for p in CHIPS_DIR.glob("*.json") if p.name != "_schema.json")
+    assert len(chip_files) == 17, f"expected 17 chip JSON files, found {len(chip_files)}"
+    for fp in chip_files:
+        chip = _load_json(fp)
+        pins = chip["pins"]
+        seen: dict[str, str] = {}
+        for pin_name, spec in pins.items():
+            pin_num = spec.get("pin_num")
+            assert isinstance(pin_num, str) and pin_num, f"{fp.name}: pin {pin_name} missing non-empty pin_num"
+            assert pin_num not in seen, (
+                f"{fp.name}: duplicate physical pin_num {pin_num!r} shared by {seen[pin_num]!r} and {pin_name!r}"
+            )
+            seen[pin_num] = pin_name
+        assert len(seen) == len(pins), f"{fp.name}: pin_num values must be unique across all pins"
+
+
 def test_repo_chips_and_bundled_data_chips_stay_identical() -> None:
     repo_files = sorted(p.name for p in CHIPS_DIR.glob("*.json"))
     data_files = sorted(p.name for p in DATA_CHIPS_DIR.glob("*.json"))

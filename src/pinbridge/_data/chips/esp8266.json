@@ -244,14 +244,14 @@
       "notes": "深度睡眠唤醒脚，不支持 PWM/I2C 硬件中断"
     },
     "ADC0": {
-      "pin_num": "6",
+      "pin_num": "2",
       "functions": [
         "ADC"
       ],
       "direction": "input_only",
       "strapping": false,
       "five_volt_tolerant": false,
-      "notes": "TOUT 模拟输入脚（裸片 QFN32 第 6 脚；模组内部分压后最大 3.3V）；Arduino analogRead(0) 可读取"
+      "notes": "TOUT 模拟输入脚（ESP-12F 模组第 2 脚 ADC/A0；模组内部分压后最大 3.3V）；Arduino analogRead(0) 可读取"
     },
     "EN": {
       "pin_num": "3",
@@ -286,5 +286,5 @@
       "five_volt_tolerant": false
     }
   },
-  "notes": "ESP8266 硬件 HSPI 固定映射 SCLK=GPIO14/MOSI=GPIO13/MISO=GPIO12；Arduino Wire 为软件 I2C；ADC0(TOUT) 裸片脚号=6。"
+  "notes": "ESP8266 硬件 HSPI 固定映射 SCLK=GPIO14/MOSI=GPIO13/MISO=GPIO12；Arduino Wire 为软件 I2C；ADC0(TOUT) 对应 ESP-12F 模组第 2 脚（ADC/A0）。"
 }

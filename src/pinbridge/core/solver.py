@@ -4,7 +4,12 @@ import re
 from collections import defaultdict
 from typing import Any
 
-from pinbridge.core.chips import ChipRegistry, normalize_family, resolve_pin_spec
+from pinbridge.core.chips import (
+    ChipRegistry,
+    normalize_family,
+    resolve_pin_name,
+    resolve_pin_spec,
+)
 from pinbridge.core.models import (
     CheckReport,
     ConflictItem,
@@ -274,6 +279,7 @@ def _audit_board_level_feasibility(
     vdd_nets: set[str],
     mcu_pins_by_net: dict[str, list[str]],
     chip_family: str = "",
+    chip_data: dict[str, Any] | None = None,
 ) -> tuple[int, dict[str, Any]]:
     """Run board-level electrical feasibility & derating rules (Rules 9, 13, 14, 15, 16).
 
@@ -786,8 +792,14 @@ def _audit_board_level_feasibility(
                 if not n or n.upper().startswith("NC"):
                     continue
                 pu = p.upper()
-                is_ic_dp = bool(re.search(r"(?:^|[/_\s])(UD\+|USB\d*_?DP|USB\d*_?D\+|DP|D\+)(?:$|[/_\s])", pu))
-                is_ic_dm = bool(re.search(r"(?:^|[/_\s])(UD-|USB\d*_?DM|USB\d*_?DN|USB\d*_?D-|DM|DN|D-)(?:$|[/_\s])", pu))
+                pin_spec = resolve_pin_spec(chip_data, p) if comp.designator == ir.mcu_designator else None
+                pin_funcs = {str(f).upper() for f in (pin_spec or {}).get("functions", [])}
+                is_ic_dp = bool(pin_funcs & {"USB_DP", "USB_DP1", "USB_DP2", "USB_D+", "UD+"}) or bool(
+                    re.search(r"(?:^|[/_\s])(UD\+|USB\d*_?DP|USB\d*_?D\+|DP|D\+)(?:$|[/_\s])", pu)
+                )
+                is_ic_dm = bool(
+                    pin_funcs & {"USB_DN", "USB_DM", "USB_DN1", "USB_DN2", "USB_DM1", "USB_DM2", "USB_D-", "UD-"}
+                ) or bool(re.search(r"(?:^|[/_\s])(UD-|USB\d*_?DM|USB\d*_?DN|USB\d*_?D-|DM|DN|D-)(?:$|[/_\s])", pu))
                 if is_ic_dp and n in usb_dm_nets and comp.designator not in swapped_reported:
                     swapped_reported.add(comp.designator)
                     conflicts.append(
@@ -1606,6 +1618,7 @@ def check_hardware_conflicts(
         vdd_nets_on_mcu,
         mcu_net_to_pins,
         normalize_family(chip_data.get("family")),
+        chip_data,
     )
     usbc_connectors = b_meta["usbc_connectors"]
     usbc_cc_status = b_meta["usbc_cc_status"]
@@ -1627,8 +1640,18 @@ def check_hardware_conflicts(
     reset_circuit_status = "unknown"
     rst_pin_tokens = {"EN", "CHIP_PU", "NRST", "RESET", "RST", "NRESET", "RUN", "MCU_RST"}
     for mpin, net in mcu_comp.pins.items():
-        mp_up = mpin.upper().split("/")[0].strip()
-        if mp_up not in rst_pin_tokens:
+        mp_spec = resolve_pin_spec(chip_data, mpin) or {}
+        mp_funcs = {str(f).upper() for f in mp_spec.get("functions", [])}
+        canonical_mp = resolve_pin_name(chip_data, mpin) or mpin
+        rst_tokens = {
+            mpin.upper().split("/")[0].strip(),
+            canonical_mp.upper().split("/")[0].strip(),
+        }
+        if not (
+            mp_spec.get("direction") == "reset"
+            or "RESET" in mp_funcs
+            or bool(rst_tokens & rst_pin_tokens)
+        ):
             continue
         if not net or net.upper().startswith("NC"):
             reset_circuit_status = "unknown"

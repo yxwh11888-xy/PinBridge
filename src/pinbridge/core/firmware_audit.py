@@ -7,6 +7,7 @@ from pinbridge.agents.firmware_gen import _NRF_FEATHER_PIN_MAP, _NRF_FEATHER_PIN
 from pinbridge.core.chips import (
     ChipRegistry,
     normalize_family,
+    resolve_pin_name,
     resolve_pin_name_in_pins,
     resolve_pin_spec,
 )
@@ -129,12 +130,16 @@ def _normalize_fw_pin(raw: str, chip_family: str, chip_pins: dict[str, Any]) -> 
     return resolve_pin_name_in_pins(chip_pins, tok)
 
 
-def _build_schematic_truth(ir: SemanticNetlistIR) -> list[dict[str, Any]]:
+def _build_schematic_truth(
+    ir: SemanticNetlistIR,
+    chip_data: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
     """Build searchable peripheral-signal truth rows from the authoritative schematic IR."""
     truth: list[dict[str, Any]] = []
     for pb in ir.peripherals:
         for sig, mpin in pb.signal_to_mcu_pin.items():
             net = pb.signal_to_net.get(sig, "")
+            canonical_pin = resolve_pin_name(chip_data, mpin) or mpin
             # Build canonical token set for fuzzy matching against user C macros
             tokens: set[str] = set()
             for src in (pb.designator, pb.device_name, pb.bus_type, sig, net):
@@ -148,7 +153,7 @@ def _build_schematic_truth(ir: SemanticNetlistIR) -> list[dict[str, Any]]:
                     "bus_type": pb.bus_type,
                     "signal": sig.upper(),
                     "net": net.upper(),
-                    "mcu_pin": mpin,
+                    "mcu_pin": canonical_pin,
                     "tokens": tokens,
                 }
             )
@@ -233,14 +238,14 @@ def audit_firmware_against_schematic(
     chip_data = reg.resolve(ir.mcu_chip) if ir.mcu_chip else None
     chip_family = normalize_family((chip_data or {}).get("family"))
     chip_pins: dict[str, Any] = (chip_data or {}).get("pins", {})
-    truth = _build_schematic_truth(ir)
+    truth = _build_schematic_truth(ir, chip_data)
 
     mcu_comp = next((c for c in ir.components if c.designator == ir.mcu_designator), None)
     wired_mcu_pins: set[str] = set()
     if mcu_comp:
         for pname, net in mcu_comp.pins.items():
             if not net.startswith("NC") and (len(ir.nets.get(net, [])) > 1 or not net.startswith("NET_")):
-                wired_mcu_pins.add(pname)
+                wired_mcu_pins.add(resolve_pin_name(chip_data, pname) or pname)
 
     # 0. Preprocess C/C++ source: strip /* ... */ block comments (preserving line numbers) and #if 0 ... #endif blocks!
     def _strip_block_comments_keep_lines(src: str) -> str:

@@ -160,6 +160,9 @@ def plan_cross_mcu_migration(
     def _pin_spec(pname: str) -> dict[str, Any] | None:
         return resolve_pin_spec(target_chip, pname)
 
+    def _canon_target_pin(pname: str) -> str:
+        return resolve_pin_name(target_chip, pname) or pname
+
     def _funcs(pname: str) -> set[str]:
         spec = _pin_spec(pname) or {}
         return {str(f).upper() for f in spec.get("functions", [])}
@@ -262,6 +265,7 @@ def plan_cross_mcu_migration(
     migration_signal_roles: dict[str, dict[str, str]] = {}
 
     def _assign(pb: Any, sig: str, pname: str) -> None:
+        pname = _canon_target_pin(pname)
         assigned[(pb.designator, sig)] = pname
         used_pins.add(pname)
         net_name = pb.signal_to_net.get(sig, "")
@@ -280,7 +284,8 @@ def plan_cross_mcu_migration(
             if net and net in net_to_new_pin:
                 assigned[(pb.designator, sig)] = net_to_new_pin[net]
                 continue
-            src_pin = pb.signal_to_mcu_pin.get(sig)
+            raw_src_pin = pb.signal_to_mcu_pin.get(sig)
+            src_pin = _canon_target_pin(raw_src_pin) if raw_src_pin else None
             chosen = None
             if (
                 src_pin
@@ -324,7 +329,8 @@ def plan_cross_mcu_migration(
                     return None
                 plan[sig] = pin
                 continue
-            src_pin = pb.signal_to_mcu_pin.get(sig)
+            raw_src_pin = pb.signal_to_mcu_pin.get(sig)
+            src_pin = _canon_target_pin(raw_src_pin) if raw_src_pin else None
             if variant is not None:
                 pin = variant.get(role)
                 if not pin or pin in local_used or not _is_new_pin_ok(pin):
@@ -456,7 +462,8 @@ def plan_cross_mcu_migration(
                 prefs = [{"GPIO"}]
             else:
                 prefs = _FLEX_PREF_ORDER.get(bt, [{"GPIO"}])
-            src_pin = pb.signal_to_mcu_pin.get(sig)
+            raw_src_pin = pb.signal_to_mcu_pin.get(sig)
+            src_pin = _canon_target_pin(raw_src_pin) if raw_src_pin else None
             chosen = None
             if src_pin and src_pin not in used_pins and _is_new_pin_ok(src_pin):
                 src_funcs = _funcs(src_pin)
@@ -488,9 +495,24 @@ def plan_cross_mcu_migration(
 
     source_mcu_comp = next((c for c in migrated.components if c.designator == migrated.mcu_designator), None)
     source_mcu_pins = dict(source_mcu_comp.pins) if source_mcu_comp else {}
+    source_chip = reg.resolve(source_ir.mcu_chip) if source_ir.mcu_chip else None
+
+    def _canon_source_pin(pname: str) -> str:
+        return resolve_pin_name(source_chip, pname) or pname
+
     source_periph_pins = {
-        mpin for pb in source_ir.peripherals for mpin in pb.signal_to_mcu_pin.values()
+        _canon_source_pin(mpin) for pb in source_ir.peripherals for mpin in pb.signal_to_mcu_pin.values()
     }
+
+    def _source_dedicated_priority(pname: str) -> int:
+        up = pname.upper().split("/")[0].strip()
+        if up in _RESET_TOKENS or "RST" in up:
+            return 0
+        src_spec = resolve_pin_spec(source_chip, pname) or {}
+        src_funcs = {str(f).upper() for f in src_spec.get("functions", [])}
+        if src_spec.get("direction") == "reset" or "RESET" in src_funcs:
+            return 1
+        return 2
 
     def _map_dedicated_pin(source_pin: str) -> str | None:
         canonical_source = resolve_pin_name(target_chip, source_pin)
@@ -537,8 +559,11 @@ def plan_cross_mcu_migration(
     preserved_dedicated: dict[str, str] = {}
     unmapped_dedicated: list[str] = []
     unmapped_dedicated_nets: dict[str, str] = {}
-    for sp, net in source_mcu_pins.items():
-        if sp in source_periph_pins:
+    ordered_source_mcu_pins = sorted(
+        source_mcu_pins.items(), key=lambda item: _source_dedicated_priority(item[0])
+    )
+    for sp, net in ordered_source_mcu_pins:
+        if sp in source_periph_pins or _canon_source_pin(sp) in source_periph_pins:
             continue
         if not net or str(net).upper().startswith("NC"):
             continue
@@ -569,8 +594,11 @@ def plan_cross_mcu_migration(
             if not nname:
                 continue
             if c.designator == migrated.mcu_designator:
-                spec = resolve_pin_spec(target_chip, pname)
-                pin_num = str(spec.get("pin_num", idx)) if isinstance(spec, dict) else str(idx)
+                if str(pname).startswith("UNMAPPED:"):
+                    pin_num = ""
+                else:
+                    spec = resolve_pin_spec(target_chip, pname)
+                    pin_num = str(spec.get("pin_num", idx)) if isinstance(spec, dict) else str(idx)
             else:
                 pin_num = str(idx)
             rebuilt_nets.setdefault(nname, []).append(

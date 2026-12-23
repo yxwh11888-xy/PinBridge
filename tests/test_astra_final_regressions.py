@@ -601,7 +601,7 @@ def test_silicon_chip_table_astra_corrections() -> None:
     esp8266 = reg.resolve("ESP8266")
     assert esp8266 is not None
     assert esp8266["bus_roles"]["SPI"]["SPI0"] == {"SCLK": ["GPIO14"], "MOSI": ["GPIO13"], "MISO": ["GPIO12"]}
-    assert esp8266["pins"]["ADC0"]["pin_num"] == "6"
+    assert esp8266["pins"]["ADC0"]["pin_num"] == "2"
     assert _pin_macro_value("ADC0", "esp8266") == "0"
     adc_src = _simple_ir(
         "adc_to_esp8266",

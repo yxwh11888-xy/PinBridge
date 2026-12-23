@@ -94,7 +94,7 @@ def validate_proposed_eco_actions(
     net_by_upper = {n.upper(): n for n in ir.nets}
     mcu_comp = comp_by_desig.get((ir.mcu_designator or "").upper())
     used_mcu_pins = {
-        p.upper()
+        (reg.canonical_pin_name(ir.mcu_chip, p) or p).upper()
         for p, n in (mcu_comp.pins.items() if mcu_comp else [])
         if n and not n.upper().startswith("NC") and (len(ir.nets.get(n, [])) > 1 or not n.upper().startswith("NET_"))
     }
@@ -230,7 +230,7 @@ def plan_and_apply_nl_eco(
     pins_spec = (chip or {}).get("pins", {})
     mcu_comp = next((c for c in ir.components if c.designator == ir.mcu_designator), None)
     used_pins = {
-        p
+        reg.canonical_pin_name(ir.mcu_chip, p) or p
         for p, n in (mcu_comp.pins.items() if mcu_comp else [])
         if n and not n.upper().startswith("NC") and (len(ir.nets.get(n, [])) > 1 or not n.upper().startswith("NET_"))
     }
