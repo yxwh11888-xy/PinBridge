@@ -10,6 +10,17 @@
     "board": "esp32-s3-devkitc-1",
     "framework": "arduino"
   },
+  "bus_roles": {
+    "I2C": {
+      "I2C0": { "SCL": ["GPIO9", "GPIO5", "GPIO4", "GPIO6", "GPIO7", "GPIO10"], "SDA": ["GPIO8", "GPIO4", "GPIO5", "GPIO7", "GPIO6", "GPIO11"] }
+    },
+    "SPI": {
+      "SPI2": { "SCLK": ["GPIO12", "GPIO14", "GPIO4", "GPIO6", "GPIO10"], "MOSI": ["GPIO11", "GPIO13", "GPIO5", "GPIO7", "GPIO8"], "MISO": ["GPIO13", "GPIO11", "GPIO6", "GPIO8", "GPIO4"] }
+    },
+    "UART": {
+      "UART1": { "TX": ["GPIO17", "GPIO18", "GPIO2", "GPIO1", "GPIO4"], "RX": ["GPIO18", "GPIO17", "GPIO2", "GPIO1", "GPIO5"] }
+    }
+  },
   "pins": {
     "GPIO0": {
       "pin_num": "27",

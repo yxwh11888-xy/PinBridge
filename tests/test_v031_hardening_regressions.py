@@ -211,7 +211,7 @@ def test_nl_eco_validation_rejects_fakes_and_cli_js_honors_resistor_value() -> N
     assert "action.resistor_value" in js
 
 
-def test_react_agent_blocks_premature_finish_spin_and_midloop_failure() -> None:
+def test_react_agent_blocks_premature_finish_spin_and_midloop_failure(tmp_path: Path) -> None:
     # 1. Premature hallucinated finish on fault board + spin loop -> must trigger guardrails & NOT return ok=True!
     seq = [
         {"ok": True, "vendor": "Mock", "model": "weak", "content": json.dumps({"thought": "先体检", "action": "check_hardware_rules", "args": {}})},
@@ -219,7 +219,10 @@ def test_react_agent_blocks_premature_finish_spin_and_midloop_failure() -> None:
         {"ok": True, "vendor": "Mock", "model": "weak", "content": json.dumps({"thought": "再看", "action": "inspect_schematic", "args": {}})},
         {"ok": True, "vendor": "Mock", "model": "weak", "content": json.dumps({"thought": "再看", "action": "inspect_schematic", "args": {}})},
     ]
-    with patch("pinbridge.agents.codesign_agent.call_llm_raw_chat", side_effect=seq):
+    with (
+        patch("pinbridge.agents.codesign_agent.get_project_root", return_value=tmp_path),
+        patch("pinbridge.agents.codesign_agent.call_llm_raw_chat", side_effect=seq),
+    ):
         res = run_codesign_agent(FLASH_FAULT, max_steps=4)
     assert res["ok"] is False
     assert res["guardrails_triggered"] >= 2
@@ -229,7 +232,10 @@ def test_react_agent_blocks_premature_finish_spin_and_midloop_failure() -> None:
         {"ok": True, "vendor": "Mock", "model": "flaky", "content": json.dumps({"thought": "体检", "action": "check_hardware_rules", "args": {}})},
         {"ok": False, "vendor": "Mock", "model": "flaky", "error": "HTTP 429 rate limit"},
     ]
-    with patch("pinbridge.agents.codesign_agent.call_llm_raw_chat", side_effect=seq2):
+    with (
+        patch("pinbridge.agents.codesign_agent.get_project_root", return_value=tmp_path),
+        patch("pinbridge.agents.codesign_agent.call_llm_raw_chat", side_effect=seq2),
+    ):
         res2 = run_codesign_agent(FLASH_FAULT, max_steps=4)
     assert res2["ok"] is False
     assert res2["mode"] == "partial_llm_error"

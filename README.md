@@ -75,7 +75,7 @@ PinBridge 专注 **打样前审板、软硬引脚对齐、可编译固件与回�
 | G1 | 权威语义网表解析（`.eprj3` + `.epro2` + 双面 PCB） | 20% | `pinbridge inspect examples/esp32s3_ai_badge` | 9 套内置工程可解析；仓库内原生 `format validate` 证据覆盖 8 套/16 文件 0 Error/0 Warning；12 套真实板卡有仓库 JSON 证据（另 4 套本地补充） | [`format_validate_v4_1_126.json`](./acceptance_evidence/format_validate_v4_1_126.json) · [`v02_real_board_and_live_eco_verified.json`](./acceptance_evidence/v02_real_board_and_live_eco_verified.json) · [`real_oshwhub_boards_verified.json`](./acceptance_evidence/real_oshwhub_boards_verified.json) | 部分通过：8/16 文件原生校验有证据，`esp32s3_flash_power_fault` 的 9/18 证据待 owner 桌面 `lceda-pro` 复跑补录；IR 晶振/JSON Schema 抽取仍待补齐 |
 | G2 | 20 项硬规则拦截与真机 `SCH_Source*` 写回 | 25% | `pinbridge check examples/esp32s3_flash_power_fault --fix --live` | 故障板 100% 拦截并阻断固件；真机 v4.1.126 自动放立创库电阻并改线，二次核验故障归零；`.epro2` 只读降级输出 `SCH_Source*` 脚本 | [`live_cli_eco_v4_1_126.json`](./acceptance_evidence/live_cli_eco_v4_1_126.json) · [`v02_real_board_and_live_eco_verified.json`](./acceptance_evidence/v02_real_board_and_live_eco_verified.json) | 真机 2 套通过（4→0 / 3→0）；5→0（smart_relay）由回归测试覆盖，仓库缺对应机器证据 |
 | G3 | BSP + AI 自愈驱动与 PlatformIO 真编译 | 25% | `pinbridge build examples/esp32s3_ai_badge --compile` | ESP32-S3 / ESP32-C3 / STM32F103 三板卡 CI 实编退出码 `0`；AI 驱动反向审计 0 漂移；其他芯片未编译者明确标注 | [`platformio_ci_compile_verified.json`](./acceptance_evidence/platformio_ci_compile_verified.json) · [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) | CI 已配置三板卡；仓库证据对应旧提交 `dcfd1d8`，待当前 HEAD 重跑 CI 刷新；CH32V307/RP2040/ESP8266/STM32F411/nRF52840/ESP32-S31 未做硬件编译验证（ESP32-S31 当前仅按 S3 目标解析/审板） |
-| G4 | 改版同步、跨主控迁移与全量回归 | 15% | `pytest -q` | 改版同步保护 `src/user_app.cpp` 业务区；跨主控迁移完成引脚/平台配置重映射（含 I2C/SPI/UART 复用校验，不含完整时钟树/DMA/NVIC 重配；无可用复用脚时明确报错）；本地 pytest 全绿 | [`tests/`](./tests) | 本地 pytest **67/67 全绿**（提交前实测）；跨主控迁移范围按上述诚实口径收窄 |
+| G4 | 改版同步、跨主控迁移与全量回归 | 15% | `pytest -q` | 改版同步整文件保护 `src/user_app.cpp`（含标记区内外用户代码）；跨主控迁移基于芯片 JSON `bus_roles` 做同实例角色配对（SCL/SDA、SCLK/MOSI/MISO、TX/RX），CS 作为普通安全 GPIO，无兼容配对时明确报错（不含完整时钟树/DMA/NVIC 重配）；本地 pytest 全绿 | [`tests/`](./tests) | 本地 pytest **77/77 全绿**（提交前实测）；跨主控迁移范围按上述诚实口径收窄 |
 | G5 | 10+ 家独立模型厂商同版本同测试集实测 | 15% | `pinbridge eval --vendors siliconflow,zhipu` | 同一代码版本 + 同一组 4 案例自动化实测通过 ≥10 家独立主流模型厂商（立项书 G5 口径），输出模型名/版本/命令/编译日志 | [`eval_reports/summary.md`](./eval_reports/summary.md) | **未达标**：仅 2 家 v0.4.0 严苛实测（硅基流动 `Qwen2.5-7B`、智谱 `glm-4-flash`）；另 8 家仅 v0.1.0 历史连通、不计入同版本主榜；现有 v0.4.0 结果基于旧提交 `71b07aa` |
 | G6 | 14 工具 MCP + 三文档 Skill 生态交付（附加生态项） | 不占立项权重 | `pinbridge deep-audit examples/esp32s3_ai_badge` | `pinbridge mcp` 暴露 14 工具（含 `pinbridge_deep_audit`），三文档 Skill 与 Windows 一键启动包同步打包 | [`docs/MCP_INTEGRATION_GUIDE.md`](./docs/MCP_INTEGRATION_GUIDE.md) · [`skills/pinbridge/SKILL.md`](./skills/pinbridge/SKILL.md) | 已实现（附加生态项，不参与 G1–G5 权重） |
 
@@ -153,8 +153,9 @@ pinbridge synth-drivers examples/esp32s3_ai_badge --out ./out_fw
 # 生成可编译 PlatformIO 固件 + PINOUT_HANDOFF.md + SMOKE_CHECKLIST.md
 pinbridge build examples/ch32v307_industrial_gateway --out ./out_fw
 
-# 改版增量同步（保护 src/user_app.cpp）与跨主控迁移
-# 注：迁移覆盖引脚/平台配置重映射与 I2C/SPI/UART 复用校验，不含完整时钟树/DMA/NVIC 重配；无可用复用脚时会明确报错
+# 改版增量同步（整文件保护 src/user_app.cpp）与跨主控迁移
+# 注：迁移基于芯片 JSON bus_roles 做同实例角色配对（SCL/SDA、SCLK/MOSI/MISO、TX/RX），CS 可落在任意安全 GPIO；
+#     不含完整时钟树/DMA/NVIC 重配，无兼容角色配对时会明确报错
 pinbridge sync examples/esp32s3_ai_badge examples/esp32s3_ai_badge_rev2 --out ./out_fw
 pinbridge migrate examples/stm32f103_sensor_node --target CH32V307VCT6 --out ./out_ch32
 

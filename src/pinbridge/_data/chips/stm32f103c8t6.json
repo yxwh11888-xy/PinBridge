@@ -10,6 +10,18 @@
     "board": "bluepill_f103c8",
     "framework": "arduino"
   },
+  "bus_roles": {
+    "I2C": {
+      "I2C1": { "SCL": ["PB6", "PB8"], "SDA": ["PB7", "PB9"] }
+    },
+    "SPI": {
+      "SPI1": { "SCLK": ["PA5"], "MOSI": ["PA7"], "MISO": ["PA6"] }
+    },
+    "UART": {
+      "USART1": { "TX": ["PA9"], "RX": ["PA10"] },
+      "USART2": { "TX": ["PA2"], "RX": ["PA3"] }
+    }
+  },
   "pins": {
     "PA0": { "pin_num": "10", "functions": ["GPIO", "ADC1", "PWM", "UART2_CTS"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
     "PA1": { "pin_num": "11", "functions": ["GPIO", "ADC1", "PWM"], "direction": "io", "strapping": false, "five_volt_tolerant": false },

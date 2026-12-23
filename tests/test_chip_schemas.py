@@ -43,6 +43,24 @@ def _validate_chip_against_schema(chip: Any, schema: dict[str, Any], filename: s
 
     pins = chip["pins"]
     assert isinstance(pins, dict) and pins, f"{filename}: pins must be a non-empty object"
+    if "bus_roles" in chip:
+        bus_roles = chip["bus_roles"]
+        assert isinstance(bus_roles, dict), f"{filename}: bus_roles must be an object"
+        for bus_type, instances in bus_roles.items():
+            assert isinstance(bus_type, str) and bus_type, f"{filename}: invalid bus_roles key"
+            assert isinstance(instances, dict) and instances, f"{filename}: bus_roles[{bus_type}] must be non-empty"
+            for instance, roles in instances.items():
+                assert isinstance(instance, str) and instance, f"{filename}: invalid instance name"
+                assert isinstance(roles, dict) and roles, f"{filename}: bus_roles[{bus_type}][{instance}] must be non-empty"
+                for role, pin_list in roles.items():
+                    assert isinstance(role, str) and role, f"{filename}: invalid role name"
+                    assert isinstance(pin_list, list) and pin_list, (
+                        f"{filename}: bus_roles[{bus_type}][{instance}][{role}] must be a non-empty list"
+                    )
+                    for pin_name in pin_list:
+                        assert isinstance(pin_name, str) and pin_name in pins, (
+                            f"{filename}: bus_roles[{bus_type}][{instance}][{role}] references unknown pin {pin_name!r}"
+                        )
     pin_schema = props["pins"]["additionalProperties"]
     pin_props = pin_schema["properties"]
     for pin_name, spec in pins.items():

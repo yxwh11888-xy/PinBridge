@@ -343,8 +343,9 @@ def test_llm_client_handles_empty_choices_and_list_content_blocks(monkeypatch):
     assert res_list["advice"] == "hello ESP32-S3"
 
 
-# === v0.3.0 Neuro-Symbolic AI Agent: NL ECO Guardrails, Self-Healing Drivers, ReAct Loop, 13 MCP Tools & Studio API ===
+# === v0.3.0 Neuro-Symbolic AI Agent: NL ECO Guardrails, Self-Healing Drivers, ReAct Loop, 14 MCP Tools & Studio API ===
 def test_v03_neuro_symbolic_agent_guardrails_mcp_and_studio(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr("pinbridge.agents.codesign_agent.get_project_root", lambda: tmp_path)
     ir = parse_eprj3_project(EXAMPLES / "esp32s3_ai_badge")
 
     # 1. NL ECO safety guardrail blocks reserved GPIO35 & strapping GPIO0, accepts safe free GPIO10
@@ -433,7 +434,7 @@ def test_v03_neuro_symbolic_agent_guardrails_mcp_and_studio(tmp_path: Path, monk
     assert len(ag["steps"]) >= 4
     assert ag["artifacts"]["review_report_path"] and Path(ag["artifacts"]["review_report_path"]).is_file()
 
-    # 5. All 13 MCP tools registered & electrical gate blocks pinbridge_sync_diff on fault board
+    # 5. All 14 MCP tools registered & electrical gate blocks pinbridge_sync_diff on fault board
     tool_names = {t["name"] for t in TOOLS}
     assert len(TOOLS) == 14
     assert {"pinbridge_nl_eco", "pinbridge_synthesize_drivers", "pinbridge_run_agent"}.issubset(tool_names)

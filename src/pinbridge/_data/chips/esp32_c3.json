@@ -10,6 +10,17 @@
     "board": "esp32-c3-devkitm-1",
     "framework": "arduino"
   },
+  "bus_roles": {
+    "I2C": {
+      "I2C0": { "SCL": ["GPIO9", "GPIO5", "GPIO3", "GPIO6", "GPIO7"], "SDA": ["GPIO8", "GPIO4", "GPIO1", "GPIO0", "GPIO10"] }
+    },
+    "SPI": {
+      "SPI2": { "SCLK": ["GPIO6", "GPIO10", "GPIO4", "GPIO1"], "MOSI": ["GPIO7", "GPIO3", "GPIO5", "GPIO0"], "MISO": ["GPIO4", "GPIO1", "GPIO10", "GPIO5"] }
+    },
+    "UART": {
+      "UART1": { "TX": ["GPIO6", "GPIO4", "GPIO3", "GPIO1", "GPIO0"], "RX": ["GPIO7", "GPIO5", "GPIO10", "GPIO1", "GPIO0"] }
+    }
+  },
   "pins": {
     "GPIO0": { "pin_num": "4", "functions": ["GPIO", "ADC1", "PWM", "I2C", "SPI"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
     "GPIO1": { "pin_num": "5", "functions": ["GPIO", "ADC1", "PWM", "I2C", "SPI"], "direction": "io", "strapping": false, "five_volt_tolerant": false },

@@ -10,6 +10,14 @@
     "board": "nodemcuv2",
     "framework": "arduino"
   },
+  "bus_roles": {
+    "I2C": {
+      "I2C0": { "SCL": ["GPIO5", "GPIO14", "GPIO13", "GPIO12"], "SDA": ["GPIO4", "GPIO12", "GPIO13", "GPIO14"] }
+    },
+    "SPI": {
+      "SPI0": { "SCLK": ["GPIO14", "GPIO12", "GPIO13"], "MOSI": ["GPIO13", "GPIO12", "GPIO14"], "MISO": ["GPIO12", "GPIO13", "GPIO14"] }
+    }
+  },
   "pins": {
     "GPIO0": {
       "pin_num": "18",

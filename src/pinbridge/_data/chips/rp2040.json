@@ -10,6 +10,20 @@
     "board": "pico",
     "framework": "arduino"
   },
+  "bus_roles": {
+    "I2C": {
+      "I2C0": { "SCL": ["GP1", "GP5", "GP9", "GP13", "GP17"], "SDA": ["GP0", "GP4", "GP8", "GP12", "GP16"] },
+      "I2C1": { "SCL": ["GP3", "GP7", "GP11", "GP15", "GP19", "GP27"], "SDA": ["GP2", "GP6", "GP10", "GP14", "GP18", "GP26"] }
+    },
+    "SPI": {
+      "SPI0": { "SCLK": ["GP2", "GP6", "GP18"], "MOSI": ["GP3", "GP7", "GP19"], "MISO": ["GP0", "GP4", "GP16"] },
+      "SPI1": { "SCLK": ["GP10", "GP14"], "MOSI": ["GP11", "GP15"], "MISO": ["GP8", "GP12"] }
+    },
+    "UART": {
+      "UART0": { "TX": ["GP0", "GP12", "GP16"], "RX": ["GP1", "GP13", "GP17"] },
+      "UART1": { "TX": ["GP4", "GP8"], "RX": ["GP5", "GP9"] }
+    }
+  },
   "pins": {
     "GP0": { "pin_num": "2", "functions": ["GPIO", "UART", "I2C", "SPI", "PWM", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
     "GP1": { "pin_num": "3", "functions": ["GPIO", "UART", "I2C", "SPI", "PWM", "WS2812"], "direction": "io", "strapping": false, "five_volt_tolerant": false },

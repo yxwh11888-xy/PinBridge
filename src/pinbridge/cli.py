@@ -118,7 +118,7 @@ def sync(
         "--firmware-dir",
         "--out",
         "-o",
-        help="现有固件目录（将保留 user_app.cpp 业务区；同时兼容 --firmware-dir 与 --out）",
+        help="现有固件目录（整文件保留 user_app.cpp，含标记区内外用户代码；同时兼容 --firmware-dir 与 --out）",
     ),
 ) -> None:
     """硬件挪脚/新增外设后，先过电气安全门禁，再增量同步 BSP 并保护用户业务代码区。"""

@@ -269,21 +269,12 @@ void loop() {{
     (out / "src" / "smoke_test.cpp").write_text(smoke_cpp, encoding="utf-8")
     generated_files.append("src/smoke_test.cpp")
 
-    # 5. src/user_app.cpp (PRESERVES USER CODE ON INCREMENTAL SYNC — NEVER WIPE UNMARKED HANDWRITTEN CODE!)
+    # 5. src/user_app.cpp (PRESERVES THE ENTIRE EXISTING FILE — NEVER WIPE MARKED OR UNMARKED USER CODE!)
     user_app_path = out / "src" / "user_app.cpp"
     if user_app_path.is_file():
-        preserved = _extract_preserved_user_block(user_app_path)
-        if preserved is not None:
-            user_app_cpp = f"""#include <Arduino.h>
-#include "board_pins.h"
-#include "bsp_init.h"
-
-{USER_BEGIN}{preserved}{USER_END}
-"""
-            user_app_path.write_text(user_app_cpp, encoding="utf-8")
-        else:
-            # Existing custom file without PinBridge markers: keep it 100% untouched to prevent data loss!
-            pass
+        # Keep the entire existing user_app.cpp byte-for-byte, including user includes/globals/helpers
+        # outside PinBridge markers and marker-like strings inside user code. Only generate when absent.
+        pass
     else:
         default_body = """
 void pinbridge_user_setup() {

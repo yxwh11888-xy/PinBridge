@@ -10,6 +10,19 @@
     "board": "genericCH32V307VCT6",
     "framework": "arduino"
   },
+  "bus_roles": {
+    "I2C": {
+      "I2C1": { "SCL": ["PB6"], "SDA": ["PB7"] },
+      "I2C2": { "SCL": ["PB10"], "SDA": ["PB11"] }
+    },
+    "SPI": {
+      "SPI1": { "SCLK": ["PA5"], "MOSI": ["PA7"], "MISO": ["PA6"] }
+    },
+    "UART": {
+      "USART1": { "TX": ["PA9"], "RX": ["PA10"] },
+      "USART2": { "TX": ["PA2"], "RX": ["PA3"] }
+    }
+  },
   "pins": {
     "PA0": { "pin_num": "23", "functions": ["GPIO", "ADC", "PWM", "UART"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
     "PA1": { "pin_num": "24", "functions": ["GPIO", "ADC", "PWM", "UART"], "direction": "io", "strapping": false, "five_volt_tolerant": false },
