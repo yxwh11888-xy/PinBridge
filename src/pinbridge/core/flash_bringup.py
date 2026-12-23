@@ -451,7 +451,6 @@ def parse_bringup_serial_log(ir: SemanticNetlistIR, raw_log: str) -> dict[str, A
         "FAIL:",
         "FAILED",
         "NO DEVICE",
-        "0 DEVICE",
         "0 DEVICES",
         "FOUND 0",
         "0 FOUND",
@@ -460,6 +459,11 @@ def parse_bringup_serial_log(ir: SemanticNetlistIR, raw_log: str) -> dict[str, A
         "UNEXPECTED",
         "NO ACK",
         "OFFLINE",
+    )
+    # Match explicit zero/absent-device phrases only; bare "0 device" also matches "bus 0 device ACK".
+    _neg_device_re = re.compile(
+        r"\b(?:found\s+0\s+devices?|0\s+devices?(?:\s*\(s\))?\s+(?:found|detected|online|responding|responded|present)|no\s+(?:i2c\s+)?device\b)",
+        re.IGNORECASE,
     )
     _i2c_ack_after_re = re.compile(
         r"\b0x([0-9a-fA-F]{2})\b[^\r\n]{0,48}?(?:\bACK\b|\bONLINE\b|\bDETECTED\b|\bRESPOND(?:ED|ING)?\b|\bACKNOWLEDGED\b)",
@@ -484,7 +488,7 @@ def parse_bringup_serial_log(ir: SemanticNetlistIR, raw_log: str) -> dict[str, A
                 )
         if "[PASS]" in up_ln:
             pass_lines.append(raw_ln)
-        if any(t in up_ln for t in _neg_tokens):
+        if any(t in up_ln for t in _neg_tokens) or _neg_device_re.search(raw_ln):
             continue
         for pat in (_i2c_ack_after_re, _i2c_ack_before_re):
             for m in pat.findall(raw_ln):
