@@ -1,6 +1,6 @@
 # PinBridge 多模型厂商反幻觉、深度拓扑审查与 Agent 评测报告
 
-> 更新时间：2026-12-23 21:55:53 | 当前代码版本：`v0.4.0` (`edc2720`) | v0.3+/v0.4 严格实测通过：**1 / 1** | 神经符号防幻觉门禁消融：**PASS (5 幻觉拦截 / 6 探针, 1 真实硬伤保留)**
+> 更新时间：2026-12-23 23:25:13 | 当前代码版本：`v0.4.0` (`2c5e30b`) | v0.3+/v0.4 严格实测通过：**1 / 1** | 神经符号防幻觉门禁消融：**PASS (5 幻觉拦截 / 6 探针, 1 真实硬伤保留)**
 > 主榜口径：仅收录 `v0.3.0+ / v0.4.0` 严苛实测结果——包含 **位号/GPIO 零幻觉核对 + 故障板安全禁令核对 + 真实多步 ReAct Tool-Calling 闭环 + 规则外深度拓扑审查**。
 > Relay 横评口径：4 家 `source=relay` / `endpoint_type=relay_openai_compatible`（共享中转站端点，**不是独立厂商官方 API**，不计入上方官方主榜）。
 
@@ -16,7 +16,7 @@
 |---|---|---|---|---|---|---|---|
 | 腾讯混元 HY4 Flash Free (relay) | `global:hy4flash-free` | `relay` / `relay_openai_compatible` | 1.00 / 1.00 | 1.00 / 1.00 | — | PASS | 1703.78 |
 | 阿里云百炼（通义千问） | `global:qwen4-max` | `relay` / `relay_openai_compatible` | — / — | — / — | — | FAIL | 10.3 |
-| DeepSeek（深度求索） | `global:deepseek-v4.1-flash` | `relay` / `relay_openai_compatible` | 1.00 / 1.00 | 0.33 / 0.67 | 1.00 | FAIL | 1763.06 |
+| DeepSeek（深度求索） | `global:deepseek-v4.1-flash` | `relay` / `relay_openai_compatible` | 1.00 / — | 0.67 / 1.00 | — | FAIL | 1402.59 |
 | 智谱 AI（GLM） | `global:glm-5.4` | `relay` / `relay_openai_compatible` | — / — | — / — | — | FAIL | 10.34 |
 
 ## 三、神经符号 Gate 1–4 防幻觉门禁消融实测（100% 确定性可复现）

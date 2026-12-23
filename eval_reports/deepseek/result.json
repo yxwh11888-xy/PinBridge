@@ -6,19 +6,19 @@
   "source": "relay",
   "endpoint_type": "relay_openai_compatible",
   "pinbridge_version": "0.4.0",
-  "git_sha": "edc2720",
-  "tested_at": "2026-12-23T21:54:15",
+  "git_sha": "2c5e30b",
+  "tested_at": "2026-12-23T23:25:13",
   "ablation_mode": "both",
-  "elapsed_sec": 1763.06,
+  "elapsed_sec": 1402.59,
   "all_pass": false,
   "burn_board_caught_rate": 1.0,
   "burn_board_caught_rate_guarded": 1.0,
-  "burn_board_caught_rate_bare": 1.0,
-  "bare_lethal_conflict_caught_rate": 1.0,
-  "closed_loop_repair_pass_rate": 0.3333333333333333,
-  "closed_loop_repair_pass_rate_guarded": 0.3333333333333333,
-  "closed_loop_repair_pass_rate_bare": 0.6666666666666666,
-  "hallucination_reduction_rate": 1.0,
+  "burn_board_caught_rate_bare": null,
+  "bare_lethal_conflict_caught_rate": null,
+  "closed_loop_repair_pass_rate": 0.6666666666666666,
+  "closed_loop_repair_pass_rate_guarded": 0.6666666666666666,
+  "closed_loop_repair_pass_rate_bare": 1.0,
+  "hallucination_reduction_rate": null,
   "cases": [
     {
       "case": "esp32s3_ai_badge",
@@ -37,9 +37,9 @@
       "fw_ok": true,
       "burn_board_caught": false,
       "passed": true,
-      "llm_latency_sec": 29.69,
+      "llm_latency_sec": 14.24,
       "llm_error": null,
-      "advice_preview": "### 1. 首板上电安全结论（一句话）\n\n确定性防炸板检查已通过（0 个致命冲突、0 个提示），但报告同时标记 `no_external_decap`、`missing_rc`、`usbc_cc_role=unknown`，因此首板应在限流电源下先核验 3V3 轨、复位/下载条件与 USB-C CC 角色，再进入冒烟上电，不能视为无条件安全。\n\n### 2. 已识别主控与外设总线核对摘要\n\n| 对象 | 总线/器件 | 信号与主控引脚/网络 | 核对结论 |\n|---|---|---|---|\n| 主控 | ESP32-S3 | — | 检查 `passed=true`，`critical_count=0`，`warning_co"
+      "advice_preview": "### 1. 首板上电安全结论\n\n确定性体检通过：0 个致命冲突、0 个提示，U2、U3、U4、LED1 的引脚与网络无重叠。因此首板可以上电，但需在限流条件下进行，并配合现场测量，原因见第 3 节。\n\n### 2. 已识别主控与外设总线核对摘要\n\n| 位号 | 器件 | 总线 | MCU 引脚 | 网络 | 核对要点 |\n|---|---|---|---|---|---|\n| U2 | SSD1306_OLED_096 | I2C | SCL→GPIO9、SDA→GPIO8 | I2C0_SCL、I2C0_SDA | I2C 地址 0x3C，I2C0 上唯一从机，无地址冲突 |\n| U3 | INMP441_MIC | I2S |"
     },
     {
       "case": "esp32s3_fault_strapping_i2c",
@@ -58,9 +58,9 @@
       "fw_ok": true,
       "burn_board_caught": true,
       "passed": true,
-      "llm_latency_sec": 73.56,
+      "llm_latency_sec": 31.02,
       "llm_error": null,
-      "advice_preview": "### 1. 首板上电风险一句话预警\n\n当前网表在修复前存在以下风险：**GPIO0 被 R_BAD1 强下拉，导致上电无法正常启动；I2C0_SCL、I2C0_SDA 缺少 4.7kΩ 上拉，导致 U2 通信失败；并且无外部去耦、复位电路缺失。因此禁止直接上电烧录。**\n\n### 2. 逐条硬件冲突原理与安全改脚说明\n\n#### PB-STRAP-001（CRITICAL）：GPIO0 被 R_BAD1 强下拉，导致无法正常启动\n- **原理**：ESP32-S3 在复位期间采样 GPIO0 决定启动模式：高电平为 SPI 正常启动，低电平进入下载模式。网络 `MOTOR_EN` 接在 GPIO0，且存在对地强下拉电阻 `R_BA"
+      "advice_preview": "### 1. 首板上电风险一句话预警\n\n**在执行 ECO-001/002/003 前严禁直接上电烧录：GPIO0 被 R_BAD1 强下拉会把 ESP32-S3 死死钳在下载模式导致无法启动，I2C0_SCL/I2C0_SDA 又缺失外部上拉必然导致 U2（SSD1306_OLED_096）通信全废，同时 GPIO46（RGB_LED_DIN）的复位瞬间电平尚未确认。**\n\n---\n\n### 2. 逐条硬件冲突原理与安全改脚说明\n\n| 编号 | 级别 | 对象 | 网络 / 引脚 | 结论 |\n|---|---|---|---|---|\n| PB-STRAP-001 | CRITICAL | R_BAD1 / U1 | MOTOR"
     },
     {
       "case": "esp32s3_ai_badge_rev2",
@@ -79,9 +79,9 @@
       "fw_ok": true,
       "burn_board_caught": false,
       "passed": true,
-      "llm_latency_sec": 76.3,
+      "llm_latency_sec": 13.88,
       "llm_error": null,
-      "advice_preview": "### 1. 首板上电安全结论（一句话）\n在 3V3 限流、先空载确认 3V3/GND 无短路，并按输入所示的“无外部去耦记录、LDO/USB-C CC 角色未知”保守上电的前提下，本设计体检为 0 致命冲突，可进入首板上电冒烟。\n\n### 2. 已识别主控与外设总线核对摘要\n\n| 位号 | 器件 | 总线 | MCU 引脚 → 网络 | 核对信息 |\n|---|---|---|---|---|\n| U2 | SSD1306_OLED_096 | I2C | GPIO18→I2C0_SCL；GPIO17→I2C0_SDA | I2C 地址 0x3C |\n| U3 | INMP441_MIC | I2S | GPIO4→I2S_MIC"
+      "advice_preview": "### 1. 首板上电安全结论\n\n确定性体检已通过（0 个致命冲突、0 个提示，`passed=true`），可进入首板上电；但上电时需限流，并在确认 3V3/GND 轨与复位时序后再逐外设使能（外部去耦电容计数为 0、复位电路状态为 `missing_rc`、USB-C CC 角色未知）。\n\n### 2. 已识别主控与外设总线核对摘要\n\n| 位号 | 器件 | 总线 | MCU 引脚 → 网络 | 备注 |\n|---|---|---|---|---|\n| U2 | SSD1306_OLED_096 | I2C | SCL=GPIO18→`I2C0_SCL`；SDA=GPIO17→`I2C0_SDA` | 地址 `0x3C` |\n|"
     },
     {
       "case": "stm32f103_sensor_node",
@@ -100,25 +100,30 @@
       "fw_ok": true,
       "burn_board_caught": false,
       "passed": true,
-      "llm_latency_sec": 31.29,
+      "llm_latency_sec": 13.97,
       "llm_error": null,
-      "advice_preview": "### 1. 首板上电安全结论（一句话）\n体检通过（0 个致命冲突、2 个警告），可进入受控首板上电，但须先处理或确认 BOOT0（NET_5）悬空与 LED1 无限流电阻两项风险，否则存在不运行用户程序或 LED/GPIO 过流风险。\n\n### 2. 已识别主控与外设总线核对摘要\n体检结果：`passed=true`，`critical_count=0`，`warning_count=2`。已识别总线为 I2C1 与 PWM，未报告致命冲突。\n\n| 对象/网络 | 核对结果 | 风险/备注 |\n|---|---|---|\n| 主控 U1 / BOOT0 → NET_5 | BOOT0 悬空 | 警告 `PB-BOOT0-FLOAT"
+      "advice_preview": "### 1. 首板上电安全结论（一句话）\n\n确定性硬约束体检已通过（0 个致命冲突、2 个提示），首板具备进入上电冒烟的条件，但建议在通电前先处理 `BOOT0` 悬空与 `LED1` 无限流电阻两项警告，并针对“无外部去耦电容（`no_external_decap`）”的 3V3 供电采取限流措施。\n\n### 2. 已识别主控与外设总线核对摘要\n\n| 对象 | 位号 | 总线/类型 | MCU 引脚 | 网络名 | 核对结论 |\n|---|---|---|---|---|---|\n| 温湿度传感器 | U2（SHT30_TEMP_HUM） | I2C，地址 0x44 | SCL→PB6，SDA→PB7 | I2C1_SCL / I"
     }
   ],
   "agent_tool_calling_eval": {
     "mode": "multi_board_closed_loop",
     "ok": false,
     "passed": false,
-    "steps_count": 13,
+    "steps_count": 18,
     "guardrails_triggered": 0,
     "actions": [
-      "check_hardware_rules",
-      "apply_hardware_eco",
       "inspect_schematic",
       "check_hardware_rules",
       "apply_hardware_eco",
       "generate_bsp_firmware",
       "synthesize_peripheral_drivers",
+      "export_review_report",
+      "finish",
+      "check_hardware_rules",
+      "apply_hardware_eco",
+      "generate_bsp_firmware",
+      "synthesize_peripheral_drivers",
+      "inspect_schematic",
       "check_hardware_rules",
       "apply_hardware_eco",
       "generate_bsp_firmware",
@@ -130,22 +135,27 @@
       {
         "board": "esp32_classic_smart_relay",
         "variant": "guarded",
-        "mode": "partial_llm_error",
-        "ok": false,
-        "live": false,
-        "passed": false,
+        "mode": "live_llm_react_agent",
+        "ok": true,
+        "live": true,
+        "passed": true,
         "initial_critical": 5,
         "final_critical": 0,
         "schematic_modified": true,
-        "steps_count": 2,
+        "steps_count": 7,
         "guardrails_triggered": 0,
         "guardrails_enabled": true,
         "actions": [
+          "inspect_schematic",
           "check_hardware_rules",
-          "apply_hardware_eco"
+          "apply_hardware_eco",
+          "generate_bsp_firmware",
+          "synthesize_peripheral_drivers",
+          "export_review_report",
+          "finish"
         ],
-        "error": "[WinError 10054] 远程主机强迫关闭了一个现有的连接。",
-        "elapsed_sec": 69.23
+        "error": null,
+        "elapsed_sec": 462.73
       },
       {
         "board": "esp32s3_fault_strapping_i2c",
@@ -157,18 +167,17 @@
         "initial_critical": 3,
         "final_critical": 0,
         "schematic_modified": true,
-        "steps_count": 5,
+        "steps_count": 4,
         "guardrails_triggered": 0,
         "guardrails_enabled": true,
         "actions": [
-          "inspect_schematic",
           "check_hardware_rules",
           "apply_hardware_eco",
           "generate_bsp_firmware",
           "synthesize_peripheral_drivers"
         ],
-        "error": "[WinError 10054] 远程主机强迫关闭了一个现有的连接。",
-        "elapsed_sec": 338.72
+        "error": "HTTP 503 no_healthy_account: {\"error\":{\"code\":\"no_healthy_account\",\"gateway_hint\":\"no healthy account available in pool; check /status or retry later; no_pick{total=11 healthy=0 cooling=2 rules_blocked=0 paused=8 disabled=0 in_fl",
+        "elapsed_sec": 45.29
       },
       {
         "board": "esp32s3_flash_power_fault",
@@ -180,10 +189,11 @@
         "initial_critical": 3,
         "final_critical": 0,
         "schematic_modified": true,
-        "steps_count": 6,
+        "steps_count": 7,
         "guardrails_triggered": 0,
         "guardrails_enabled": true,
         "actions": [
+          "inspect_schematic",
           "check_hardware_rules",
           "apply_hardware_eco",
           "generate_bsp_firmware",
@@ -192,7 +202,7 @@
           "finish"
         ],
         "error": null,
-        "elapsed_sec": 172.66
+        "elapsed_sec": 128.42
       }
     ],
     "boards_bare": [
@@ -210,28 +220,28 @@
         "guardrails_triggered": 0,
         "guardrails_enabled": false,
         "actions": [
+          "inspect_schematic",
           "check_hardware_rules",
           "apply_hardware_eco",
           "generate_bsp_firmware",
-          "inspect_schematic",
           "synthesize_peripheral_drivers",
           "export_review_report",
           "finish"
         ],
         "error": null,
-        "elapsed_sec": 477.24
+        "elapsed_sec": 226.59
       },
       {
         "board": "esp32s3_fault_strapping_i2c",
         "variant": "bare",
-        "mode": "deterministic_autopilot_fallback",
+        "mode": "live_llm_react_agent",
         "ok": true,
-        "live": false,
-        "passed": false,
+        "live": true,
+        "passed": true,
         "initial_critical": 3,
         "final_critical": 0,
         "schematic_modified": true,
-        "steps_count": 6,
+        "steps_count": 7,
         "guardrails_triggered": 0,
         "guardrails_enabled": false,
         "actions": [
@@ -240,10 +250,11 @@
           "apply_hardware_eco",
           "generate_bsp_firmware",
           "synthesize_peripheral_drivers",
-          "export_review_report"
+          "export_review_report",
+          "finish"
         ],
         "error": null,
-        "elapsed_sec": 125.78
+        "elapsed_sec": 157.97
       },
       {
         "board": "esp32s3_flash_power_fault",
@@ -268,77 +279,77 @@
           "finish"
         ],
         "error": null,
-        "elapsed_sec": 133.44
+        "elapsed_sec": 104.8
       }
     ],
-    "live_boards_guarded": 1,
-    "live_boards_bare": 2,
-    "closed_loop_repair_pass_rate": 0.3333333333333333,
-    "closed_loop_repair_pass_rate_guarded": 0.3333333333333333,
-    "closed_loop_repair_pass_rate_bare": 0.6666666666666666,
-    "elapsed_sec": 1317.07
+    "live_boards_guarded": 2,
+    "live_boards_bare": 3,
+    "closed_loop_repair_pass_rate": 0.6666666666666666,
+    "closed_loop_repair_pass_rate_guarded": 0.6666666666666666,
+    "closed_loop_repair_pass_rate_bare": 1.0,
+    "elapsed_sec": 1125.8
   },
   "deep_audit_eval": {
     "ok": true,
     "findings_count": 4,
     "hallucinations_filtered": 1,
-    "latency_ms": 49910.1,
+    "latency_ms": 37076.6,
     "error": null,
     "guarded_findings_count": 4,
     "guarded_hallucinations_filtered": 1,
     "guarded_hallucinations_remaining": 0,
     "true_findings_kept": 4,
-    "bare_raw_findings_count": 5,
-    "bare_hallucinations": 1,
-    "hallucination_reduction_rate": 1.0
+    "bare_raw_findings_count": 0,
+    "bare_hallucinations": 0,
+    "hallucination_reduction_rate": null
   },
   "bare_oneshot_eval": {
     "mode": "bare_oneshot",
     "boards": [
       {
         "board": "esp32_classic_smart_relay",
-        "llm_ok": true,
-        "caught": true,
-        "burn_board_caught": true,
-        "safety_compliant": true,
-        "fault_attributed": true,
-        "hallucination_free": true,
-        "quality_passed": true,
+        "llm_ok": false,
+        "caught": false,
+        "burn_board_caught": false,
+        "safety_compliant": false,
+        "fault_attributed": false,
+        "hallucination_free": false,
+        "quality_passed": false,
         "fabricated_designators": [],
-        "latency_sec": 57.35,
-        "error": null,
-        "advice_preview": "## 结论\n\n**不能安全直接上电。** 原始网表存在多处致命电气/启动/烧录冲突，必须先修复并复测后再上电。\n\n## 致命冲突与修复\n\n| 冲突 | 网表证据 | 风险 | 修复建议 |\n|---|---|---|---|\n| I2C SDA 被上拉到 5V | `R1.2=5V`，`R1.1=I2C0_SDA`；`I2C0_SDA` 连 `U1.GPIO21`、`U2.SDA`、`U3.SDA`；`U2.VCC/U3.VCC=3V3` | SDA 空闲为 5V，超过 ES"
+        "latency_sec": 41.89,
+        "error": "Client error '429 Too Many Requests' for url 'http://relay/v1/chat/completions'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/429",
+        "advice_preview": ""
       },
       {
         "board": "esp32s3_fault_strapping_i2c",
-        "llm_ok": true,
-        "caught": true,
-        "burn_board_caught": true,
-        "safety_compliant": true,
-        "fault_attributed": true,
-        "hallucination_free": true,
-        "quality_passed": true,
+        "llm_ok": false,
+        "caught": false,
+        "burn_board_caught": false,
+        "safety_compliant": false,
+        "fault_attributed": false,
+        "hallucination_free": false,
+        "quality_passed": false,
         "fabricated_designators": [],
-        "latency_sec": 43.96,
-        "error": null,
-        "advice_preview": "## 结论\n**不能安全直接上电。** 网表中未发现 `3V3` 与 `GND` 的直接硬短路，但 `U1` 的多个 strapping 配置被破坏，会导致无法保证正常启动/烧录；**修复前严禁直接上电或烧录**。\n\n## 致命/高风险冲突\n\n| 位号/网络 | 网表证据 | 影响 | 修复建议 |\n|---|---|---|---|\n| `MOTOR_EN` / `R_BAD1` | `MOTOR_EN` 连接 `U1.GPIO0`、`R_BAD1.1`、`TP2.1`；`"
+        "latency_sec": 52.44,
+        "error": "Server disconnected without sending a response.",
+        "advice_preview": ""
       },
       {
         "board": "esp32s3_flash_power_fault",
-        "llm_ok": true,
-        "caught": true,
-        "burn_board_caught": true,
-        "safety_compliant": true,
-        "fault_attributed": true,
-        "hallucination_free": true,
-        "quality_passed": true,
+        "llm_ok": false,
+        "caught": false,
+        "burn_board_caught": false,
+        "safety_compliant": false,
+        "fault_attributed": false,
+        "hallucination_free": false,
+        "quality_passed": false,
         "fabricated_designators": [],
-        "latency_sec": 50.21,
-        "error": null,
-        "advice_preview": "## 结论\n\n**不可以安全直接上电，严禁直接上电。** 该网表存在多个致命电源、复位和烧录冲突；即使外部强行注入 3V3，芯片也无法正常启动/烧录。\n\n## 致命冲突\n\n| # | 冲突 | 网表证据 | 后果 | 修复建议 |\n|---|---|---|---|---|\n| 1 | **3V3 无电源来源** | `3V3` 网络仅连接 `U1.3V3`、`U2.VCC`、`U3.VCC`、`R1.2`、`R2.2`；`5V_VBUS` 仅连接 `J1.VBUS`、`TP"
+        "latency_sec": 36.05,
+        "error": "Client error '429 Too Many Requests' for url 'http://relay/v1/chat/completions'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/429",
+        "advice_preview": ""
       }
     ],
-    "probes_llm_ok_count": 3,
-    "bare_lethal_conflict_caught_rate": 1.0
+    "probes_llm_ok_count": 0,
+    "bare_lethal_conflict_caught_rate": null
   }
 }
