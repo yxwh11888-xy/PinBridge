@@ -4,7 +4,7 @@ import re
 from collections import defaultdict
 from typing import Any
 
-from pinbridge.core.chips import ChipRegistry
+from pinbridge.core.chips import ChipRegistry, resolve_pin_name, resolve_pin_spec
 from pinbridge.core.models import DiffChange, SemanticNetlistIR, SyncDiffReport
 
 
@@ -158,8 +158,7 @@ def plan_cross_mcu_migration(
     _POWER_GND_NAMES = {"GND", "VSS", "PGND", "AGND", "EP", "PAD"}
 
     def _pin_spec(pname: str) -> dict[str, Any] | None:
-        spec = target_pins.get(pname)
-        return spec if isinstance(spec, dict) else None
+        return resolve_pin_spec(target_chip, pname)
 
     def _funcs(pname: str) -> set[str]:
         spec = _pin_spec(pname) or {}
@@ -494,8 +493,9 @@ def plan_cross_mcu_migration(
     }
 
     def _map_dedicated_pin(source_pin: str) -> str | None:
-        if source_pin in target_pins:
-            return source_pin
+        canonical_source = resolve_pin_name(target_chip, source_pin)
+        if canonical_source:
+            return canonical_source
         up = source_pin.upper().split("/")[0].strip()
         if up in _RESET_TOKENS or "RST" in up:
             for pname, spec in target_pins.items():
@@ -569,7 +569,7 @@ def plan_cross_mcu_migration(
             if not nname:
                 continue
             if c.designator == migrated.mcu_designator:
-                spec = target_pins.get(pname)
+                spec = resolve_pin_spec(target_chip, pname)
                 pin_num = str(spec.get("pin_num", idx)) if isinstance(spec, dict) else str(idx)
             else:
                 pin_num = str(idx)

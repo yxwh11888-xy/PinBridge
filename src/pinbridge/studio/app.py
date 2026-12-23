@@ -28,7 +28,7 @@ from pinbridge.agents.llm_client import (
     save_vendor_key_env,
 )
 from pinbridge.agents.review_report import generate_pre_tapeout_html_report
-from pinbridge.core.chips import ChipRegistry
+from pinbridge.core.chips import ChipRegistry, resolve_pin_name
 from pinbridge.core.diff_engine import diff_projects, plan_cross_mcu_migration
 from pinbridge.core.firmware_audit import audit_firmware_against_schematic
 from pinbridge.core.flash_bringup import (
@@ -296,15 +296,22 @@ def _build_mcu_pinout_view(ir: Any, check: Any) -> list[dict[str, Any]]:
     conflict_by_pin: dict[str, list[dict[str, Any]]] = {}
     for c in check.conflicts:
         if c.mcu_pin:
-            conflict_by_pin.setdefault(c.mcu_pin, []).append(c.model_dump())
+            canonical_conflict_pin = resolve_pin_name(chip, c.mcu_pin) or c.mcu_pin
+            conflict_by_pin.setdefault(canonical_conflict_pin, []).append(c.model_dump())
+
+    mcu_pin_by_canonical: dict[str, str] = {}
+    for raw_pin in mcu_comp.pins:
+        canonical_pin = resolve_pin_name(chip, raw_pin) or raw_pin
+        mcu_pin_by_canonical.setdefault(canonical_pin, raw_pin)
 
     pins_spec = chip.get("pins", {})
     pinout: list[dict[str, Any]] = []
-    # Keep deterministic visual ordering matching chip spec
+    # Keep deterministic visual ordering matching chip spec (one entry per physical pad)
     for pin_name, spec in pins_spec.items():
-        if pin_name not in mcu_comp.pins and pin_name not in conflict_by_pin:
+        raw_pin = mcu_pin_by_canonical.get(pin_name)
+        if raw_pin is None and pin_name not in conflict_by_pin:
             continue
-        net = mcu_comp.pins.get(pin_name, "")
+        net = mcu_comp.pins.get(raw_pin, "") if raw_pin is not None else ""
         is_connected = bool(net) and (len(ir.nets.get(net, [])) > 1 or not net.startswith("NET_"))
         conflicts = conflict_by_pin.get(pin_name, [])
         if conflicts:

@@ -24,7 +24,7 @@ from pinbridge.agents.firmware_gen import (
 )
 from pinbridge.agents.llm_client import call_llm_raw_chat, get_project_root
 from pinbridge.agents.review_report import generate_pre_tapeout_html_report
-from pinbridge.core.chips import ChipRegistry
+from pinbridge.core.chips import ChipRegistry, all_pin_names, resolve_pin_spec
 from pinbridge.core.firmware_audit import audit_firmware_against_schematic
 from pinbridge.core.flash_bringup import parse_bringup_serial_log
 from pinbridge.core.models import EcoAction, SemanticNetlistIR
@@ -161,7 +161,7 @@ def validate_proposed_eco_actions(
                 continue
             from_pin = real_from
             if pins_spec:
-                spec = pins_spec.get(to_pin) or pins_spec.get(to_pin.upper())
+                spec = resolve_pin_spec(chip, to_pin)
                 if not spec:
                     rejected.append(f"动作 #{idx} 目标引脚 `{to_pin}` 不存在于 {ir.mcu_chip} 数据手册中（防幻觉拦截）。")
                     continue
@@ -171,10 +171,12 @@ def validate_proposed_eco_actions(
                 if spec.get("strapping"):
                     rejected.append(f"动作 #{idx} 目标引脚 `{to_pin}` 为启动 Strapping 脚，禁止迁移至此！")
                     continue
-            if to_pin.upper() in used_mcu_pins:
+            canonical_to = reg.canonical_pin_name(ir.mcu_chip, to_pin) or to_pin
+            if canonical_to.upper() in used_mcu_pins or to_pin.upper() in used_mcu_pins:
                 rejected.append(f"动作 #{idx} 目标引脚 `{to_pin}` 已被其他网络占用，禁止制造重复占脚冲突！")
                 continue
             used_mcu_pins.add(to_pin.upper())
+            used_mcu_pins.add(canonical_to.upper())
 
         if atype == "swap_uart_tx_rx":
             has_tx = any(any(t in pu for t in ("TXD", "TX", "UTX")) for pu in comp_pins_up)
@@ -629,7 +631,7 @@ def run_codesign_agent(
         if fab_desigs:
             issues_found.append(f"总结中出现了原理图不存在的虚构器件位号：{', '.join(fab_desigs)}")
         chip = reg.resolve(ir_now.mcu_chip) if ir_now.mcu_chip else None
-        chip_pins = {k.upper() for k in (chip or {}).get("pins", {})}
+        chip_pins = all_pin_names(chip)
         if chip_pins:
             mentioned_gpios = set(re.findall(r"\b(GPIO\d+)\b", summary_text, flags=re.IGNORECASE))
             fab_gpios = sorted({g.upper() for g in mentioned_gpios if g.upper() not in chip_pins})

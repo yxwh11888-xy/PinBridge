@@ -98,6 +98,8 @@ def _validate_chip_against_schema(chip: Any, schema: dict[str, Any], filename: s
                         )
     pin_schema = props["pins"]["additionalProperties"]
     pin_props = pin_schema["properties"]
+    canonical_names_upper = {str(k).upper() for k in pins}
+    alias_owner: dict[str, str] = {}
     for pin_name, spec in pins.items():
         assert isinstance(pin_name, str) and pin_name, f"{filename}: invalid pin name"
         assert isinstance(spec, dict), f"{filename}: pin {pin_name} spec must be an object"
@@ -112,6 +114,23 @@ def _validate_chip_against_schema(chip: Any, schema: dict[str, Any], filename: s
         assert spec["direction"] in pin_props["direction"]["enum"], (
             f"{filename}: pin {pin_name} invalid direction {spec['direction']!r}"
         )
+        if "aliases" in spec:
+            aliases = spec["aliases"]
+            assert isinstance(aliases, list) and aliases, f"{filename}: pin {pin_name} aliases must be a non-empty list"
+            assert all(isinstance(a, str) and a.strip() for a in aliases), (
+                f"{filename}: pin {pin_name} aliases must be non-empty strings"
+            )
+            alias_ups = [a.strip().upper() for a in aliases]
+            assert len(set(alias_ups)) == len(alias_ups), f"{filename}: pin {pin_name} has duplicate aliases"
+            for alias in aliases:
+                au = alias.strip().upper()
+                assert au not in canonical_names_upper, (
+                    f"{filename}: pin {pin_name} alias {alias!r} collides with a canonical pin name"
+                )
+                assert au not in alias_owner, (
+                    f"{filename}: pin {pin_name} alias {alias!r} already owned by {alias_owner.get(au)!r}"
+                )
+                alias_owner[au] = pin_name
         if "pin_num" in spec:
             assert isinstance(spec["pin_num"], str), f"{filename}: pin {pin_name} pin_num must be a string"
         if "strapping" in spec:
@@ -161,6 +180,86 @@ def test_repo_chips_and_bundled_data_chips_stay_identical() -> None:
         assert (CHIPS_DIR / name).read_bytes() == (DATA_CHIPS_DIR / name).read_bytes(), (
             f"chips/{name} and src/pinbridge/_data/chips/{name} differ; copy the canonical file to both locations"
         )
+
+
+def test_esp32_s31_qfn80_physical_pads_are_unique_and_aliases_resolve(tmp_path: Path) -> None:
+    import pytest
+
+    from pinbridge.agents.firmware_gen import generate_firmware_project
+    from pinbridge.core.chips import ChipRegistry, all_pin_names
+    from pinbridge.core.flash_bringup import build_flash_plan
+    from pinbridge.core.models import ComponentInfo, SemanticNetlistIR
+    from pinbridge.eda.eprj3_parser import _normalize_mcu_pin_name
+
+    chip = _load_json(CHIPS_DIR / "esp32_s31.json")
+    pins = chip["pins"]
+    pin_nums = [spec["pin_num"] for spec in pins.values()]
+    assert len(pin_nums) == len(set(pin_nums)) == 54, "every QFN80 physical pad must appear once with a unique pin_num"
+    expected = {
+        "GPIO0": ("5", "GPIO4"),
+        "CHIP_PU": ("4", "GPIO3"),
+        "USB_DP": ("44", "GPIO44"),
+        "USB_DM": ("45", "GPIO45"),
+    }
+    for canonical, (pin_num, alias) in expected.items():
+        spec = pins[canonical]
+        assert spec["pin_num"] == pin_num
+        assert spec["aliases"] == [alias]
+        assert alias not in pins, f"{alias} must be an alias, not a duplicate physical pad entry"
+    assert "WS2812" in pins["GPIO0"]["functions"]
+    assert {"RESET", "GPIO"} <= set(pins["CHIP_PU"]["functions"])
+    assert {"USB_DP", "GPIO", "ADC1", "ADC2"} <= set(pins["USB_DP"]["functions"])
+    assert {"USB_DN", "GPIO", "ADC1", "ADC2"} <= set(pins["USB_DM"]["functions"])
+    assert chip.get("parse_only") is True
+
+    reg = ChipRegistry()
+    assert reg.resolve("ESP32-S31") is not None
+    assert reg.canonical_pin_name("ESP32-S31", "GPIO4") == "GPIO0"
+    assert reg.canonical_pin_name("ESP32-S31", "gpio3") == "CHIP_PU"
+    assert reg.canonical_pin_name("ESP32-S31", "USB_DP") == "USB_DP"
+    assert reg.canonical_pin_name("ESP32-S31", "gpio44") == "USB_DP"
+    assert reg.canonical_pin_name("ESP32-S31", "GPIO45") == "USB_DM"
+    assert reg.resolve_pin("ESP32-S31", "GPIO4")["pin_num"] == "5"
+    assert reg.resolve_pin("ESP32-S31", "GPIO3")["pin_num"] == "4"
+    assert reg.resolve_pin("ESP32-S31", "GPIO44")["pin_num"] == "44"
+    assert reg.resolve_pin("ESP32-S31", "GPIO45")["pin_num"] == "45"
+    assert reg.resolve_pin("ESP32-S31", "GPIO999") is None
+    assert reg.pin_alias_map("ESP32-S31") == {
+        "GPIO4": "GPIO0",
+        "GPIO3": "CHIP_PU",
+        "GPIO44": "USB_DP",
+        "GPIO45": "USB_DM",
+    }
+    assert {"GPIO0", "GPIO4", "CHIP_PU", "GPIO3", "USB_DP", "GPIO44", "USB_DM", "GPIO45"} <= all_pin_names(
+        reg.resolve("ESP32-S31")
+    )
+    # Parser normalization folds alias symbol labels onto the same canonical physical pad key.
+    assert _normalize_mcu_pin_name("GPIO4", pins) == "GPIO0"
+    assert _normalize_mcu_pin_name("IO4/WS2812", pins) == "GPIO0"
+    assert _normalize_mcu_pin_name("GPIO3", pins) == "CHIP_PU"
+    assert _normalize_mcu_pin_name("GPIO44", pins) == "USB_DP"
+    assert _normalize_mcu_pin_name("USB_DM", pins) == "USB_DM"
+
+    # parse-only guarantee remains enforced for firmware generation and flashing plans.
+    ir = SemanticNetlistIR(
+        project_name="s31_alias_guard",
+        project_path="mem",
+        mcu_designator="U1",
+        mcu_chip="ESP32-S31",
+        components=[
+            ComponentInfo(
+                id="1",
+                designator="U1",
+                device_name="ESP32-S31",
+                role="mcu",
+                pins={"CHIP_PU": "EN", "GND": "GND"},
+            )
+        ],
+    )
+    plan = build_flash_plan(ir, registry=reg)
+    assert plan["parse_only"] is True and plan["blocked"] is True
+    with pytest.raises(ValueError, match="parse-only|禁止"):
+        generate_firmware_project(ir, tmp_path / "fw_s31_alias", registry=reg)
 
 
 def test_family_normalization_maps_all_actual_families_to_supported_branches() -> None:

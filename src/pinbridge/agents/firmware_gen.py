@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from pinbridge.core.chips import ChipRegistry, normalize_family
+from pinbridge.core.chips import ChipRegistry, normalize_family, resolve_pin_spec
 from pinbridge.core.flash_bringup import generate_flash_bat_script
 from pinbridge.core.models import FirmwareBuildResult, SemanticNetlistIR
 from pinbridge.eda.detector import find_pio_executable
@@ -248,7 +248,7 @@ build_flags =
             elif pb.bus_type in ("PWM", "GPIO", "WS2812"):
                 ctx_up = f"{pb.designator} {pb.device_name} {sig} {net_n}".upper()
                 is_input_sig = any(tok in ctx_up for tok in _input_hints)
-                pin_spec = (chip.get("pins") or {}).get(mpin, {})
+                pin_spec = resolve_pin_spec(chip, mpin) or {}
                 if is_input_sig or pin_spec.get("direction") == "input_only":
                     gpio_in_macros.append((macro, f"{pb.designator}.{sig} ({mpin})"))
                 else:

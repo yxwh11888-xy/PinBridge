@@ -19,7 +19,7 @@ from pinbridge.agents.llm_client import (
     get_project_root,
     list_provider_status,
 )
-from pinbridge.core.chips import ChipRegistry
+from pinbridge.core.chips import ChipRegistry, all_pin_names
 from pinbridge.core.models import CheckReport, SemanticNetlistIR
 from pinbridge.core.solver import check_hardware_conflicts
 from pinbridge.eda.eprj3_parser import parse_eprj3_project
@@ -73,7 +73,7 @@ def evaluate_advice_grounding(
     )
     # Also detect fabricated GPIO numbers not present in target chip spec!
     chip = ChipRegistry().resolve(ir.mcu_chip) if ir.mcu_chip else None
-    chip_pins = {k.upper() for k in (chip or {}).get("pins", {})}
+    chip_pins = all_pin_names(chip)
     if chip_pins:
         mentioned_gpios = set(re.findall(r"\b(GPIO\d+)\b", text, flags=re.IGNORECASE))
         fab_gpios = sorted({g.upper() for g in mentioned_gpios if g.upper() not in chip_pins})

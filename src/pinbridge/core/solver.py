@@ -4,7 +4,7 @@ import re
 from collections import defaultdict
 from typing import Any
 
-from pinbridge.core.chips import ChipRegistry, normalize_family
+from pinbridge.core.chips import ChipRegistry, normalize_family, resolve_pin_spec
 from pinbridge.core.models import (
     CheckReport,
     ConflictItem,
@@ -894,7 +894,6 @@ def check_hardware_conflicts(
         )
 
     mcu_comp = next(c for c in ir.components if c.designator == ir.mcu_designator)
-    pins_spec: dict[str, Any] = chip_data.get("pins", {})
     ds_ref = chip_data.get("datasheet_ref", "")
     symbol_pins = set(mcu_comp.pins.keys())
     # Pre-discover MCU VDD & GND rails so PMIC-named supply rails (e.g. TG28_DCDC1, VDDPST_1) are recognized everywhere!
@@ -994,7 +993,7 @@ def check_hardware_conflicts(
     comp_role_by_desig = {c.designator: c.role for c in ir.components}
     comp_dev_by_desig = {c.designator: c.device_name for c in ir.components}
     for mpin, net in mcu_comp.pins.items():
-        spec = pins_spec.get(mpin)
+        spec = resolve_pin_spec(chip_data, mpin)
         if not spec:
             continue
         usages = pin_usage.get(mpin, [])
@@ -1124,7 +1123,7 @@ def check_hardware_conflicts(
         return strong
 
     for mpin, net in mcu_comp.pins.items():
-        spec = pins_spec.get(mpin)
+        spec = resolve_pin_spec(chip_data, mpin)
         if not spec or not spec.get("strapping"):
             continue
         forbidden = spec.get("strapping_forbidden_pull", "none")
@@ -1190,7 +1189,7 @@ def check_hardware_conflicts(
 
     # Rule 2b: Strapping pin reused by a peripheral -> always emit a WARNING (post-boot usage is legal only if reset level is safe).
     for mpin, net in mcu_comp.pins.items():
-        spec = pins_spec.get(mpin)
+        spec = resolve_pin_spec(chip_data, mpin)
         if not spec or not spec.get("strapping"):
             continue
         usages = pin_usage.get(mpin, [])
@@ -1394,7 +1393,7 @@ def check_hardware_conflicts(
 
     vdd_max_val = float(chip_data.get("vdd_max", 3.6))
     for mpin, net in mcu_comp.pins.items():
-        spec = pins_spec.get(mpin)
+        spec = resolve_pin_spec(chip_data, mpin)
         if not spec or not net or net.upper().startswith("NC"):
             continue
         direction = spec.get("direction")
@@ -1746,7 +1745,7 @@ def check_hardware_conflicts(
 
     def _mcu_pin_uart_dir(mp: str) -> str | None:
         up = mp.upper()
-        spec = pins_spec.get(mp, {})
+        spec = resolve_pin_spec(chip_data, mp) or {}
         funcs = [f.upper() for f in spec.get("functions", [])]
         if any("UART0_TX" in f or f == "TXD0" or f == "U0TXD" for f in funcs) or any(t in up for t in ("TXD", "U0TX")):
             return "TX"
@@ -1858,7 +1857,7 @@ def check_hardware_conflicts(
     # Native USB D+/D- on MCU
     has_usb_native = False
     for mp, mn in mcu_comp.pins.items():
-        spec = pins_spec.get(mp, {})
+        spec = resolve_pin_spec(chip_data, mp) or {}
         funcs = {f.upper() for f in spec.get("functions", [])}
         if (
             ((funcs & {"USB_DN", "USB_DP"}) or any(t in mn.upper() for t in ("USB_D", "USBD", "USB_N", "USB_P")))
@@ -1874,7 +1873,7 @@ def check_hardware_conflicts(
     # SWD / JTAG debug header
     has_swd = False
     for mp, mn in mcu_comp.pins.items():
-        spec = pins_spec.get(mp, {})
+        spec = resolve_pin_spec(chip_data, mp) or {}
         funcs = {f.upper() for f in spec.get("functions", [])}
         if (
             ((funcs & {"SWDIO", "SWCLK"}) or any(t in mp.upper() for t in ("SWDIO", "SWCLK")))

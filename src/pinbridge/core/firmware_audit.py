@@ -4,7 +4,12 @@ import re
 from typing import Any
 
 from pinbridge.agents.firmware_gen import _NRF_FEATHER_PIN_MAP, _NRF_FEATHER_PIN_REVERSE
-from pinbridge.core.chips import ChipRegistry, normalize_family
+from pinbridge.core.chips import (
+    ChipRegistry,
+    normalize_family,
+    resolve_pin_name_in_pins,
+    resolve_pin_spec,
+)
 from pinbridge.core.models import (
     FirmwareAuditIssue,
     FirmwareAuditReport,
@@ -79,14 +84,22 @@ _IGNORE_NAME_HINTS = (
 
 def _normalize_fw_pin(raw: str, chip_family: str, chip_pins: dict[str, Any]) -> str | None:
     tok = raw.strip().upper()
+    if chip_pins:
+        direct = resolve_pin_name_in_pins(chip_pins, tok)
+        if direct:
+            return direct
     # nRF52 dotted pins (P0.02 / P0_02) and numeric port*32+pin literals emitted by firmware_gen
     m_nrf = re.match(r"^P(\d+)[._](\d+)$", tok)
     if m_nrf:
         cand = f"P{int(m_nrf.group(1))}.{int(m_nrf.group(2)):02d}"
-        return cand if (not chip_pins or cand in chip_pins) else None
+        if not chip_pins:
+            return cand
+        return resolve_pin_name_in_pins(chip_pins, cand)
     if chip_family == "nrf52" and re.match(r"^D\d+$", tok):
         canon = _NRF_FEATHER_PIN_REVERSE.get(tok)
-        return canon if (canon and (not chip_pins or canon in chip_pins)) else None
+        if not canon:
+            return None
+        return canon if not chip_pins else resolve_pin_name_in_pins(chip_pins, canon)
     if tok.startswith("GPIO_NUM_"):
         tok = "GPIO" + tok[len("GPIO_NUM_") :]
     elif tok.startswith("IO") and tok[2:].isdigit():
@@ -95,27 +108,25 @@ def _normalize_fw_pin(raw: str, chip_family: str, chip_pins: dict[str, Any]) -> 
         return tok
     elif tok.startswith("GP") and tok[2:].isdigit():
         num = tok[2:]
-        if f"GP{num}" in chip_pins:
-            return f"GP{num}"
-        if f"GPIO{num}" in chip_pins:
-            return f"GPIO{num}"
+        resolved = resolve_pin_name_in_pins(chip_pins, f"GP{num}") or resolve_pin_name_in_pins(chip_pins, f"GPIO{num}")
+        if resolved:
+            return resolved
         return tok
     elif tok.isdigit():
         if chip_family == "nrf52":
             num = int(tok)
             cand = f"P{num // 32}.{num % 32:02d}"
-            return cand if cand in chip_pins else None
-        if chip_family in ("rp2040",) and f"GP{tok}" in chip_pins:
-            return f"GP{tok}"
-        if f"GPIO{tok}" in chip_pins:
-            return f"GPIO{tok}"
-        if f"GP{tok}" in chip_pins:
-            return f"GP{tok}"
+            return resolve_pin_name_in_pins(chip_pins, cand)
+        if chip_family in ("rp2040",):
+            resolved = resolve_pin_name_in_pins(chip_pins, f"GP{tok}")
+            if resolved:
+                return resolved
+        resolved = resolve_pin_name_in_pins(chip_pins, f"GPIO{tok}") or resolve_pin_name_in_pins(chip_pins, f"GP{tok}")
+        if resolved:
+            return resolved
         # Fallback: numeric-only macro on STM32/CH32 only matches if exact pin exists
         return f"GPIO{tok}" if chip_family.startswith("esp") else None
-    if tok in chip_pins:
-        return tok
-    return None
+    return resolve_pin_name_in_pins(chip_pins, tok)
 
 
 def _build_schematic_truth(ir: SemanticNetlistIR) -> list[dict[str, Any]]:
@@ -333,7 +344,7 @@ def audit_firmware_against_schematic(
             continue
 
         # Check A: Does firmware hardcode a dangerous/reserved/input-only-as-output/non-existent MCU pin?
-        spec = chip_pins.get(fw_pin)
+        spec = resolve_pin_spec(chip_data, fw_pin)
         if chip_pins and spec is None and ("(" in sym or sym.upper().startswith(("PIN_", "GPIO_"))):
             issues.append(
                 FirmwareAuditIssue(

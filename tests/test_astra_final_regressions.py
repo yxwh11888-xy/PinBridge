@@ -654,7 +654,9 @@ def test_silicon_chip_table_astra_corrections() -> None:
         assert s31["pins"][pin]["strapping"] is True
     assert "ADC" not in s31["pins"]["GPIO0"]["functions"]
     for gpio in range(42, 58):
-        funcs = s31["pins"][f"GPIO{gpio}"]["functions"]
+        spec = reg.resolve_pin("ESP32-S31", f"GPIO{gpio}")
+        assert spec is not None
+        funcs = spec["functions"]
         assert "ADC1" in funcs and "ADC2" in funcs
     assert any(p.get("functions") == ["SPI_FLASH"] for p in s31["pins"].values())
 

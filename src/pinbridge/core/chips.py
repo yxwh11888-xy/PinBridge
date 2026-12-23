@@ -23,6 +23,80 @@ def normalize_family(family: str | None) -> str:
     return raw
 
 
+def build_pin_alias_map(pins: dict[str, Any]) -> dict[str, str]:
+    """Return ``UPPER(alias) -> canonical pin key`` derived from per-pin ``aliases`` lists.
+
+    Physical pads live once under ``pins``; alternate names on the same pad (e.g. QFN80
+    muxed GPIO/USB/CHIP_PU names) are declared in each pin spec's ``aliases`` array.
+    """
+    mapping: dict[str, str] = {}
+    for canonical, spec in pins.items():
+        if not isinstance(spec, dict):
+            continue
+        raw_aliases = spec.get("aliases") or []
+        if not isinstance(raw_aliases, list):
+            continue
+        for alias in raw_aliases:
+            if isinstance(alias, str) and alias.strip():
+                mapping[alias.strip().upper()] = canonical
+    return mapping
+
+
+def resolve_pin_name_in_pins(pins: dict[str, Any], pin_name: str | None) -> str | None:
+    """Resolve a canonical or alias pin name to its canonical key in ``pins`` (case-insensitive)."""
+    if not isinstance(pin_name, str):
+        return None
+    name = pin_name.strip()
+    if not name:
+        return None
+    if name in pins:
+        return name
+    up = name.upper()
+    for key in pins:
+        if str(key).upper() == up:
+            return key
+    alias_map = build_pin_alias_map(pins)
+    if up in alias_map:
+        return alias_map[up]
+    return None
+
+
+def resolve_pin_name(chip_data: dict[str, Any] | None, pin_name: str | None) -> str | None:
+    """Resolve a canonical or alias pin name against a chip data dict."""
+    if not isinstance(chip_data, dict):
+        return None
+    pins = chip_data.get("pins")
+    if not isinstance(pins, dict):
+        return None
+    return resolve_pin_name_in_pins(pins, pin_name)
+
+
+def resolve_pin_spec(chip_data: dict[str, Any] | None, pin_name: str | None) -> dict[str, Any] | None:
+    """Return the pin spec for a canonical or alias pin name, or ``None`` if unknown."""
+    if not isinstance(chip_data, dict):
+        return None
+    pins = chip_data.get("pins")
+    if not isinstance(pins, dict):
+        return None
+    canonical = resolve_pin_name_in_pins(pins, pin_name)
+    if not canonical:
+        return None
+    spec = pins.get(canonical)
+    return spec if isinstance(spec, dict) else None
+
+
+def all_pin_names(chip_data: dict[str, Any] | None) -> set[str]:
+    """Return uppercase canonical pin names plus all declared pin aliases."""
+    if not isinstance(chip_data, dict):
+        return set()
+    pins = chip_data.get("pins")
+    if not isinstance(pins, dict):
+        return set()
+    names = {str(k).upper() for k in pins}
+    names.update(build_pin_alias_map(pins).keys())
+    return names
+
+
 def get_chips_dir() -> Path:
     repo_chips = Path(__file__).resolve().parents[3] / "chips"
     if repo_chips.is_dir():
@@ -67,6 +141,27 @@ class ChipRegistry:
             }
             for c in self._chips.values()
         ]
+
+    def pin_alias_map(self, chip_name: str | None) -> dict[str, str]:
+        """Return ``UPPER(alias) -> canonical pin key`` for the resolved chip."""
+        chip = self.resolve(chip_name)
+        if not chip:
+            return {}
+        return build_pin_alias_map(chip.get("pins", {}))
+
+    def canonical_pin_name(self, chip_name: str | None, pin_name: str | None) -> str | None:
+        """Resolve a canonical or alias pin name to the chip's canonical pin key."""
+        chip = self.resolve(chip_name)
+        if not chip:
+            return None
+        return resolve_pin_name(chip, pin_name)
+
+    def resolve_pin(self, chip_name: str | None, pin_name: str | None) -> dict[str, Any] | None:
+        """Look up a pin spec by canonical name or alias on the resolved chip."""
+        chip = self.resolve(chip_name)
+        if not chip:
+            return None
+        return resolve_pin_spec(chip, pin_name)
 
     def resolve(self, name: str | None) -> dict[str, Any] | None:
         if not name:

@@ -68,6 +68,12 @@
           "pin_num": { "type": "string" },
           "functions": { "type": "array", "items": { "type": "string" } },
           "direction": { "type": "string", "enum": ["io", "input_only", "power", "reserved", "reset"] },
+          "aliases": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "uniqueItems": true,
+            "description": "Alternate pin/symbol names muxed onto this same physical pad (no duplicate pins entries)"
+          },
           "strapping": { "type": "boolean" },
           "strapping_rule": { "type": "string" },
           "strapping_forbidden_pull": { "type": "string", "enum": ["none", "pull_down", "pull_up", "any"] },

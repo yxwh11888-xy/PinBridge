@@ -9,7 +9,7 @@
   "vdd_nominal": 3.3,
   "vdd_max": 3.6,
   "datasheet_ref": "Espressif ESP32-S31 QFN80 Datasheet v0.6 (Table 2-1/2-9/2-13; parse-only)",
-  "notes": "ESP32-S31 QFN80 预发布 v0.6 数据表（parse-only）：仅支持解析/审板，禁止编译与生成上传脚本；禁止使用 ESP32-S3 兼容目标烧录。GPIO0=5、CHIP_PU=4、USB D+/D-=44/45、GND=81；strap 引脚 GPIO36/37/60/61；ADC1/2 位于 GPIO42-57 差分通道。",
+  "notes": "ESP32-S31 QFN80 预发布 v0.6 数据表（parse-only）：仅支持解析/审板，禁止编译与生成上传脚本；禁止使用 ESP32-S3 兼容目标烧录。GPIO0/GPIO4=5、GPIO3/CHIP_PU=4、USB_DP/GPIO44=44、USB_DM/GPIO45=45、GND=81；strap 引脚 GPIO36/37/60/61；ADC1/2 位于 GPIO42-57 差分通道。",
   "platformio": {
     "platform": "espressif32",
     "board": "esp32-s3-devkitc-1",
@@ -22,11 +22,16 @@
         "GPIO",
         "PWM",
         "I2C",
-        "SPI"
+        "SPI",
+        "WS2812"
       ],
       "direction": "io",
       "strapping": false,
-      "five_volt_tolerant": false
+      "five_volt_tolerant": false,
+      "aliases": [
+        "GPIO4"
+      ],
+      "notes": "QFN80 pin 5 复用/别名：GPIO0 / GPIO4（同一物理焊盘，合并复用功能；parse-only，需按数据手册核对）"
     },
     "GPIO1": {
       "pin_num": "2",
@@ -47,31 +52,6 @@
         "PWM",
         "I2C",
         "SPI"
-      ],
-      "direction": "io",
-      "strapping": false,
-      "five_volt_tolerant": false
-    },
-    "GPIO3": {
-      "pin_num": "4",
-      "functions": [
-        "GPIO",
-        "PWM",
-        "I2C",
-        "SPI"
-      ],
-      "direction": "io",
-      "strapping": false,
-      "five_volt_tolerant": false
-    },
-    "GPIO4": {
-      "pin_num": "5",
-      "functions": [
-        "GPIO",
-        "PWM",
-        "I2C",
-        "SPI",
-        "WS2812"
       ],
       "direction": "io",
       "strapping": false,
@@ -367,28 +347,56 @@
     "USB_DP": {
       "pin_num": "44",
       "functions": [
-        "USB_DP"
+        "USB_DP",
+        "GPIO",
+        "ADC1",
+        "ADC2",
+        "PWM",
+        "I2C",
+        "SPI"
       ],
       "direction": "io",
       "strapping": false,
-      "five_volt_tolerant": false
+      "five_volt_tolerant": false,
+      "aliases": [
+        "GPIO44"
+      ],
+      "notes": "QFN80 pin 44 复用/别名：USB_DP / GPIO44；ADC1/ADC2 差分通道位于 GPIO42-57（parse-only，未硬件验证）"
     },
     "USB_DM": {
       "pin_num": "45",
       "functions": [
-        "USB_DN"
+        "USB_DN",
+        "GPIO",
+        "ADC1",
+        "ADC2",
+        "PWM",
+        "I2C",
+        "SPI"
       ],
       "direction": "io",
       "strapping": false,
-      "five_volt_tolerant": false
+      "five_volt_tolerant": false,
+      "aliases": [
+        "GPIO45"
+      ],
+      "notes": "QFN80 pin 45 复用/别名：USB_DM / GPIO45；ADC1/ADC2 差分通道位于 GPIO42-57（parse-only，未硬件验证）"
     },
     "CHIP_PU": {
       "pin_num": "4",
       "functions": [
-        "RESET"
+        "RESET",
+        "GPIO",
+        "PWM",
+        "I2C",
+        "SPI"
       ],
       "direction": "reset",
-      "five_volt_tolerant": false
+      "five_volt_tolerant": false,
+      "aliases": [
+        "GPIO3"
+      ],
+      "notes": "QFN80 pin 4 复用/别名：CHIP_PU（RESET）/ GPIO3（io）；同一物理焊盘，保留 RESET 主角色（parse-only，需按数据手册核对）"
     },
     "VDDPST_1": {
       "pin_num": "65",
@@ -420,36 +428,6 @@
     },
     "GPIO42": {
       "pin_num": "42",
-      "functions": [
-        "GPIO",
-        "ADC1",
-        "ADC2",
-        "PWM",
-        "I2C",
-        "SPI"
-      ],
-      "direction": "io",
-      "strapping": false,
-      "five_volt_tolerant": false,
-      "notes": "ADC1/ADC2 差分通道位于 GPIO42-57（parse-only，未硬件验证）"
-    },
-    "GPIO44": {
-      "pin_num": "44",
-      "functions": [
-        "GPIO",
-        "ADC1",
-        "ADC2",
-        "PWM",
-        "I2C",
-        "SPI"
-      ],
-      "direction": "io",
-      "strapping": false,
-      "five_volt_tolerant": false,
-      "notes": "ADC1/ADC2 差分通道位于 GPIO42-57（parse-only，未硬件验证）"
-    },
-    "GPIO45": {
-      "pin_num": "45",
       "functions": [
         "GPIO",
         "ADC1",

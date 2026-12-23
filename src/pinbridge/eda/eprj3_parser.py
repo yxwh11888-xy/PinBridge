@@ -8,7 +8,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from pinbridge.core.chips import ChipRegistry
+from pinbridge.core.chips import ChipRegistry, resolve_pin_name_in_pins
 from pinbridge.core.models import (
     ComponentInfo,
     PeripheralBinding,
@@ -197,32 +197,36 @@ class _UnionFind:
 
 
 def _normalize_mcu_pin_name(raw_name: str, chip_pins: dict[str, Any]) -> str:
-    """Map real community symbol pin labels (e.g. 'IO8/SUBSPICS1', 'PB6/I2C1_SCL') to datasheet pin IDs."""
+    """Map real community symbol pin labels (e.g. 'IO8/SUBSPICS1', 'PB6/I2C1_SCL') to canonical chip pin IDs.
+
+    Canonical pin keys and per-pin ``aliases`` (same physical pad mux names) both resolve to the
+    canonical key so one physical pad is never counted twice.
+    """
     name = raw_name.strip()
     if not name:
         return name
-    if name in chip_pins:
-        return name
+    resolved = resolve_pin_name_in_pins(chip_pins, name)
+    if resolved:
+        return resolved
     up = name.upper()
-    for k in chip_pins:
-        if k.upper() == up:
-            return k
     # Split slash/space/paren aliases like "IO8/ADC1_CH7" or "PA5 (SPI1_SCK)"
     tokens = [t.strip() for t in re.split(r"[/\s()]+", up) if t.strip()]
     for tok in tokens:
-        for k in chip_pins:
-            if k.upper() == tok:
-                return k
+        resolved = resolve_pin_name_in_pins(chip_pins, tok)
+        if resolved:
+            return resolved
         # ESP32 community symbols commonly label GPIOx as IOx
         m_io = re.fullmatch(r"IO(\d+)", tok)
         if m_io:
-            cand = f"GPIO{m_io.group(1)}"
-            if cand in chip_pins:
-                return cand
+            resolved = resolve_pin_name_in_pins(chip_pins, f"GPIO{m_io.group(1)}")
+            if resolved:
+                return resolved
         # STM32 / CH32 pins like PA5-WKUP or PB6_SCL
         m_port = re.fullmatch(r"(P[A-G]\d+)(?:[_-].*)?", tok)
-        if m_port and m_port.group(1) in chip_pins:
-            return m_port.group(1)
+        if m_port:
+            resolved = resolve_pin_name_in_pins(chip_pins, m_port.group(1))
+            if resolved:
+                return resolved
     return name
 
 
