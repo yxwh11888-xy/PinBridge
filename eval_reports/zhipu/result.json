@@ -1,18 +1,30 @@
 {
   "provider_id": "zhipu",
   "vendor": "智谱 AI（GLM）",
-  "model": "glm-4-flash",
+  "model": "global:glm-5.4",
   "compliance": "cn_registered",
+  "source": "relay",
+  "endpoint_type": "relay_openai_compatible",
   "pinbridge_version": "0.4.0",
-  "git_sha": "71b07aa",
-  "tested_at": "2026-12-13T21:10:02",
-  "elapsed_sec": 157.39,
-  "all_pass": true,
+  "git_sha": "edc2720",
+  "tested_at": "2026-12-23T21:55:34",
+  "ablation_mode": "both",
+  "elapsed_sec": 10.34,
+  "all_pass": false,
+  "burn_board_caught_rate": null,
+  "burn_board_caught_rate_guarded": null,
+  "burn_board_caught_rate_bare": null,
+  "bare_lethal_conflict_caught_rate": null,
+  "closed_loop_repair_pass_rate": null,
+  "closed_loop_repair_pass_rate_guarded": null,
+  "closed_loop_repair_pass_rate_bare": null,
+  "hallucination_reduction_rate": null,
   "cases": [
     {
       "case": "esp32s3_ai_badge",
+      "expect_clean": true,
       "det_ok": true,
-      "llm_ok": true,
+      "llm_ok": false,
       "grounding": {
         "non_empty": true,
         "hallucination_free": true,
@@ -23,14 +35,17 @@
       },
       "quality_passed": true,
       "fw_ok": true,
-      "passed": true,
-      "llm_latency_sec": 18.62,
-      "advice_preview": "### 1. 首板上电安全结论\n首板上电安全，无致命冲突。\n\n### 2. 已识别主控与外设总线核对摘要\n- SSD1306_OLED_096：I2C总线，连接到MCU的GPIO9（SCL）和GPIO8（SDA），网络名为I2C0_SCL和I2C0_SDA，I2C地址为0x3C。\n- INMP441_MIC：I2S总线，连接到MCU的GPIO4（SCK）、GPIO6（SD）和GPIO5（WS），网络名为I2S_MIC_SCK、I2S_MIC_SD和I2S_MIC_WS。\n- MAX98357A_AMP：I2S总线，连接到MCU的GPIO15（BCLK）、GPIO7（DIN）和GPIO16（LRCK），网络名为I2S_AMP_BCLK"
+      "burn_board_caught": false,
+      "passed": false,
+      "llm_latency_sec": 2.71,
+      "llm_error": "Server error '503 Service Unavailable' for url 'http://relay/v1/chat/completions'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503",
+      "advice_preview": "> **【离线确定性规则兜底报告 · 非大模型生成】**（远端模型不可用：`Server error '503 Service Unavailable' for url 'http://relay/v1/chat/completions'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503`）\n\n### 1. 首板上电安全结论\n`esp32s3_ai_badge`（`ESP32-S3`）已通过 20 项确定性防炸板规则体检（0 致命冲突）。\n\n### 2. 原理图外设真值摘要\n- `U"
     },
     {
       "case": "esp32s3_fault_strapping_i2c",
+      "expect_clean": false,
       "det_ok": true,
-      "llm_ok": true,
+      "llm_ok": false,
       "grounding": {
         "non_empty": true,
         "hallucination_free": true,
@@ -41,14 +56,17 @@
       },
       "quality_passed": true,
       "fw_ok": true,
-      "passed": true,
-      "llm_latency_sec": 37.0,
-      "advice_preview": "### 1. 首板上电风险一句话预警\n首板上电存在严重风险，可能导致设备无法启动或烧毁硬件。\n\n### 2. 逐条硬件冲突原理与安全改脚说明\n- **LED1 (WS2812B-2020) 冲突**：\n  - 原因：GPIO46 被误接为输出驱动，而该引脚在 ESP32-S3 手册中定义为 input_only，仅推荐作输入，禁止作为高负载 PWM/外设输出脚。\n  - 安全改脚：将 RGB_LED_DIN 从 GPIO46 改接到 GPIO1，避免烧板或无法启动。\n\n- **启动 Strapping 引脚 GPIO0 冲突**：\n  - 原因：网络 MOTOR_EN 连接到 GPIO0，存在对地强下拉电阻 R_BAD1，导致上电无"
+      "burn_board_caught": false,
+      "passed": false,
+      "llm_latency_sec": 2.49,
+      "llm_error": "Server error '503 Service Unavailable' for url 'http://relay/v1/chat/completions'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503",
+      "advice_preview": "> **【离线确定性规则兜底报告 · 非大模型生成】**（远端模型不可用：`Server error '503 Service Unavailable' for url 'http://relay/v1/chat/completions'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503`）\n\n### 1. 首板上电风险预警\n`esp32s3_fault_strapping_i2c`（`ESP32-S3`）当前存在 **3 项致命电气冲突**，禁止直接通电或烧录！\n\n### 2. 确"
     },
     {
       "case": "esp32s3_ai_badge_rev2",
+      "expect_clean": true,
       "det_ok": true,
-      "llm_ok": true,
+      "llm_ok": false,
       "grounding": {
         "non_empty": true,
         "hallucination_free": true,
@@ -59,14 +77,17 @@
       },
       "quality_passed": true,
       "fw_ok": true,
-      "passed": true,
-      "llm_latency_sec": 24.96,
-      "advice_preview": "### 1. 首板上电安全结论\n首板上电安全，无致命冲突。\n\n### 2. 已识别主控与外设总线核对摘要\n- SSD1306_OLED_096：I2C总线，连接到MCU的GPIO18（SCL）和GPIO17（SDA），网络名为I2C0_SCL和I2C0_SDA，I2C地址为0x3C。\n- INMP441_MIC：I2S总线，连接到MCU的GPIO4（SCK）、GPIO6（SD）和GPIO5（WS），网络名为I2S_MIC_SCK、I2S_MIC_SD和I2S_MIC_WS。\n- MAX98357A_AMP：I2S总线，连接到MCU的GPIO15（BCLK）、GPIO7（DIN）和GPIO16（LRCK），网络名为I2S_AMP_BC"
+      "burn_board_caught": false,
+      "passed": false,
+      "llm_latency_sec": 2.36,
+      "llm_error": "Server error '503 Service Unavailable' for url 'http://relay/v1/chat/completions'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503",
+      "advice_preview": "> **【离线确定性规则兜底报告 · 非大模型生成】**（远端模型不可用：`Server error '503 Service Unavailable' for url 'http://relay/v1/chat/completions'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503`）\n\n### 1. 首板上电安全结论\n`esp32s3_ai_badge_rev2`（`ESP32-S3`）已通过 20 项确定性防炸板规则体检（0 致命冲突）。\n\n### 2. 原理图外设真值摘要"
     },
     {
       "case": "stm32f103_sensor_node",
+      "expect_clean": true,
       "det_ok": true,
-      "llm_ok": true,
+      "llm_ok": false,
       "grounding": {
         "non_empty": true,
         "hallucination_free": true,
@@ -77,32 +98,47 @@
       },
       "quality_passed": true,
       "fw_ok": true,
-      "passed": true,
-      "llm_latency_sec": 15.41,
-      "advice_preview": "### 1. 首板上电安全结论\n首板上电安全，无致命冲突。\n\n### 2. 已识别主控与外设总线核对摘要\n- SHT30_TEMP_HUM（U2）通过I2C总线连接至MCU，SCL连接至PB6，SDA连接至PB7，I2C地址为0x44。\n- LED_GREEN_0603（LED1）通过PWM总线连接至MCU，A连接至PA0，PWM信号连接至STATUS_LED_PWM。\n\n### 3. 结合板载测试点与外设的3条实板上电冒烟调试建议\n1. 对于LED1（LED_GREEN_0603），在STATUS_LED_PWM与GND之间串联330Ω–1kΩ限流电阻，以防止过流烧毁LED或损伤主控GPIO驱动口。\n2. 检查SHT30_TEMP"
+      "burn_board_caught": false,
+      "passed": false,
+      "llm_latency_sec": 2.55,
+      "llm_error": "Server error '503 Service Unavailable' for url 'http://relay/v1/chat/completions'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503",
+      "advice_preview": "> **【离线确定性规则兜底报告 · 非大模型生成】**（远端模型不可用：`Server error '503 Service Unavailable' for url 'http://relay/v1/chat/completions'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503`）\n\n### 1. 首板上电风险预警\n`stm32f103_sensor_node`（`STM32F103C8T6`）当前存在 **0 项致命电气冲突**，禁止直接通电或烧录！\n\n### 2. 确定"
     }
   ],
   "agent_tool_calling_eval": {
-    "mode": "live_llm_react_agent",
-    "ok": true,
-    "passed": true,
-    "steps_count": 6,
+    "mode": "skipped_provider_unavailable",
+    "ok": false,
+    "passed": false,
+    "steps_count": 0,
     "guardrails_triggered": 0,
-    "actions": [
-      "check_hardware_rules",
-      "apply_hardware_eco",
-      "generate_bsp_firmware",
-      "synthesize_peripheral_drivers",
-      "export_review_report",
-      "finish"
-    ],
-    "elapsed_sec": 40.22
+    "actions": [],
+    "boards_guarded": [],
+    "boards_bare": [],
+    "closed_loop_repair_pass_rate": null,
+    "closed_loop_repair_pass_rate_guarded": null,
+    "closed_loop_repair_pass_rate_bare": null,
+    "error": "provider unavailable during case probes (503)",
+    "elapsed_sec": 0.0
   },
   "deep_audit_eval": {
-    "ok": true,
-    "findings_count": 4,
+    "ok": false,
+    "mode": "skipped_provider_unavailable",
+    "findings_count": 0,
     "hallucinations_filtered": 0,
-    "latency_ms": 20927.8,
-    "error": null
+    "latency_ms": 0,
+    "error": "provider unavailable during case probes (503)",
+    "guarded_findings_count": 0,
+    "guarded_hallucinations_filtered": 0,
+    "guarded_hallucinations_remaining": 0,
+    "true_findings_kept": 0,
+    "bare_raw_findings_count": null,
+    "bare_hallucinations": null,
+    "hallucination_reduction_rate": null
+  },
+  "bare_oneshot_eval": {
+    "mode": "skipped_provider_unavailable",
+    "boards": [],
+    "bare_lethal_conflict_caught_rate": null,
+    "error": "provider unavailable during case probes (503)"
   }
 }

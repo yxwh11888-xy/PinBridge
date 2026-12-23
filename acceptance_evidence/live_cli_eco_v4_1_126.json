@@ -1,176 +1,344 @@
 {
   "editor_version": "4.1.126.e878aa07",
   "run_mode": "HALF_OFFLINE",
-  "project": "esp32s3_fault_strapping_i2c",
-  "before_conflict_count": 4,
-  "before_conflicts": [
-    [
-      "PB-DIR-003",
-      "CRITICAL",
-      "RGB_LED_DIN"
-    ],
-    [
-      "PB-STRAP-001",
-      "CRITICAL",
-      "MOTOR_EN"
-    ],
-    [
-      "PB-I2C-002",
-      "CRITICAL",
-      "I2C0_SCL"
-    ],
-    [
-      "PB-I2C-002",
-      "CRITICAL",
-      "I2C0_SDA"
-    ]
-  ],
-  "after_conflict_count": 0,
-  "after_conflicts": [],
-  "post_eco_check_passed": true,
-  "u1_pins_after_live_eco": {
-    "3V3": "3V3",
-    "GPIO1": "RGB_LED_DIN",
-    "GPIO8": "I2C0_SDA",
-    "GND": "GND",
-    "GPIO2": "MOTOR_EN",
-    "GPIO9": "I2C0_SCL"
-  },
-  "added_components": [
-    "R_ECO1",
-    "R_ECO2"
-  ],
-  "cli_result": {
-    "ok": true,
-    "value": {
-      "ok": true,
-      "editorVersion": "4.1.126",
-      "projectId": "d070f90b1df5dd81ead4c13369e53e95ae8fdbf41c77952b00be879c2d975c74",
-      "schematicName": "Schematic1",
-      "pageName": "P1",
-      "appliedCount": 4,
-      "applied": [
+  "verified_at": "2026-12-23T20:14:47",
+  "projects_count": 3,
+  "all_fixed_to_zero_critical": true,
+  "all_post_eco_format_validate_zero_error_zero_warning": true,
+  "runs": [
+    {
+      "project": "esp32_classic_smart_relay",
+      "mode": "live_lceda_cli",
+      "live_cli_writeback": true,
+      "before_conflict_count": 5,
+      "before_critical_count": 5,
+      "before_warning_count": 0,
+      "before_conflicts": [
+        {
+          "code": "PB-RSV-001",
+          "severity": "CRITICAL",
+          "designator": "U4",
+          "mcu_pin": "GPIO6",
+          "net_name": "EXT_SPI_SCLK"
+        },
+        {
+          "code": "PB-DIR-003",
+          "severity": "CRITICAL",
+          "designator": "U5",
+          "mcu_pin": "GPIO34",
+          "net_name": "RELAY_PWM_OUT"
+        },
+        {
+          "code": "PB-STRAP-002",
+          "severity": "CRITICAL",
+          "designator": "R3",
+          "mcu_pin": "GPIO12",
+          "net_name": "RELAY_BOOT_CFG"
+        },
+        {
+          "code": "PB-VOLT-005",
+          "severity": "CRITICAL",
+          "designator": "R1",
+          "mcu_pin": "GPIO21",
+          "net_name": "I2C0_SDA"
+        },
+        {
+          "code": "PB-I2C-ADDR-006",
+          "severity": "CRITICAL",
+          "designator": "U2,U3",
+          "mcu_pin": null,
+          "net_name": "I2C0_SDA"
+        }
+      ],
+      "after_conflict_count": 0,
+      "after_critical_count": 0,
+      "after_warning_count": 0,
+      "after_conflicts": [],
+      "post_eco_check_passed": true,
+      "applied_count": 7,
+      "applied_actions": [
         {
           "action_id": "ECO-001",
           "action_type": "remap_mcu_pin",
-          "from_pin": "GPIO46",
-          "to_pin": "GPIO1",
-          "net_name": "RGB_LED_DIN",
-          "removed_wires": {
-            "pinId": "d0865b8a159fd032-e14",
-            "removedWires": 1
-          },
-          "new_wire_id": {
-            "primitiveId": "434274868d5630dd",
-            "net": "RGB_LED_DIN"
-          },
-          "new_label_id": {
-            "primitiveId": "0cc0e05aec5a9bee",
-            "net": "RGB_LED_DIN"
-          },
+          "net_name": "EXT_SPI_SCLK",
+          "from_pin": "GPIO6",
+          "to_pin": "GPIO4",
+          "resistor_value": null,
           "mode": "live_cli_sch_source",
           "status": "applied"
         },
         {
           "action_id": "ECO-002",
           "action_type": "remap_mcu_pin",
-          "from_pin": "GPIO0",
-          "to_pin": "GPIO2",
+          "net_name": "RELAY_PWM_OUT",
+          "from_pin": "GPIO34",
+          "to_pin": "GPIO13",
+          "resistor_value": null,
+          "mode": "live_cli_sch_source",
+          "status": "applied"
+        },
+        {
+          "action_id": "ECO-003",
+          "action_type": "remap_mcu_pin",
+          "net_name": "RELAY_BOOT_CFG",
+          "from_pin": "GPIO12",
+          "to_pin": "GPIO14",
+          "resistor_value": null,
+          "mode": "live_cli_sch_source",
+          "status": "applied"
+        },
+        {
+          "action_id": "ECO-004",
+          "action_type": "fix_hv_pullup_to_3v3",
+          "net_name": null,
+          "from_pin": null,
+          "to_pin": null,
+          "resistor_value": null,
+          "mode": "live_cli_sch_source",
+          "status": "applied"
+        },
+        {
+          "action_id": "ECO-005",
+          "action_type": "split_i2c_bus",
+          "net_name": null,
+          "from_pin": null,
+          "to_pin": null,
+          "resistor_value": null,
+          "mode": "live_cli_sch_source",
+          "status": "applied"
+        },
+        {
+          "action_id": "ECO-006",
+          "action_type": "add_pullup_resistor",
+          "net_name": "I2C1_SDA",
+          "from_pin": null,
+          "to_pin": null,
+          "resistor_value": "4.7k",
+          "mode": "live_cli_sch_source",
+          "status": "applied"
+        },
+        {
+          "action_id": "ECO-007",
+          "action_type": "add_pullup_resistor",
+          "net_name": "I2C1_SCL",
+          "from_pin": null,
+          "to_pin": null,
+          "resistor_value": "4.7k",
+          "mode": "live_cli_sch_source",
+          "status": "applied"
+        }
+      ],
+      "cli_result": {
+        "ok": true,
+        "durationMs": 6493,
+        "editorVersion": "4.1.126",
+        "appliedCount": 7,
+        "persisted": false
+      },
+      "post_eco_format_validate": [
+        {
+          "file": "P1.esch2",
+          "ok": true,
+          "error": 0,
+          "warning": 0,
+          "info": 1
+        }
+      ]
+    },
+    {
+      "project": "esp32s3_fault_strapping_i2c",
+      "mode": "live_lceda_cli",
+      "live_cli_writeback": true,
+      "before_conflict_count": 4,
+      "before_critical_count": 3,
+      "before_warning_count": 1,
+      "before_conflicts": [
+        {
+          "code": "PB-STRAP-001",
+          "severity": "CRITICAL",
+          "designator": "R_BAD1",
+          "mcu_pin": "GPIO0",
+          "net_name": "MOTOR_EN"
+        },
+        {
+          "code": "PB-STRAP-WARN",
+          "severity": "WARNING",
+          "designator": "LED1",
+          "mcu_pin": "GPIO46",
+          "net_name": "RGB_LED_DIN"
+        },
+        {
+          "code": "PB-I2C-002",
+          "severity": "CRITICAL",
+          "designator": "U2",
+          "mcu_pin": "GPIO9",
+          "net_name": "I2C0_SCL"
+        },
+        {
+          "code": "PB-I2C-002",
+          "severity": "CRITICAL",
+          "designator": "U2",
+          "mcu_pin": "GPIO8",
+          "net_name": "I2C0_SDA"
+        }
+      ],
+      "after_conflict_count": 1,
+      "after_critical_count": 0,
+      "after_warning_count": 1,
+      "after_conflicts": [
+        {
+          "code": "PB-STRAP-WARN",
+          "severity": "WARNING",
+          "designator": "LED1",
+          "mcu_pin": "GPIO46",
+          "net_name": "RGB_LED_DIN"
+        }
+      ],
+      "post_eco_check_passed": true,
+      "applied_count": 3,
+      "applied_actions": [
+        {
+          "action_id": "ECO-001",
+          "action_type": "remap_mcu_pin",
           "net_name": "MOTOR_EN",
-          "removed_wires": {
-            "pinId": "d0865b8a159fd032-e16",
-            "removedWires": 1
-          },
-          "new_wire_id": {
-            "primitiveId": "ac3b5645fd618f0f",
-            "net": "MOTOR_EN"
-          },
-          "new_label_id": {
-            "primitiveId": "181f7990bd76597d",
-            "net": "MOTOR_EN"
-          },
+          "from_pin": "GPIO0",
+          "to_pin": "GPIO1",
+          "resistor_value": null,
+          "mode": "live_cli_sch_source",
+          "status": "applied"
+        },
+        {
+          "action_id": "ECO-002",
+          "action_type": "add_pullup_resistor",
+          "net_name": "I2C0_SCL",
+          "from_pin": null,
+          "to_pin": null,
+          "resistor_value": "4.7k",
           "mode": "live_cli_sch_source",
           "status": "applied"
         },
         {
           "action_id": "ECO-003",
           "action_type": "add_pullup_resistor",
-          "net_name": "I2C0_SCL",
+          "net_name": "I2C0_SDA",
+          "from_pin": null,
+          "to_pin": null,
           "resistor_value": "4.7k",
-          "placed": {
-            "designator": "R_ECO1",
-            "device": "0603WAF4701T5E",
-            "lcsc": "C23162",
-            "primitiveId": "9835bb86f357287c"
-          },
+          "mode": "live_cli_sch_source",
+          "status": "applied"
+        }
+      ],
+      "cli_result": {
+        "ok": true,
+        "durationMs": 6010,
+        "editorVersion": "4.1.126",
+        "appliedCount": 3,
+        "persisted": false
+      },
+      "post_eco_format_validate": [
+        {
+          "file": "P1.esch2",
+          "ok": true,
+          "error": 0,
+          "warning": 0,
+          "info": 1
+        }
+      ]
+    },
+    {
+      "project": "esp32s3_flash_power_fault",
+      "mode": "live_lceda_cli",
+      "live_cli_writeback": true,
+      "before_conflict_count": 3,
+      "before_critical_count": 3,
+      "before_warning_count": 0,
+      "before_conflicts": [
+        {
+          "code": "PB-USBC-CC-009",
+          "severity": "CRITICAL",
+          "designator": "J1",
+          "mcu_pin": null,
+          "net_name": "USBC_CC1"
+        },
+        {
+          "code": "PB-RST-010",
+          "severity": "CRITICAL",
+          "designator": "U1",
+          "mcu_pin": "EN",
+          "net_name": "GND"
+        },
+        {
+          "code": "PB-UART-SWAP-011",
+          "severity": "CRITICAL",
+          "designator": "U2",
+          "mcu_pin": "GPIO43",
+          "net_name": "UART0_TX_BAD"
+        }
+      ],
+      "after_conflict_count": 0,
+      "after_critical_count": 0,
+      "after_warning_count": 0,
+      "after_conflicts": [],
+      "post_eco_check_passed": true,
+      "applied_count": 4,
+      "applied_actions": [
+        {
+          "action_id": "ECO-001",
+          "action_type": "add_pulldown_resistor",
+          "net_name": "USBC_CC1",
+          "from_pin": null,
+          "to_pin": null,
+          "resistor_value": "5.1k",
+          "mode": "live_cli_sch_source",
+          "status": "applied"
+        },
+        {
+          "action_id": "ECO-002",
+          "action_type": "add_pulldown_resistor",
+          "net_name": "USBC_CC2",
+          "from_pin": null,
+          "to_pin": null,
+          "resistor_value": "5.1k",
+          "mode": "live_cli_sch_source",
+          "status": "applied"
+        },
+        {
+          "action_id": "ECO-003",
+          "action_type": "fix_reset_pullup",
+          "net_name": "MCU_EN_RST",
+          "from_pin": null,
+          "to_pin": null,
+          "resistor_value": null,
           "mode": "live_cli_sch_source",
           "status": "applied"
         },
         {
           "action_id": "ECO-004",
-          "action_type": "add_pullup_resistor",
-          "net_name": "I2C0_SDA",
-          "resistor_value": "4.7k",
-          "placed": {
-            "designator": "R_ECO2",
-            "device": "0603WAF4701T5E",
-            "lcsc": "C23162",
-            "primitiveId": "ea6dec77f9665ccd"
-          },
+          "action_type": "swap_uart_tx_rx",
+          "net_name": null,
+          "from_pin": null,
+          "to_pin": null,
+          "resistor_value": null,
           "mode": "live_cli_sch_source",
           "status": "applied"
         }
       ],
-      "persisted": {
+      "cli_result": {
         "ok": true,
-        "value": {
-          "waitedMs": 1216,
-          "pendingDocs": []
-        }
-      }
-    },
-    "logs": [],
-    "durationMs": 8684
-  },
-  "post_eco_format_validate": [
-    {
-      "file": "P1.esch2",
-      "ok": true,
-      "summary": {
-        "error": 0,
-        "warning": 0,
-        "info": 1,
-        "byCode": {
-          "REF_UNVERIFIABLE": 1
-        }
+        "durationMs": 6671,
+        "editorVersion": "4.1.126",
+        "appliedCount": 4,
+        "persisted": false
       },
-      "problems": [
+      "post_eco_format_validate": [
         {
-          "severity": "info",
-          "code": "REF_UNVERIFIABLE",
-          "message": "META.schematic=\"fb2ae79bdd75beed\" 指向工程内另一份文档；本文件不含该文档，无法校验",
-          "field": "schematic",
-          "value": "fb2ae79bdd75beed",
-          "docIndex": 21,
-          "docUuid": "7ad9ffe832f81105",
-          "docType": "SCH_PAGE",
-          "recordIndex": 644,
-          "fileLine": 645,
-          "offset": 186804,
-          "type": "META",
-          "id": "META"
+          "file": "P1.esch2",
+          "ok": true,
+          "error": 0,
+          "warning": 0,
+          "info": 1
         }
       ]
     }
-  ],
-  "session_close": {
-    "ok": true,
-    "value": {
-      "sessionId": "77a58b40-71c3-4f91-94a3-0d2e501cf209",
-      "status": "closed",
-      "headless": true
-    },
-    "logs": [],
-    "durationMs": 18
-  }
+  ]
 }

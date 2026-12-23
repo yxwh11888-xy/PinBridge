@@ -1,7 +1,7 @@
 {
   "lceda_version": "4.1.126.e878aa07",
-  "projects_count": 8,
-  "files_validated": 16,
+  "projects_count": 9,
+  "files_validated": 18,
   "all_zero_error_zero_warning": true,
   "files": [
     {
@@ -99,6 +99,22 @@
       "error": 0,
       "warning": 0,
       "records": 765
+    },
+    {
+      "project": "esp32s3_flash_power_fault",
+      "file": "esp32s3_flash_power_fault/pcb/PCB1.epcb2",
+      "ok": true,
+      "error": 0,
+      "warning": 0,
+      "records": 799
+    },
+    {
+      "project": "esp32s3_flash_power_fault",
+      "file": "esp32s3_flash_power_fault/sch/Schematic1/P1.esch2",
+      "ok": true,
+      "error": 0,
+      "warning": 0,
+      "records": 888
     },
     {
       "project": "rp2040_robot_controller",

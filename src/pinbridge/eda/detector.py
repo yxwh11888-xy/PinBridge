@@ -158,7 +158,7 @@ def find_pio_executable(force_refresh: bool = False) -> tuple[bool, str, str]:
                     res = (True, c.replace("\\", "/"), (r.stdout or "").strip())
                     _PIO_CACHE = (now, res)
                     return res
-            except OSError:
+            except (OSError, subprocess.SubprocessError):
                 continue
     res_none = (False, "", "")
     _PIO_CACHE = (now, res_none)

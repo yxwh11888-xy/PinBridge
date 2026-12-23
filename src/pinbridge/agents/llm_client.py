@@ -4,10 +4,64 @@ import json
 import os
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 import yaml
 from dotenv import load_dotenv
+
+_REASONING_MODEL_TOKENS = (
+    "kimi",
+    "deepseek-r1",
+    "deepseek-v4",
+    "qwen4",
+    "glm-5",
+    "hy4",
+    "doubao-seed",
+    "seed",
+    "o1",
+    "o3",
+    "o4",
+)
+
+_OFFICIAL_PROVIDER_HOSTS = {
+    "api.deepseek.com",
+    "dashscope.aliyuncs.com",
+    "open.bigmodel.cn",
+    "api.moonshot.cn",
+    "ark.cn-beijing.volces.com",
+    "api.hunyuan.cloud.tencent.com",
+    "api.x.ai",
+    "api.siliconflow.cn",
+    "api.openai.com",
+    "api.anthropic.com",
+}
+
+
+def _is_reasoning_model(model: str) -> bool:
+    m_low = str(model or "").lower()
+    return any(tok in m_low for tok in _REASONING_MODEL_TOKENS)
+
+
+def _infer_provider_source(base_url: str, p: dict[str, Any]) -> str:
+    explicit = str(p.get("source") or "").strip().lower()
+    if explicit in ("relay", "official", "local"):
+        return explicit
+    host = (urlparse(base_url or "").hostname or "").lower()
+    if host in ("localhost", "127.0.0.1", "::1"):
+        return "local"
+    if host in _OFFICIAL_PROVIDER_HOSTS:
+        return "official"
+    return "relay" if host else "unknown"
+
+
+def _endpoint_type_for(p: dict[str, Any], source: str) -> str:
+    proto = str(p.get("protocol") or "openai_compatible").lower()
+    if source == "relay":
+        return "relay_openai_compatible" if proto == "openai_compatible" else f"relay_{proto}"
+    if source == "local":
+        return "local_ollama"
+    return f"official_{proto}"
 
 
 def get_project_root() -> Path:
@@ -116,6 +170,7 @@ def list_provider_status() -> list[dict[str, Any]]:
         model = _resolve_provider_model(key, p)
         has_key = True if not api_key_env else bool(os.getenv(api_key_env, "").strip())
         configured = bool(base_url) and has_key and bool(model)
+        source = _infer_provider_source(base_url, p)
         items.append(
             {
                 "id": key,
@@ -124,6 +179,8 @@ def list_provider_status() -> list[dict[str, Any]]:
                 "model": model,
                 "configured": configured,
                 "base_url": base_url,
+                "source": source,
+                "endpoint_type": _endpoint_type_for(p, source),
             }
         )
     return items
@@ -183,26 +240,37 @@ def call_llm_hardware_advisor(
         last_exc: Exception | None = None
         req_body = dict(body)
         req_headers = {"User-Agent": "PinBridge/0.1.0", "Connection": "close", **headers}
-        m_low = str(req_body.get("model", "")).lower()
-        if any(tok in m_low for tok in ("kimi", "o1", "o3", "o4", "deepseek-r1")):
+        if _is_reasoning_model(str(req_body.get("model", ""))):
             req_body.pop("temperature", None)
         for attempt in range(6):
             try:
                 with httpx.Client(trust_env=True, timeout=120.0) as client:
                     resp = client.post(url, headers=req_headers, json=req_body)
-                    # Reasoning models reject custom temperature with HTTP 400
+                    # Reasoning models reject custom temperature / max_tokens with HTTP 400
                     if resp.status_code == 400 and "temperature" in req_body:
                         req_body.pop("temperature", None)
                         continue
+                    if resp.status_code == 400 and "max_tokens" in req_body:
+                        if "max_completion_tokens" in resp.text.lower():
+                            req_body["max_completion_tokens"] = req_body.pop("max_tokens")
+                        else:
+                            req_body.pop("max_tokens", None)
+                        continue
+                    if resp.status_code == 503 and "no_healthy_account" in resp.text.lower():
+                        # Relay pool has no healthy upstream account right now: fail fast instead of blocking the batch.
+                        if attempt < 1:
+                            _time.sleep(1.0)
+                            continue
+                        resp.raise_for_status()
                     if resp.status_code in (429, 500, 502, 503, 504) and attempt < 5:
-                        _time.sleep(2.0 * (attempt + 1))
+                        _time.sleep(5.0 * (attempt + 1) if resp.status_code == 429 else 2.0 * (attempt + 1))
                         continue
                     if resp.status_code == 403 and "INSUFFICIENT_BALANCE" not in resp.text and attempt < 3:
                         _time.sleep(2.0 * (attempt + 1))
                         continue
                     resp.raise_for_status()
                     return resp
-            except (httpx.ConnectError, httpx.RemoteProtocolError, httpx.ReadTimeout, OSError) as exc:
+            except (httpx.TransportError, OSError) as exc:
                 last_exc = exc
                 if attempt < 5:
                     _time.sleep(2.0 * (attempt + 1))
@@ -214,8 +282,7 @@ def call_llm_hardware_advisor(
         """Use SSE streaming to prevent reverse-proxy 60s read timeouts on long-thinking models (e.g. Kimi K3)."""
         req_body = {**body, "stream": True}
         req_headers = {"User-Agent": "PinBridge/0.1.0", "Connection": "close", **headers}
-        m_low = str(req_body.get("model", "")).lower()
-        if any(tok in m_low for tok in ("kimi", "o1", "o3", "o4", "deepseek-r1")):
+        if _is_reasoning_model(str(req_body.get("model", ""))):
             req_body.pop("temperature", None)
         last_exc: Exception | None = None
         for attempt in range(4):
@@ -229,8 +296,20 @@ def call_llm_hardware_advisor(
                         if resp.status_code == 400 and "temperature" in req_body:
                             req_body.pop("temperature", None)
                             continue
+                        if resp.status_code == 400 and "max_tokens" in req_body:
+                            resp.read()
+                            if "max_completion_tokens" in resp.text.lower():
+                                req_body["max_completion_tokens"] = req_body.pop("max_tokens")
+                            else:
+                                req_body.pop("max_tokens", None)
+                            continue
+                        if resp.status_code == 503 and "no_healthy_account" in resp.read().decode("utf-8", "replace").lower():
+                            if attempt < 1:
+                                _time.sleep(1.0)
+                                continue
+                            resp.raise_for_status()
                         if resp.status_code in (429, 500, 502, 503, 504) and attempt < 3:
-                            _time.sleep(2.0 * (attempt + 1))
+                            _time.sleep(5.0 * (attempt + 1) if resp.status_code == 429 else 2.0 * (attempt + 1))
                             continue
                         resp.raise_for_status()
                         for line in resp.iter_lines():
@@ -249,7 +328,7 @@ def call_llm_hardware_advisor(
                             elif delta.get("reasoning_content"):
                                 reasoning_parts.append(str(delta["reasoning_content"]))
                 return ("".join(content_parts) or "".join(reasoning_parts)).strip()
-            except (httpx.ConnectError, httpx.RemoteProtocolError, httpx.ReadTimeout, OSError) as exc:
+            except (httpx.TransportError, OSError) as exc:
                 last_exc = exc
                 if attempt < 3:
                     _time.sleep(2.0 * (attempt + 1))
@@ -349,9 +428,14 @@ def call_llm_hardware_advisor(
                     {"role": "user", "content": user_payload},
                 ],
             }
-            if any(tok in model.lower() for tok in ("kimi", "deepseek-r1", "doubao-seed", "seed", "o1", "o3", "o4")):
-                text = _post_openai_stream(url, headers, body)
-            else:
+            use_stream = _is_reasoning_model(model)
+            if use_stream:
+                try:
+                    text = _post_openai_stream(url, headers, body)
+                except AttributeError:
+                    # Alternate/test HTTP client without streaming support -> use regular POST path.
+                    use_stream = False
+            if not use_stream:
                 try:
                     resp = _post_with_retry(url, headers, body)
                     data = resp.json()
@@ -385,18 +469,40 @@ def call_llm_raw_chat(
     max_tokens: int = 2000,
     temperature: float = 0.2,
     timeout: float = 90.0,
+    allow_fallback: bool = True,
 ) -> dict[str, Any]:
-    """Generic multi-vendor chat completion primitive powering PinBridge Co-Design ReAct Agent & Driver Synthesizer."""
+    """Generic multi-vendor chat completion primitive powering PinBridge Co-Design ReAct Agent & Driver Synthesizer.
+
+    An explicit ``provider_id`` NEVER silently falls back to another configured provider, preventing
+    cross-contamination of per-vendor benchmark results. Auto-selection only happens when
+    ``provider_id is None`` and ``allow_fallback`` is True.
+    """
     cfg = load_providers_config()
+    explicit_provider = provider_id is not None
     pid = provider_id or os.getenv("PINBRIDGE_PROVIDER") or cfg.get("default_provider", "custom_relay")
     p = (cfg.get("providers") or {}).get(pid)
-    # If default provider isn't configured, automatically pick the first configured provider!
-    if not p or (p.get("api_key_env") and not os.getenv(p.get("api_key_env", ""), "").strip()):
-        for st in list_provider_status():
-            if st["configured"] and st["id"] != "ollama":
-                pid = st["id"]
-                p = (cfg.get("providers") or {}).get(pid)
-                break
+
+    def _provider_ready(pid_: str, p_: dict[str, Any] | None) -> bool:
+        if not p_:
+            return False
+        base_url_ = _resolve_provider_base_url(pid_, p_)
+        api_key_env_ = p_.get("api_key_env", "")
+        has_key_ = True if not api_key_env_ else bool(os.getenv(api_key_env_, "").strip())
+        model_ = _resolve_provider_model(pid_, p_)
+        return bool(base_url_) and has_key_ and bool(model_)
+
+    if not _provider_ready(pid, p):
+        if not explicit_provider and allow_fallback:
+            for st in list_provider_status():
+                if st["configured"] and st["id"] != "ollama":
+                    pid = st["id"]
+                    p = (cfg.get("providers") or {}).get(pid)
+                    break
+        elif not p:
+            return {"ok": False, "error": f"未知模型配置: {pid}", "provider_id": pid}
+        else:
+            model_hint = _resolve_provider_model(pid, p)
+            return {"ok": False, "error": f"厂商 {pid} 未配置 API Key", "provider_id": pid, "model": model_hint}
     if not p:
         return {"ok": False, "error": "未配置任何可用大模型 API Key", "provider_id": pid}
 
@@ -405,6 +511,20 @@ def call_llm_raw_chat(
     model = _resolve_provider_model(pid, p)
     if not base_url or not model or (p.get("api_key_env") and not api_key):
         return {"ok": False, "error": f"厂商 {pid} 未配置 API Key", "provider_id": pid, "model": model}
+
+    import time as _time
+
+    def _adjust_400(body_: dict[str, Any], resp_text_: str) -> bool:
+        if "temperature" in body_:
+            body_.pop("temperature", None)
+            return True
+        if "max_tokens" in body_:
+            if "max_completion_tokens" in resp_text_.lower():
+                body_["max_completion_tokens"] = body_.pop("max_tokens")
+            else:
+                body_.pop("max_tokens", None)
+            return True
+        return False
 
     try:
         if p.get("protocol") == "anthropic":
@@ -441,51 +561,101 @@ def call_llm_raw_chat(
             headers = {"Content-Type": "application/json", "User-Agent": "PinBridge/0.3.0", "Connection": "close"}
             if api_key:
                 headers["Authorization"] = f"Bearer {api_key}"
-            use_stream = any(tok in model.lower() for tok in ("kimi", "deepseek-r1", "doubao-seed", "seed", "o1", "o3", "o4"))
+            use_stream = _is_reasoning_model(model)
             body = {"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature}
+            if _is_reasoning_model(model):
+                body.pop("temperature", None)
+            text = ""
+            last_exc: Exception | None = None
             if use_stream:
                 body["stream"] = True
-                chunks: list[str] = []
-                r_chunks: list[str] = []
-                with (
-                    httpx.Client(trust_env=True, timeout=timeout) as client,
-                    client.stream("POST", url, headers=headers, json=body) as resp,
-                ):
-                    resp.raise_for_status()
-                    for line in resp.iter_lines():
-                        if not line or not line.startswith("data:"):
+                for attempt in range(4):
+                    try:
+                        chunks: list[str] = []
+                        r_chunks: list[str] = []
+                        with (
+                            httpx.Client(trust_env=True, timeout=timeout) as client,
+                            client.stream("POST", url, headers=headers, json=body) as resp,
+                        ):
+                            if resp.status_code == 400:
+                                raw_err = resp.read().decode("utf-8", "replace")
+                                if _adjust_400(body, raw_err):
+                                    continue
+                                resp.raise_for_status()
+                            if resp.status_code == 503:
+                                raw_err = resp.read().decode("utf-8", "replace")
+                                if "no_healthy_account" in raw_err.lower():
+                                    raise RuntimeError(f"HTTP 503 no_healthy_account: {raw_err[:200]}")
+                                if attempt < 3:
+                                    _time.sleep(2.0 * (attempt + 1))
+                                    continue
+                                resp.raise_for_status()
+                            if resp.status_code in (429, 500, 502, 503, 504) and attempt < 3:
+                                _time.sleep(5.0 * (attempt + 1) if resp.status_code == 429 else 2.0 * (attempt + 1))
+                                continue
+                            resp.raise_for_status()
+                            for line in resp.iter_lines():
+                                if not line or not line.startswith("data:"):
+                                    continue
+                                pl = line[5:].strip()
+                                if pl == "[DONE]":
+                                    break
+                                try:
+                                    obj = json.loads(pl)
+                                except json.JSONDecodeError:
+                                    continue
+                                chs = obj.get("choices") or []
+                                if not chs:
+                                    continue
+                                delta = chs[0].get("delta") or {}
+                                if delta.get("content"):
+                                    chunks.append(str(delta["content"]))
+                                elif delta.get("reasoning_content"):
+                                    r_chunks.append(str(delta["reasoning_content"]))
+                        text = ("".join(chunks) or "".join(r_chunks)).strip()
+                        break
+                    except (httpx.TransportError, OSError) as exc:
+                        last_exc = exc
+                        if attempt < 3:
+                            _time.sleep(2.0 * (attempt + 1))
                             continue
-                        pl = line[5:].strip()
-                        if pl == "[DONE]":
-                            break
-                        try:
-                            obj = json.loads(pl)
-                        except json.JSONDecodeError:
-                            continue
-                        chs = obj.get("choices") or []
-                        if not chs:
-                            continue
-                        delta = chs[0].get("delta") or {}
-                        if delta.get("content"):
-                            chunks.append(str(delta["content"]))
-                        elif delta.get("reasoning_content"):
-                            r_chunks.append(str(delta["reasoning_content"]))
-                text = ("".join(chunks) or "".join(r_chunks)).strip()
-            else:
-                with httpx.Client(trust_env=True, timeout=timeout) as client:
-                    resp = client.post(url, headers=headers, json=body)
-                    if resp.status_code == 400 and "temperature" in body:
-                        body.pop("temperature", None)
-                        resp = client.post(url, headers=headers, json=body)
-                    resp.raise_for_status()
-                    data = resp.json()
-                chs = data.get("choices") if isinstance(data, dict) else []
-                msg = chs[0].get("message", {}) if chs and isinstance(chs[0], dict) else {}
-                raw_c = msg.get("content") or msg.get("reasoning_content") or ""
-                if isinstance(raw_c, list):
-                    text = "".join(str(b.get("text", "")) for b in raw_c if isinstance(b, dict)).strip()
+                        raise
                 else:
-                    text = str(raw_c).strip()
+                    if last_exc:
+                        raise last_exc
+            else:
+                for attempt in range(4):
+                    try:
+                        with httpx.Client(trust_env=True, timeout=timeout) as client:
+                            resp = client.post(url, headers=headers, json=body)
+                            compat_left = 3
+                            while resp.status_code == 400 and compat_left > 0 and _adjust_400(body, resp.text or ""):
+                                compat_left -= 1
+                                resp = client.post(url, headers=headers, json=body)
+                            if resp.status_code == 503 and "no_healthy_account" in (resp.text or "").lower():
+                                raise RuntimeError(f"HTTP 503 no_healthy_account: {(resp.text or '')[:200]}")
+                            if resp.status_code in (429, 500, 502, 503, 504) and attempt < 3:
+                                _time.sleep(5.0 * (attempt + 1) if resp.status_code == 429 else 2.0 * (attempt + 1))
+                                continue
+                            resp.raise_for_status()
+                            data = resp.json()
+                        chs = data.get("choices") if isinstance(data, dict) else []
+                        msg = chs[0].get("message", {}) if chs and isinstance(chs[0], dict) else {}
+                        raw_c = msg.get("content") or msg.get("reasoning_content") or ""
+                        if isinstance(raw_c, list):
+                            text = "".join(str(b.get("text", "")) for b in raw_c if isinstance(b, dict)).strip()
+                        else:
+                            text = str(raw_c).strip()
+                        break
+                    except (httpx.TransportError, OSError) as exc:
+                        last_exc = exc
+                        if attempt < 3:
+                            _time.sleep(2.0 * (attempt + 1))
+                            continue
+                        raise
+                else:
+                    if last_exc:
+                        raise last_exc
         return {
             "ok": bool(text),
             "provider_id": pid,

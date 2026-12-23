@@ -594,6 +594,8 @@ def run_codesign_agent(
     max_steps: int = 7,
     prefer_live_cli: bool = False,
     run_compile: bool = False,
+    enable_guardrails: bool = True,
+    llm_timeout: float = 90.0,
 ) -> dict[str, Any]:
     """Execute a genuine multi-step ReAct Tool-Calling Hardware Co-Design Agent loop with deterministic guardrails."""
     reg = ChipRegistry()
@@ -806,7 +808,7 @@ def run_codesign_agent(
                 state["ir"] = parse_eprj3_project(state["active_project"], registry=reg)
             chk = check_hardware_conflicts(state["ir"], registry=reg)
             state["check"] = chk
-            if not chk.passed:
+            if enable_guardrails and not chk.passed:
                 # GUARDRAIL! Refuse firmware generation until conflicts == 0!
                 return (
                     {
@@ -836,7 +838,7 @@ def run_codesign_agent(
             if state["ir"] is None:
                 state["ir"] = parse_eprj3_project(state["active_project"], registry=reg)
             chk = check_hardware_conflicts(state["ir"], registry=reg)
-            if not chk.passed:
+            if enable_guardrails and not chk.passed:
                 return (
                     {
                         "ok": False,
@@ -902,7 +904,7 @@ def run_codesign_agent(
 
     for step_idx in range(1, max_steps + 1):
         t0 = time.perf_counter()
-        llm_res = call_llm_raw_chat(messages, provider_id=provider_id, max_tokens=700, temperature=0.1)
+        llm_res = call_llm_raw_chat(messages, provider_id=provider_id, max_tokens=700, temperature=0.1, timeout=llm_timeout, allow_fallback=False)
         llm_ms = round((time.perf_counter() - t0) * 1000, 1)
         provider_used = llm_res.get("vendor") or llm_res.get("provider_id")
         model_used = llm_res.get("model")
@@ -939,7 +941,7 @@ def run_codesign_agent(
             finish_blocks: list[str] = []
             if state["check"] is None:
                 finish_blocks.append("尚未执行硬件规则体检（check_hardware_rules），禁止提前结束！")
-            else:
+            elif enable_guardrails:
                 if not state["check"].passed:
                     false_pass_tokens = ("全部检查通过", "已全部通过", "无任何冲突", "0 冲突", "可直接上电", "可直接通电", "可直接打样", "安全上电无风险")
                     if any(tok in cand_summary for tok in false_pass_tokens):
@@ -1072,6 +1074,9 @@ def run_codesign_agent(
         "final_project_path": str(state["active_project"]).replace("\\", "/"),
         "schematic_modified": bool(state["eco"] and state["eco"].get("mode") != "eco_script_only"),
         "passed": bool(state["check"].passed) if state["check"] else False,
+        "guardrails_enabled": enable_guardrails,
+        "initial_critical": state["initial_check"].critical_count if state["initial_check"] else None,
+        "final_critical": state["check"].critical_count if state["check"] else None,
         "steps_count": len(trace),
         "guardrails_triggered": sum(1 for s in trace if s.get("guardrail_triggered")),
         "steps": trace,
@@ -1409,6 +1414,8 @@ def _ground_deep_findings(
 def run_ai_deep_circuit_audit(
     project_path: str | Path,
     provider_id: str | None = None,
+    enable_guardrails: bool = True,
+    llm_timeout: float = 90.0,
 ) -> dict[str, Any]:
     """Run LLM semantic circuit topology review BEYOND PinBridge's 20 deterministic rules, with anti-hallucination grounding."""
     proj = Path(project_path).resolve()
@@ -1446,12 +1453,25 @@ def run_ai_deep_circuit_audit(
         provider_id=provider_id,
         max_tokens=1600,
         temperature=0.2,
+        timeout=llm_timeout,
+        allow_fallback=False,
     )
     dt_ms = round((time.perf_counter() - t0) * 1000, 1)
 
     parsed = _extract_json_block(res.get("content") or "") if res.get("ok") else None
     if parsed and isinstance(parsed.get("findings"), list):
+        raw_findings = [f for f in parsed["findings"] if isinstance(f, dict)]
         grounded_findings, dropped = _ground_deep_findings(ir, parsed["findings"])
+        if enable_guardrails:
+            returned_findings = grounded_findings
+            hallucinations_filtered = dropped
+            raw_hallucinations = dropped
+            grounding_verified = True
+        else:
+            returned_findings = raw_findings
+            hallucinations_filtered = 0
+            raw_hallucinations = dropped
+            grounding_verified = False
         return {
             "ok": True,
             "mode": "live_llm_deep_audit",
@@ -1464,9 +1484,13 @@ def run_ai_deep_circuit_audit(
             "deterministic_count": len(chk.conflicts),
             "deterministic_summary": chk.summary,
             "deterministic_conflicts": already_flagged,
-            "findings": grounded_findings,
-            "hallucinations_filtered": dropped,
-            "grounding_verified": True,
+            "findings": returned_findings,
+            "hallucinations_filtered": hallucinations_filtered,
+            "raw_hallucinations": raw_hallucinations,
+            "raw_findings_count": len(raw_findings),
+            "true_findings_kept": len(grounded_findings),
+            "guardrails_enabled": enable_guardrails,
+            "grounding_verified": grounding_verified,
         }
 
     return {
@@ -1484,5 +1508,9 @@ def run_ai_deep_circuit_audit(
         "deterministic_conflicts": already_flagged,
         "findings": [],
         "hallucinations_filtered": 0,
+        "raw_hallucinations": 0,
+        "raw_findings_count": 0,
+        "true_findings_kept": 0,
+        "guardrails_enabled": enable_guardrails,
         "grounding_verified": False,
     }

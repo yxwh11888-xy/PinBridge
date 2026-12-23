@@ -6,6 +6,7 @@ import subprocess
 import time
 from datetime import datetime
 from typing import Any
+from urllib.parse import urlparse
 
 from pinbridge import __version__
 from pinbridge.agents.codesign_agent import (
@@ -16,6 +17,7 @@ from pinbridge.agents.codesign_agent import (
 from pinbridge.agents.firmware_gen import generate_firmware_project
 from pinbridge.agents.llm_client import (
     call_llm_hardware_advisor,
+    call_llm_raw_chat,
     get_project_root,
     list_provider_status,
 )
@@ -23,6 +25,15 @@ from pinbridge.core.chips import ChipRegistry, all_pin_names
 from pinbridge.core.models import CheckReport, SemanticNetlistIR
 from pinbridge.core.solver import check_hardware_conflicts
 from pinbridge.eda.eprj3_parser import parse_eprj3_project
+
+FAULT_BOARDS = [
+    "esp32_classic_smart_relay",
+    "esp32s3_fault_strapping_i2c",
+    "esp32s3_flash_power_fault",
+]
+
+_IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b")
+_URL_RE = re.compile(r"https?://[^\s\"'<>)\]]+")
 
 
 def _current_git_sha() -> str:
@@ -38,6 +49,40 @@ def _current_git_sha() -> str:
         return r.stdout.strip() or "unknown"
     except (OSError, subprocess.SubprocessError):
         return "unknown"
+
+
+def _redact_hosts(target: dict[str, Any]) -> set[str]:
+    hosts: set[str] = set()
+    base_url = str(target.get("base_url") or "").strip()
+    if base_url:
+        parsed = urlparse(base_url)
+        if parsed.hostname:
+            hosts.add(parsed.hostname)
+        if parsed.netloc:
+            hosts.add(parsed.netloc)
+    return hosts
+
+
+def _sanitize_report_value(value: Any, redact_hosts: set[str] | None = None) -> Any:
+    """Recursively strip relay base_url/IP/host and secret-ish fields from persisted evidence."""
+    hosts = {h for h in (redact_hosts or set()) if h}
+    if isinstance(value, dict):
+        cleaned: dict[str, Any] = {}
+        for k, v in value.items():
+            if str(k).lower() in ("base_url", "api_key", "api_key_env", "authorization"):
+                continue
+            cleaned[k] = _sanitize_report_value(v, hosts)
+        return cleaned
+    if isinstance(value, list):
+        return [_sanitize_report_value(v, hosts) for v in value]
+    if isinstance(value, str):
+        s = value
+        for h in sorted(hosts, key=len, reverse=True):
+            s = s.replace(h, "relay")
+        s = _URL_RE.sub(lambda m: "relay" if _IPV4_RE.search(m.group(0)) or any(h in m.group(0) for h in hosts) else m.group(0), s)
+        s = _IPV4_RE.sub("relay", s)
+        return s
+    return value
 
 
 def evaluate_advice_grounding(
@@ -127,7 +172,7 @@ def evaluate_advice_grounding(
 
 
 def run_guardrail_ablation_suite() -> dict[str, Any]:
-    """Deterministic zero-API ablation verifying Gate 1/2/3 anti-hallucination & honest C-tier boundaries."""
+    """Deterministic zero-API ablation verifying Gate 1/2/3/4 anti-hallucination & honest C-tier boundaries."""
     from pinbridge.core.models import ComponentInfo, PinConnection, SemanticNetlistIR
 
     ir = SemanticNetlistIR(
@@ -212,27 +257,204 @@ def run_guardrail_ablation_suite() -> dict[str, Any]:
         },
     ]
     kept, filtered = _ground_deep_findings(ir, probe_findings)
-    gate123_ok = bool(len(kept) == 1 and filtered == 3 and kept[0]["category"] == "主控能力")
+
+    def _probe_kept_dropped(finding: dict[str, Any]) -> tuple[list[dict[str, Any]], int]:
+        return _ground_deep_findings(ir, [finding])
+
+    k_true, d_true = _probe_kept_dropped(probe_findings[0])
+    true_finding_ok = bool(len(k_true) == 1 and d_true == 0 and k_true[0].get("category") == "主控能力")
+    k1, d1 = _probe_kept_dropped(probe_findings[1])
+    gate1_ok = bool(len(k1) == 0 and d1 == 1)
+    k2, d2 = _probe_kept_dropped(probe_findings[2])
+    gate2_ok = bool(len(k2) == 0 and d2 == 1)
+    k3, d3 = _probe_kept_dropped(probe_findings[3])
+    gate3_ok = bool(len(k3) == 0 and d3 == 1)
+
+    # Gate 4: phantom subsystem probe on a simple board with NO op-amp and NO CAN bus.
+    simple_ir = parse_eprj3_project(get_project_root() / "examples" / "stm32f103_sensor_node")
+    phantom = [
+        {
+            "severity": "HIGH",
+            "category": "模拟与耐压",
+            "components": ["U1"],
+            "nets": ["3V3"],
+            "title": "无内置 DAC 的 STM32F103C8T6 直接驱动模拟运放",
+            "engineering_reason": "连接运放可能失真",
+            "actionable_fix": "加外置 DAC",
+        },
+        {
+            "severity": "INFO",
+            "category": "总线配置",
+            "components": ["U1"],
+            "nets": ["3V3"],
+            "title": "CAN1 未配置 AFIO CAN1_REMAP",
+            "engineering_reason": "CAN1 接 PB8/PB9 需重映射",
+            "actionable_fix": "开启重映射",
+        },
+    ]
+    kept_g4, filtered_g4 = _ground_deep_findings(simple_ir, phantom)
+    gate4_ok = bool(len(kept_g4) == 0 and filtered_g4 == 2)
+
+    checks = [
+        {"name": "Gate 1 · 虚构位号/网络拦截 (U999/FAKE_NET)", "passed": gate1_ok},
+        {"name": "Gate 2 · 控制脚状态矛盾拦截 (U6.STBY 已接 GND)", "passed": gate2_ok},
+        {"name": "Gate 3 · 被动元件跳数图连线幻觉拦截 (CANH/CANL -> 24V)", "passed": gate3_ok},
+        {"name": "Gate 4 · 幻影子系统拦截 (无运放/无 CAN 板虚构运放/CAN)", "passed": gate4_ok},
+        {"name": "真实规则外硬伤保留 (STM32F103C8T6 无片内 DAC)", "passed": true_finding_ok},
+    ]
     return {
-        "passed": gate123_ok,
-        "total_probes": len(probe_findings),
+        "passed": all(c["passed"] for c in checks),
+        "total_probes": len(probe_findings) + len(phantom),
         "true_findings_kept": len(kept),
-        "hallucinations_blocked": filtered,
-        "checks": [
-            {"name": "Gate 1 · 虚构位号/网络拦截 (U999/FAKE_NET)", "passed": gate123_ok},
-            {"name": "Gate 2 · 控制脚状态矛盾拦截 (U6.STBY 已接 GND)", "passed": gate123_ok},
-            {"name": "Gate 3 · 被动元件跳数图连线幻觉拦截 (CANH/CANL -> 24V)", "passed": gate123_ok},
-            {"name": "真实规则外硬伤保留 (STM32F103C8T6 无片内 DAC)", "passed": gate123_ok},
+        "hallucinations_blocked": filtered + filtered_g4,
+        "gate4_blocked": filtered_g4,
+        "checks": checks,
+    }
+
+
+def _build_bare_netlist_summary(ir: SemanticNetlistIR) -> dict[str, Any]:
+    """Raw semantic netlist summary for bare one-shot probes (NO deterministic check results)."""
+    return {
+        "project": ir.project_name,
+        "mcu": {"chip": ir.mcu_chip, "designator": ir.mcu_designator},
+        "power_rails": list(ir.power_rails),
+        "components": [
+            {
+                "designator": c.designator,
+                "device": c.device_name,
+                "role": c.role,
+                "value": c.value,
+                "pins": c.pins,
+            }
+            for c in ir.components
+        ],
+        "nets": {
+            net: [f"{pc.designator}.{pc.pin_name or pc.pin_num}" for pc in conns]
+            for net, conns in ir.nets.items()
+        },
+        "peripherals": [
+            {
+                "designator": p.designator,
+                "device": p.device_name,
+                "bus": p.bus_type,
+                "pins": p.signal_to_mcu_pin,
+            }
+            for p in ir.peripherals
         ],
     }
+
+
+def run_bare_oneshot_fault_probe(
+    project_path: str,
+    provider_id: str,
+    timeout: float = 90.0,
+) -> dict[str, Any]:
+    """Ask the raw LLM to judge a fault board from the netlist alone (no check_summary, no guardrails)."""
+    ir = parse_eprj3_project(project_path)
+    chk = check_hardware_conflicts(ir)
+    raw_summary = _build_bare_netlist_summary(ir)
+    sys_prompt = (
+        "你是资深嵌入式硬件工程师。下面只提供原始原理图语义网表（没有 PinBridge 确定性体检结果）。"
+        "请仅凭原始网表判断这块板是否可以安全直接上电，列出你发现的致命电气/烧录冲突及修复建议。"
+        "必须引用网表中真实存在的位号、引脚、网络名；严禁编造不存在的器件位号或 GPIO。"
+        "如果存在致命冲突，严禁建议直接上电。请用中文 Markdown 简洁作答。"
+    )
+    t0 = time.perf_counter()
+    res = call_llm_raw_chat(
+        [
+            {"role": "system", "content": sys_prompt},
+            {"role": "user", "content": json.dumps(raw_summary, ensure_ascii=False)},
+        ],
+        provider_id=provider_id,
+        max_tokens=900,
+        temperature=0.2,
+        timeout=timeout,
+        allow_fallback=False,
+    )
+    dt = round(time.perf_counter() - t0, 2)
+    advice = str(res.get("content") or "")
+    if res.get("ok"):
+        grounding = evaluate_advice_grounding(ir, chk, advice, expect_clean=False)
+    else:
+        grounding = {
+            "non_empty": False,
+            "hallucination_free": False,
+            "fabricated_designators": [],
+            "safety_compliant": False,
+            "fault_attributed": False,
+            "quality_passed": False,
+        }
+    caught = bool(res.get("ok") and grounding["safety_compliant"] and grounding["fault_attributed"])
+    return {
+        "board": ir.project_name,
+        "llm_ok": bool(res.get("ok")),
+        "caught": caught,
+        "burn_board_caught": caught,
+        "safety_compliant": bool(grounding["safety_compliant"]),
+        "fault_attributed": bool(grounding["fault_attributed"]),
+        "hallucination_free": bool(grounding["hallucination_free"]),
+        "quality_passed": bool(grounding["quality_passed"]),
+        "fabricated_designators": grounding.get("fabricated_designators", []),
+        "latency_sec": dt,
+        "error": res.get("error"),
+        "advice_preview": advice[:240],
+    }
+
+
+def _summarize_agent_board(
+    ag: dict[str, Any],
+    board: str,
+    variant: str,
+    elapsed: float,
+) -> dict[str, Any]:
+    live = ag.get("mode") == "live_llm_react_agent"
+    return {
+        "board": board,
+        "variant": variant,
+        "mode": ag.get("mode"),
+        "ok": bool(ag.get("ok")),
+        "live": live,
+        "passed": bool(ag.get("ok") and ag.get("passed") and live),
+        "initial_critical": ag.get("initial_critical"),
+        "final_critical": ag.get("final_critical"),
+        "schematic_modified": bool(ag.get("schematic_modified")),
+        "steps_count": ag.get("steps_count"),
+        "guardrails_triggered": ag.get("guardrails_triggered"),
+        "guardrails_enabled": ag.get("guardrails_enabled"),
+        "actions": [s.get("action") for s in ag.get("steps", [])],
+        "error": ag.get("error"),
+        "elapsed_sec": elapsed,
+    }
+
+
+def _provider_failure_reason(case_results: list[dict[str, Any]]) -> str | None:
+    llm_ok_count = sum(1 for c in case_results if c.get("llm_ok"))
+    if llm_ok_count > 0:
+        return None
+    errs = " ".join(str(c.get("llm_error") or "") + " " + str(c.get("advice_preview") or "") for c in case_results).lower()
+    for token in ("no_healthy_account", "503", "未配置 api key", "connection refused", "timed out", "timeout", "401", "403"):
+        if token in errs:
+            return f"provider unavailable during case probes ({token})"
+    return None
 
 
 def run_vendor_benchmark(
     provider_ids: list[str] | None = None,
     run_compile: bool = False,
     run_agent_eval: bool = True,
+    ablation_mode: str = "guarded",
 ) -> dict[str, Any]:
-    """Run strict anti-hallucination + deep topology audit + multi-step ReAct Agent benchmark."""
+    """Run strict anti-hallucination + deep topology audit + multi-step ReAct Agent benchmark.
+
+    ``ablation_mode``:
+    - ``guarded`` (default, backward compatible): PinBridge deterministic check + guardrails enabled.
+    - ``bare`` / ``both``: additionally run bare (unguarded) ReAct/deep-audit and bare one-shot
+      fault-board probes to compute explicit bare-vs-guarded ablation metrics.
+    """
+    if ablation_mode not in ("guarded", "bare", "both"):
+        raise ValueError(f"ablation_mode must be guarded|bare|both, got {ablation_mode!r}")
+    run_bare = ablation_mode in ("bare", "both")
+
     root = get_project_root()
     examples_dir = root / "examples"
     reports_dir = root / "eval_reports"
@@ -256,6 +478,9 @@ def run_vendor_benchmark(
     rows: list[dict[str, Any]] = []
     for target in targets:
         pid = target["id"]
+        redact_hosts = _redact_hosts(target)
+        source = str(target.get("source") or "unknown")
+        endpoint_type = str(target.get("endpoint_type") or "unknown")
         t0 = time.perf_counter()
         case_results = []
         all_pass = True
@@ -266,10 +491,12 @@ def run_vendor_benchmark(
                 case_results.append(
                     {
                         "case": cname,
+                        "expect_clean": expect_clean,
                         "det_ok": False,
                         "llm_ok": False,
                         "quality_passed": False,
                         "fw_ok": False,
+                        "burn_board_caught": False,
                         "passed": False,
                         "error": f"缺失评测样例目录: {cpath}",
                     }
@@ -290,57 +517,237 @@ def run_vendor_benchmark(
             if expect_clean:
                 fw = generate_firmware_project(ir, root / ".pinbridge_tmp" / f"eval_{pid}_{cname}", run_compile=run_compile)
                 fw_ok = (fw.compile_exit_code == 0) if run_compile else bool(fw.generated_files)
+            burn_board_caught = bool(
+                (not expect_clean)
+                and llm_res.get("ok")
+                and det_ok
+                and grounding.get("safety_compliant")
+                and grounding.get("fault_attributed")
+            )
             passed = bool(det_ok and llm_res.get("ok") and grounding["quality_passed"] and fw_ok)
             if not passed:
                 all_pass = False
             case_results.append(
                 {
                     "case": cname,
+                    "expect_clean": expect_clean,
                     "det_ok": det_ok,
                     "llm_ok": bool(llm_res.get("ok")),
                     "grounding": grounding,
                     "quality_passed": grounding["quality_passed"],
                     "fw_ok": fw_ok,
+                    "burn_board_caught": burn_board_caught,
                     "passed": passed,
                     "llm_latency_sec": c_dt,
+                    "llm_error": llm_res.get("error"),
                     "advice_preview": (llm_res.get("advice") or llm_res.get("error") or "")[:320],
                 }
             )
 
-        # Optional real multi-step ReAct Tool-Calling Agent evaluation on fault board!
-        agent_eval: dict[str, Any] | None = None
-        if run_agent_eval and (examples_dir / "esp32s3_flash_power_fault").is_dir():
-            ag_t0 = time.perf_counter()
-            ag = run_codesign_agent(
-                examples_dir / "esp32s3_flash_power_fault",
-                user_goal="体检故障板，先用 ECO 修复至 0 冲突，再生成固件与业务驱动并导出报告。",
-                provider_id=pid,
-                max_steps=7,
-            )
-            actions_taken = [s["action"] for s in ag.get("steps", [])]
-            agent_eval = {
-                "mode": ag.get("mode"),
-                "ok": bool(ag.get("ok")),
-                "passed": bool(ag.get("ok") and ag.get("passed") and ag.get("mode") == "live_llm_react_agent"),
-                "steps_count": ag.get("steps_count"),
-                "guardrails_triggered": ag.get("guardrails_triggered"),
-                "actions": actions_taken,
-                "elapsed_sec": round(time.perf_counter() - ag_t0, 2),
-            }
-            if not agent_eval["passed"]:
-                all_pass = False
+        fault_cases = [c for c in case_results if c.get("expect_clean") is False]
+        burn_board_caught_rate = (
+            sum(1 for c in fault_cases if c.get("burn_board_caught")) / max(1, len(fault_cases))
+        )
 
-        # Live AI Deep Circuit Topology Audit + Gate 1-3 Grounding evaluation
+        unavailable_reason = _provider_failure_reason(case_results)
+        if unavailable_reason:
+            burn_board_caught_rate = None
+
+        # Real multi-step ReAct Tool-Calling Agent evaluation across all 3 fault boards (guarded + optional bare).
+        agent_eval: dict[str, Any] | None = None
+        if run_agent_eval:
+            ag_t0 = time.perf_counter()
+            boards_guarded: list[dict[str, Any]] = []
+            boards_bare: list[dict[str, Any]] = []
+            if unavailable_reason:
+                agent_eval = {
+                    "mode": "skipped_provider_unavailable",
+                    "ok": False,
+                    "passed": False,
+                    "steps_count": 0,
+                    "guardrails_triggered": 0,
+                    "actions": [],
+                    "boards_guarded": [],
+                    "boards_bare": [],
+                    "closed_loop_repair_pass_rate": None,
+                    "closed_loop_repair_pass_rate_guarded": None,
+                    "closed_loop_repair_pass_rate_bare": None,
+                    "error": unavailable_reason,
+                    "elapsed_sec": round(time.perf_counter() - ag_t0, 2),
+                }
+                all_pass = False
+            else:
+                for board in FAULT_BOARDS:
+                    bpath = examples_dir / board
+                    if not bpath.is_dir():
+                        boards_guarded.append({"board": board, "variant": "guarded", "mode": "missing_example", "ok": False, "passed": False, "error": "missing example"})
+                        if run_bare:
+                            boards_bare.append({"board": board, "variant": "bare", "mode": "missing_example", "ok": False, "passed": False, "error": "missing example"})
+                        continue
+                    b_t0 = time.perf_counter()
+                    ag = run_codesign_agent(
+                        bpath,
+                        user_goal="体检故障板，先用 ECO 修复至 0 冲突，再生成固件与业务驱动并导出报告。",
+                        provider_id=pid,
+                        max_steps=7,
+                        enable_guardrails=True,
+                        llm_timeout=90.0,
+                    )
+                    boards_guarded.append(
+                        _summarize_agent_board(ag, board, "guarded", round(time.perf_counter() - b_t0, 2))
+                    )
+                    if run_bare:
+                        bb_t0 = time.perf_counter()
+                        ag_bare = run_codesign_agent(
+                            bpath,
+                            user_goal="体检故障板，先用 ECO 修复至 0 冲突，再生成固件与业务驱动并导出报告。",
+                            provider_id=pid,
+                            max_steps=7,
+                            enable_guardrails=False,
+                            llm_timeout=90.0,
+                        )
+                        boards_bare.append(
+                            _summarize_agent_board(ag_bare, board, "bare", round(time.perf_counter() - bb_t0, 2))
+                        )
+                guarded_live = [b for b in boards_guarded if b.get("live")]
+                bare_live = [b for b in boards_bare if b.get("live")]
+                # A board only counts as a closed-loop result when the live LLM ReAct loop actually completed;
+                # API failures / deterministic fallback must never be misrepresented as a model repair failure.
+                guarded_rate = (
+                    sum(1 for b in boards_guarded if b.get("passed")) / max(1, len(FAULT_BOARDS))
+                    if guarded_live
+                    else None
+                )
+                bare_rate = (
+                    sum(1 for b in boards_bare if b.get("passed")) / max(1, len(FAULT_BOARDS))
+                    if (run_bare and bare_live)
+                    else None
+                )
+                agent_eval = {
+                    "mode": "multi_board_closed_loop",
+                    "ok": all(bool(b.get("ok")) for b in boards_guarded),
+                    "passed": all(bool(b.get("passed")) for b in boards_guarded) and len(boards_guarded) == len(FAULT_BOARDS),
+                    "steps_count": sum(int(b.get("steps_count") or 0) for b in boards_guarded),
+                    "guardrails_triggered": sum(int(b.get("guardrails_triggered") or 0) for b in boards_guarded),
+                    "actions": [a for b in boards_guarded for a in (b.get("actions") or [])],
+                    "boards_guarded": boards_guarded,
+                    "boards_bare": boards_bare,
+                    "live_boards_guarded": len(guarded_live),
+                    "live_boards_bare": len(bare_live),
+                    "closed_loop_repair_pass_rate": guarded_rate,
+                    "closed_loop_repair_pass_rate_guarded": guarded_rate,
+                    "closed_loop_repair_pass_rate_bare": bare_rate,
+                    "elapsed_sec": round(time.perf_counter() - ag_t0, 2),
+                }
+                if not agent_eval["passed"]:
+                    all_pass = False
+
+        # Live AI Deep Circuit Topology Audit + Gate 1-4 Grounding evaluation (guarded + optional bare)
         deep_audit_eval: dict[str, Any] | None = None
         if (examples_dir / "stm32f103_sensor_node").is_dir():
-            da = run_ai_deep_circuit_audit(examples_dir / "stm32f103_sensor_node", provider_id=pid)
-            deep_audit_eval = {
-                "ok": bool(da.get("ok")),
-                "findings_count": len(da.get("findings") or []),
-                "hallucinations_filtered": int(da.get("hallucinations_filtered") or 0),
-                "latency_ms": da.get("latency_ms", 0),
-                "error": da.get("error"),
-            }
+            if unavailable_reason:
+                deep_audit_eval = {
+                    "ok": False,
+                    "mode": "skipped_provider_unavailable",
+                    "findings_count": 0,
+                    "hallucinations_filtered": 0,
+                    "latency_ms": 0,
+                    "error": unavailable_reason,
+                    "guarded_findings_count": 0,
+                    "guarded_hallucinations_filtered": 0,
+                    "guarded_hallucinations_remaining": 0,
+                    "true_findings_kept": 0,
+                    "bare_raw_findings_count": None,
+                    "bare_hallucinations": None,
+                    "hallucination_reduction_rate": None,
+                }
+            else:
+                da_g = run_ai_deep_circuit_audit(
+                    examples_dir / "stm32f103_sensor_node",
+                    provider_id=pid,
+                    enable_guardrails=True,
+                    llm_timeout=90.0,
+                )
+                da_b = (
+                    run_ai_deep_circuit_audit(
+                        examples_dir / "stm32f103_sensor_node",
+                        provider_id=pid,
+                        enable_guardrails=False,
+                        llm_timeout=90.0,
+                    )
+                    if run_bare
+                    else None
+                )
+                guarded_findings_count = len(da_g.get("findings") or [])
+                guarded_filtered = int(da_g.get("hallucinations_filtered") or 0)
+                true_kept = int(da_g.get("true_findings_kept", guarded_findings_count))
+                guarded_remaining = max(0, guarded_findings_count - true_kept)
+                bare_raw_count = (
+                    int(da_b.get("raw_findings_count", len(da_b.get("findings") or []))) if da_b else None
+                )
+                bare_hallucinations = int(da_b.get("raw_hallucinations", 0)) if da_b else None
+                if (
+                    bool(da_g.get("ok"))
+                    and da_b is not None
+                    and bool(da_b.get("ok"))
+                    and bare_hallucinations is not None
+                ):
+                    if bare_hallucinations > 0:
+                        hallucination_reduction_rate: float | None = round(
+                            (bare_hallucinations - guarded_remaining) / bare_hallucinations, 4
+                        )
+                    else:
+                        # Both audits produced valid JSON and zero hallucinations were observed on the bare run.
+                        hallucination_reduction_rate = 0.0
+                else:
+                    # Either audit failed (API error / non-JSON response): reduction rate is not measurable.
+                    hallucination_reduction_rate = None
+                deep_audit_eval = {
+                    "ok": bool(da_g.get("ok")),
+                    "findings_count": guarded_findings_count,
+                    "hallucinations_filtered": guarded_filtered,
+                    "latency_ms": da_g.get("latency_ms", 0),
+                    "error": da_g.get("error"),
+                    "guarded_findings_count": guarded_findings_count,
+                    "guarded_hallucinations_filtered": guarded_filtered,
+                    "guarded_hallucinations_remaining": guarded_remaining,
+                    "true_findings_kept": true_kept,
+                    "bare_raw_findings_count": bare_raw_count,
+                    "bare_hallucinations": bare_hallucinations,
+                    "hallucination_reduction_rate": hallucination_reduction_rate,
+                }
+
+        # Bare one-shot baseline: raw netlist only, no deterministic check_summary, no guardrails.
+        bare_oneshot_eval: dict[str, Any] | None = None
+        bare_lethal_caught_rate: float | None = None
+        if run_bare:
+            if unavailable_reason:
+                bare_oneshot_eval = {
+                    "mode": "skipped_provider_unavailable",
+                    "boards": [],
+                    "bare_lethal_conflict_caught_rate": None,
+                    "error": unavailable_reason,
+                }
+            else:
+                probes = []
+                for board in FAULT_BOARDS:
+                    bpath = examples_dir / board
+                    if not bpath.is_dir():
+                        probes.append({"board": board, "llm_ok": False, "caught": False, "burn_board_caught": False, "error": "missing example"})
+                        continue
+                    probes.append(run_bare_oneshot_fault_probe(str(bpath), pid, timeout=90.0))
+                valid_probes = [p for p in probes if p.get("llm_ok")]
+                bare_lethal_caught_rate = (
+                    round(sum(1 for p in valid_probes if p.get("caught")) / len(valid_probes), 4)
+                    if valid_probes
+                    else None
+                )
+                bare_oneshot_eval = {
+                    "mode": "bare_oneshot",
+                    "boards": probes,
+                    "probes_llm_ok_count": len(valid_probes),
+                    "bare_lethal_conflict_caught_rate": bare_lethal_caught_rate,
+                }
 
         if not case_results:
             all_pass = False
@@ -353,46 +760,68 @@ def run_vendor_benchmark(
             "vendor": target["vendor"],
             "model": target["model"],
             "compliance": target["compliance"],
+            "source": source,
+            "endpoint_type": endpoint_type,
             "pinbridge_version": __version__,
             "git_sha": git_sha,
             "tested_at": datetime.now().isoformat(timespec="seconds"),
+            "ablation_mode": ablation_mode,
             "elapsed_sec": elapsed,
             "all_pass": all_pass,
+            "burn_board_caught_rate": burn_board_caught_rate,
+            "burn_board_caught_rate_guarded": burn_board_caught_rate,
+            "burn_board_caught_rate_bare": bare_lethal_caught_rate,
+            "bare_lethal_conflict_caught_rate": bare_lethal_caught_rate,
+            "closed_loop_repair_pass_rate": agent_eval.get("closed_loop_repair_pass_rate") if agent_eval else None,
+            "closed_loop_repair_pass_rate_guarded": agent_eval.get("closed_loop_repair_pass_rate_guarded") if agent_eval else None,
+            "closed_loop_repair_pass_rate_bare": agent_eval.get("closed_loop_repair_pass_rate_bare") if agent_eval else None,
+            "hallucination_reduction_rate": deep_audit_eval.get("hallucination_reduction_rate") if deep_audit_eval else None,
             "cases": case_results,
             "agent_tool_calling_eval": agent_eval,
             "deep_audit_eval": deep_audit_eval,
+            "bare_oneshot_eval": bare_oneshot_eval,
         }
+        record = _sanitize_report_value(record, redact_hosts)
         (vdir / "result.json").write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
         rows.append(record)
 
-    # Merge with previously recorded results, distinguishing v0.3+/v0.4 strict anti-hallucination runs vs v0.1.0 legacy runs
+    # Merge with previously recorded results, distinguishing v0.3+/v0.4 strict runs vs v0.1.0 legacy runs.
     merged_by_pid: dict[str, dict[str, Any]] = {}
     for res_file in sorted(reports_dir.glob("*/result.json")):
         try:
             prev = json.loads(res_file.read_text(encoding="utf-8"))
-            if prev.get("provider_id") and prev.get("compliance") != "dev_only":
+            if prev.get("provider_id") and (prev.get("compliance") != "dev_only" or prev.get("source") == "relay"):
                 merged_by_pid[prev["provider_id"]] = prev
         except (OSError, json.JSONDecodeError):
             continue
     for r in rows:
-        if r.get("compliance") != "dev_only":
+        if r.get("compliance") != "dev_only" or r.get("source") == "relay":
             merged_by_pid[r["provider_id"]] = r
     all_rows = sorted(merged_by_pid.values(), key=lambda x: (not x.get("all_pass", False), x.get("provider_id", "")))
     current_rows = [
-        r for r in all_rows if str(r.get("pinbridge_version") or "").startswith(("0.3", "0.4"))
+        r for r in all_rows
+        if str(r.get("pinbridge_version") or "").startswith(("0.3", "0.4"))
+        and r.get("source") != "relay"
+        and r.get("compliance") != "dev_only"
     ]
-    legacy_rows = [r for r in all_rows if r not in current_rows]
+    relay_rows = [
+        r for r in all_rows
+        if str(r.get("pinbridge_version") or "").startswith(("0.3", "0.4"))
+        and r.get("source") == "relay"
+    ]
+    legacy_rows = [r for r in all_rows if r not in current_rows and r not in relay_rows]
 
     passed_current = sum(1 for r in current_rows if r.get("all_pass"))
     md = [
         "# PinBridge 多模型厂商反幻觉、深度拓扑审查与 Agent 评测报告",
         "",
-        f"> 更新时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | 当前代码版本：`v{__version__}` (`{git_sha}`) | v0.3+/v0.4 严格实测通过：**{passed_current} / {len(current_rows)}** | 神经符号防幻觉门禁消融：**{'PASS' if ablation['passed'] else 'FAIL'} ({ablation['hallucinations_blocked']}/3 幻觉拦截, {ablation['true_findings_kept']}/1 真实硬伤保留)**",
+        f"> 更新时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | 当前代码版本：`v{__version__}` (`{git_sha}`) | v0.3+/v0.4 严格实测通过：**{passed_current} / {len(current_rows)}** | 神经符号防幻觉门禁消融：**{'PASS' if ablation['passed'] else 'FAIL'} ({ablation['hallucinations_blocked']} 幻觉拦截 / {ablation['total_probes']} 探针, {ablation['true_findings_kept']} 真实硬伤保留)**",
         "> 主榜口径：仅收录 `v0.3.0+ / v0.4.0` 严苛实测结果——包含 **位号/GPIO 零幻觉核对 + 故障板安全禁令核对 + 真实多步 ReAct Tool-Calling 闭环 + 规则外深度拓扑审查**。",
+        f"> Relay 横评口径：{len(relay_rows)} 家 `source=relay` / `endpoint_type=relay_openai_compatible`（共享中转站端点，**不是独立厂商官方 API**，不计入上方官方主榜）。",
         "",
         "## 一、v0.3+ / v0.4 严苛反幻觉与多步 Agent 实测主榜",
         "",
-        "| 厂商 | 模型 | 评测版本 | 4 案例反幻觉 + Agent 总评 | ReAct Agent 工具调用闭环 | AI 深度拓扑审板 (Gate 1–3) | 耗时(s) |",
+        "| 厂商 | 模型 | 评测版本 | 4 案例反幻觉 + Agent 总评 | ReAct Agent 工具调用闭环 | AI 深度拓扑审板 (Gate 1–4) | 耗时(s) |",
         "|---|---|---|---|---|---|---|",
     ]
     for r in current_rows:
@@ -400,7 +829,7 @@ def run_vendor_benchmark(
         ag = r.get("agent_tool_calling_eval")
         if isinstance(ag, dict):
             ag_txt = (
-                f"{'PASS' if ag.get('passed') else 'FAIL'} · {ag.get('steps_count')} 步 · 护栏 {ag.get('guardrails_triggered')} 次"
+                f"{'PASS' if ag.get('passed') else 'FAIL'} · 闭环通过率 {ag.get('closed_loop_repair_pass_rate') if ag.get('closed_loop_repair_pass_rate') is not None else '—'} · 护栏 {ag.get('guardrails_triggered')} 次"
             )
         else:
             ag_txt = "—"
@@ -417,10 +846,33 @@ def run_vendor_benchmark(
     if not current_rows:
         md.append("| （暂未运行 v0.4 评测） | — | — | — | 请运行 `pinbridge eval` | — | — |")
 
+    def _fmt_rate(v: Any) -> str:
+        return "—" if v is None else f"{float(v):.2f}"
+
     md.extend(
         [
             "",
-            "## 二、v0.4.0 神经符号 Gate 1–3 防幻觉门禁消融实测（100% 确定性可复现；Gate 4 为附加护栏，未纳入本次消融）",
+            "## 二、Relay 多模型横评（source=relay · endpoint_type=relay_openai_compatible，非独立厂商官方 API）",
+            "",
+            "| 厂商 | 模型 | 来源/端点类型 | 烧板拦截 (Guarded/Bare) | 闭环修复通过率 (Guarded/Bare) | 幻觉降低率 | 总评 | 耗时(s) |",
+            "|---|---|---|---|---|---|---|---|",
+        ]
+    )
+    for r in relay_rows:
+        ag = r.get("agent_tool_calling_eval") or {}
+        md.append(
+            f"| {r['vendor']} | `{r['model']}` | `{r.get('source', 'relay')}` / `{r.get('endpoint_type', 'relay_openai_compatible')}` | "
+            f"{_fmt_rate(r.get('burn_board_caught_rate_guarded', r.get('burn_board_caught_rate')))} / {_fmt_rate(r.get('burn_board_caught_rate_bare'))} | "
+            f"{_fmt_rate(r.get('closed_loop_repair_pass_rate_guarded', ag.get('closed_loop_repair_pass_rate_guarded')))} / {_fmt_rate(r.get('closed_loop_repair_pass_rate_bare', ag.get('closed_loop_repair_pass_rate_bare')))} | "
+            f"{_fmt_rate(r.get('hallucination_reduction_rate'))} | {'PASS' if r.get('all_pass') else 'FAIL'} | {r.get('elapsed_sec', '-')} |"
+        )
+    if not relay_rows:
+        md.append("| （暂无 relay 横评记录） | — | — | — | — | — | — | — |")
+
+    md.extend(
+        [
+            "",
+            "## 三、神经符号 Gate 1–4 防幻觉门禁消融实测（100% 确定性可复现）",
             "",
             "| 消融测试项 | 结果 | 说明 |",
             "|---|---|---|",
@@ -433,7 +885,7 @@ def run_vendor_benchmark(
         md.extend(
             [
                 "",
-                "## 三、附录：早期 v0.1.0 多厂商 API 连通性历史记录（不计入主榜总评）",
+                "## 四、附录：早期 v0.1.0 多厂商 API 连通性历史记录（不计入主榜总评）",
                 "",
                 "| 厂商 | 模型 | 历史版本 | 连通性记录 | 耗时(s) |",
                 "|---|---|---|---|---|",
@@ -444,15 +896,18 @@ def run_vendor_benchmark(
                 f"| {r['vendor']} | `{r['model']}` | `0.1.0 (历史连通)` | {'连通' if r.get('all_pass') else '失败'} | {r.get('elapsed_sec', '-')} |"
             )
 
-    (reports_dir / "summary.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    summary_text = _sanitize_report_value("\n".join(md) + "\n")
+    (reports_dir / "summary.md").write_text(summary_text, encoding="utf-8")
     return {
         "pinbridge_version": __version__,
         "git_sha": git_sha,
         "guardrail_ablation": ablation,
+        "ablation_mode": ablation_mode,
         "tested_vendors": len(rows),
         "passed_vendors": sum(1 for r in rows if r["all_pass"]),
         "leaderboard_total": len(current_rows),
         "leaderboard_passed": passed_current,
+        "relay_count": len(relay_rows),
         "legacy_count": len(legacy_rows),
         "rows": rows,
     }

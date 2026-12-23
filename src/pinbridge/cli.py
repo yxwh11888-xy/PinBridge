@@ -184,10 +184,14 @@ def migrate(
 def eval_models(
     vendors: str = typer.Option("", "--vendors", help="逗号分隔厂商ID；留空则评测所有已配置 Key 的厂商"),
     compile_fw: bool = typer.Option(False, "--compile", help="同时执行 PlatformIO 真编译验证"),
+    ablation: str = typer.Option("guarded", "--ablation", help="bare|guarded|both（默认 guarded 保持向后兼容；both 同时跑裸模型与护栏对照）"),
 ) -> None:
     """运行多模型厂商同版本同集自动化兼容性评测。"""
+    if ablation not in ("guarded", "bare", "both"):
+        console.print("[bold red]--ablation 仅支持 guarded | bare | both[/bold red]")
+        raise typer.Exit(code=2)
     vlist = [v.strip() for v in vendors.split(",") if v.strip()] or None
-    res = run_vendor_benchmark(provider_ids=vlist, run_compile=compile_fw)
+    res = run_vendor_benchmark(provider_ids=vlist, run_compile=compile_fw, ablation_mode=ablation)
     console.print_json(json.dumps(res, ensure_ascii=False, indent=2))
 
 

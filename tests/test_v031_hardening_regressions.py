@@ -507,11 +507,15 @@ def test_v040_deep_audit_cli_mcp_followup_skill_and_ablation(monkeypatch: pytest
     assert "engineer_checklists.md" in skill_text
     assert "real_board_casebook.md" in skill_text
 
-    # 2. Deterministic Gate 1/2/3 anti-hallucination ablation passes 100%
+    # 2. Deterministic Gate 1/2/3/4 anti-hallucination ablation passes 100%
     abl = run_guardrail_ablation_suite()
     assert abl["passed"] is True
-    assert abl["hallucinations_blocked"] == 3
+    assert abl["hallucinations_blocked"] == 5
+    assert abl["gate4_blocked"] == 2
+    assert abl["total_probes"] == 6
     assert abl["true_findings_kept"] == 1
+    assert len(abl["checks"]) == 5
+    assert all(c["passed"] for c in abl["checks"])
 
     # 3. Mock LLM for MCP pinbridge_deep_audit + CLI deep-audit + Studio multi-turn C-tier follow-up
     monkeypatch.setattr(
