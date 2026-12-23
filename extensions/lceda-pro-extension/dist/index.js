@@ -133,7 +133,7 @@
       '• 17 款主流/国产 MCU + 20 项确定性硬规则（防炸板 / Type-C 5.1kΩ / 复位 / CH340 V3 / USB D+/D- / LDO / LED / 电容降额）\n' +
       '• 内置多步 ReAct 自主协同 Agent + AI 深度拓扑审查（4 道防幻觉门禁）+ AI 外设业务驱动合成与反审自愈闭环\n' +
       '• 开放式自然语言改板 ECO + 真机 SCH_Source* 自动改线写回\n' +
-      '• 本机串口自动探测 + 一键烧录 + 严格 I2C ACK 冒烟日志诊断\n' +
+      '• 本机串口自动探测 + 一键烧录 + 显式 ACK 校验冒烟日志诊断（任何 [FAIL] 即判失败）\n' +
       '• 14 工具标准 MCP Server + 三文档 SKILL 生态包\n\n' +
       '使用前请先双击「PinBridge-一键启动.bat」启动本地工作台（http://127.0.0.1:8765）。\n' +
       '开源仓库：https://github.com/yxwh11888-xy/PinBridge';

@@ -33,6 +33,9 @@ class PeripheralBinding(BaseModel):
     signal_to_net: dict[str, str] = Field(default_factory=dict)
     i2c_address: str | None = None
     notes: str = ""
+    bus_instance: str | None = None
+    bus_remap: str | None = None
+    signal_roles: dict[str, str] = Field(default_factory=dict)
 
 
 class SemanticNetlistIR(BaseModel):
@@ -48,6 +51,7 @@ class SemanticNetlistIR(BaseModel):
     pcb_board_size_mm: tuple[float, float] | None = None
     test_points: list[dict[str, Any]] = Field(default_factory=list)
     parse_warnings: list[str] = Field(default_factory=list)
+    migration_metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class EcoAction(BaseModel):

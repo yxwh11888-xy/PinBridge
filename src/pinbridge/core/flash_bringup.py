@@ -208,8 +208,14 @@ def build_flash_plan(
 
     tools = detect_flash_tools()
     ports = list_serial_ports()
+    is_parse_only = bool(chip and chip.get("parse_only"))
+    image_flash_policy: dict[str, Any] | None = None
 
-    if is_non_mcu_board:
+    if is_parse_only:
+        pio_cmd = f"—（{chip_id} parse-only：禁止编译与生成上传脚本）"
+        raw_cmd = "—"
+        boot_tip = f"{chip_id} 当前仅支持解析/审板（parse-only），未校准编译与烧录参数，已拒绝生成可执行上传计划。"
+    elif is_non_mcu_board:
         pio_cmd = "—（独立扩展板 / 接口子板无主控 MCU，无需烧录固件）"
         raw_cmd = "—"
         boot_tip = "当前图纸为独立扩展板/外部模块底板，已完成板级 Type-C CC、LDO 耐压、LED 限流与电容降额体检；上电前请先用万用表通断档确认 VBUS/3V3 与 GND 无短路。"
@@ -220,8 +226,22 @@ def build_flash_plan(
             else ("esp32c3" if "C3" in chip_id else ("esp32c6" if "C6" in chip_id else ("esp8266" if "8266" in chip_id else "esp32")))
         )
         pio_cmd = f"pio run -d \"{fw_path}\" -t upload --upload-port {port_str}"
-        raw_cmd = f"esptool --chip {esptool_chip} --port {port_str} --baud 460800 write_flash -z 0x0 firmware.bin"
-        boot_tip = "若无自动下载电路：按住 BOOT(GPIO0) → 短按 RESET(EN) → 松开 BOOT，即可进入下载模式。"
+        raw_cmd = (
+            f"esptool --chip {esptool_chip} --port {port_str} --baud 460800 write_flash @flash_args "
+            "（单 app firmware.bin 偏移以构建 flash_args/分区表为准；仅 merged 镜像见 image_flash_policy）"
+        )
+        if "C3" in chip_id:
+            boot_tip = "ESP32-C3 下载模式：按住 BOOT(GPIO9) → 短按 RESET(EN) → 松开 BOOT，并确保 GPIO8=1（GPIO9=0 且 GPIO8=1 才进入下载）。"
+        else:
+            boot_tip = "若无自动下载电路：按住 BOOT(GPIO0) → 短按 RESET(EN) → 松开 BOOT，即可进入下载模式。"
+        image_flash_policy = {
+            "note": "PlatformIO firmware.bin is an application image; use build metadata/partition offsets and never hardcode offset zero for single app images. Only firmware-merged.bin (merged image) may be flashed at offset zero.",
+            "app_image": {
+                "filename": "firmware.bin",
+                "offset_source": ".pio/build/<env>/flash_args or partition table (not hardcoded)",
+            },
+            "merged_image": {"filename": "firmware-merged.bin", "offset": "0x0"},
+        }
     elif fam == "stm32":
         pio_cmd = f"pio run -d \"{fw_path}\" -t upload"
         raw_cmd = "STM32_Programmer_CLI -c port=SWD -w firmware.bin 0x08000000 -v -rst"
@@ -236,14 +256,14 @@ def build_flash_plan(
         boot_tip = "按住 BOOTSEL 键插入 USB，将生成的 firmware.uf2 直接拖入弹出的 RPI-RP2 U 盘即可完成烧录。"
     elif fam == "nrf52":
         pio_cmd = f"pio run -d \"{fw_path}\" -t upload --upload-port {port_str}"
-        raw_cmd = "adafruit-nrfutil dfu serial --package firmware.zip --port COMx --baudrate 115200  (或双击 RESET 进入 UF2 拖入 firmware.uf2)"
+        raw_cmd = f"adafruit-nrfutil dfu serial --package firmware.zip --port {port_str} --baudrate 115200  (或双击 RESET 进入 UF2 拖入 firmware.uf2)"
         boot_tip = "nRF52840 使用 Adafruit UF2 Bootloader：双击 RESET 进入 UF2 盘拖入 firmware.uf2；也可用 adafruit-nrfutil DFU 或 SWD 调试器烧录（未做硬件编译验证）。"
     else:
         pio_cmd = f"pio run -d \"{fw_path}\" -t upload --upload-port {port_str}"
         raw_cmd = f"pio run -t upload --upload-port {port_str}"
         boot_tip = "确认供电电压 3.3V/5V 与串口波特率 115200bps 匹配后执行烧录。"
 
-    gate_blocked = bool(check_report and not check_report.passed)
+    gate_blocked = bool(check_report and not check_report.passed) or is_parse_only
     return {
         "project_name": ir.project_name,
         "mcu_chip": ir.mcu_chip,
@@ -251,12 +271,15 @@ def build_flash_plan(
         "pio_board": pio_board,
         "target_port": port_str,
         "gate_blocked": gate_blocked,
+        "blocked": gate_blocked,
+        "parse_only": is_parse_only,
+        "image_flash_policy": image_flash_policy,
         "flash_health": (check_report.flash_health if check_report else {}),
         "detected_ports": ports,
         "detected_tools": tools,
         "pio_upload_cmd": pio_cmd,
         "native_flash_cmd": raw_cmd,
-        "monitor_cmd": f"pio device monitor --port {port_str} --baud 115200",
+        "monitor_cmd": "—" if is_parse_only else f"pio device monitor --port {port_str} --baud 115200",
         "boot_entry_tip": boot_tip,
     }
 
@@ -439,17 +462,26 @@ def parse_bringup_serial_log(ir: SemanticNetlistIR, raw_log: str) -> dict[str, A
         "OFFLINE",
     )
     _i2c_ack_after_re = re.compile(
-        r"\b0x([0-9a-fA-F]{2})\b[^\r\n]{0,48}?(?:\bACK\b|\bONLINE\b|\bDETECTED\b|\bRESPOND(?:ED|ING)?\b|\bFOUND\b)",
+        r"\b0x([0-9a-fA-F]{2})\b[^\r\n]{0,48}?(?:\bACK\b|\bONLINE\b|\bDETECTED\b|\bRESPOND(?:ED|ING)?\b|\bACKNOWLEDGED\b)",
         re.IGNORECASE,
     )
     _i2c_ack_before_re = re.compile(
-        r"(?:\bI2C\b[^\r\n]{0,24}?(?:\bACK\b|\bFOUND\b|\bDETECTED\b|\bONLINE\b|\bSCAN\b)|\b(?:ACK|ONLINE|DETECTED)\b)[^\r\n]{0,36}?\b0x([0-9a-fA-F]{2})\b",
+        r"(?:\bI2C\b[^\r\n]{0,24}?(?:\bACK\b|\bDETECTED\b|\bONLINE\b)|\b(?:ACK|ONLINE|DETECTED|ACKNOWLEDGED)\b)[^\r\n]{0,36}?\b0x([0-9a-fA-F]{2})\b",
         re.IGNORECASE,
     )
     for raw_ln in text.splitlines():
         up_ln = raw_ln.upper()
         if "[FAIL]" in up_ln:
             fail_lines.append(raw_ln)
+            if not any(tok in up_ln for tok in ("I2C", "0X", "NACK", "SDA", "SCL")):
+                diagnostics.append(
+                    {
+                        "code": "BRINGUP-FAIL-LINE",
+                        "severity": "CRITICAL",
+                        "title": f"串口冒烟日志出现非 I2C 失败项：{raw_ln.strip()[:120]}",
+                        "root_cause": "固件自检或外设初始化明确报告失败（[FAIL]），必须修复后重新烧录验证，不得放行。",
+                    }
+                )
         if "[PASS]" in up_ln:
             pass_lines.append(raw_ln)
         if any(t in up_ln for t in _neg_tokens):
@@ -509,6 +541,7 @@ def parse_bringup_serial_log(ir: SemanticNetlistIR, raw_log: str) -> dict[str, A
         bool(text.strip())
         and crit_cnt == 0
         and missing_cnt == 0
+        and len(fail_lines) == 0
         and (len(pass_lines) > 0 or (boot_banner_ok and len(expected_i2c) == 0))
     )
 
@@ -558,9 +591,10 @@ def _boot_banner_for_ir(ir: SemanticNetlistIR) -> str:
 def make_demo_bringup_log(ir: SemanticNetlistIR, inject_fault: bool = False) -> str:
     """Create a realistic 115200bps smoke-test serial log tailored to the current board's real peripherals."""
     lines = [
+        "[SYNTHETIC DEMO LOG] PinBridge simulated serial output — NOT real hardware measurement",
         _boot_banner_for_ir(ir),
         f"=== PinBridge Bring-Up Smoke Test :: {ir.project_name} ({ir.mcu_chip}) ===",
-        "[PASS] MCU Clock & 3V3 Supply Rail Stable (3.29V)",
+        "[PASS] MCU Clock & 3V3 Supply Rail Stable (3.29V synthetic placeholder)",
     ]
     if inject_fault:
         lines.append("Brownout detector was triggered")

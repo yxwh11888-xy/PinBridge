@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from pinbridge.agents.firmware_gen import _NRF_FEATHER_PIN_MAP, _NRF_FEATHER_PIN_REVERSE
 from pinbridge.core.chips import ChipRegistry, normalize_family
 from pinbridge.core.models import (
     FirmwareAuditIssue,
@@ -83,6 +84,9 @@ def _normalize_fw_pin(raw: str, chip_family: str, chip_pins: dict[str, Any]) -> 
     if m_nrf:
         cand = f"P{int(m_nrf.group(1))}.{int(m_nrf.group(2)):02d}"
         return cand if (not chip_pins or cand in chip_pins) else None
+    if chip_family == "nrf52" and re.match(r"^D\d+$", tok):
+        canon = _NRF_FEATHER_PIN_REVERSE.get(tok)
+        return canon if (canon and (not chip_pins or canon in chip_pins)) else None
     if tok.startswith("GPIO_NUM_"):
         tok = "GPIO" + tok[len("GPIO_NUM_") :]
     elif tok.startswith("IO") and tok[2:].isdigit():
@@ -392,7 +396,8 @@ def audit_firmware_against_schematic(
             else:
                 m_true_nrf = re.match(r"^P(\d+)\.(\d+)$", true_pin)
                 if chip_family == "nrf52" and m_true_nrf:
-                    pin_num_val = str(int(m_true_nrf.group(1)) * 32 + int(m_true_nrf.group(2)))
+                    canon_pin = f"P{int(m_true_nrf.group(1))}.{int(m_true_nrf.group(2)):02d}"
+                    pin_num_val = _NRF_FEATHER_PIN_MAP.get(canon_pin, str(int(m_true_nrf.group(1)) * 32 + int(m_true_nrf.group(2))))
                 else:
                     pin_num_val = re.sub(r"^(?:GPIO|GP)", "", true_pin)
                 suggested = f"#define {sym} {pin_num_val}" if sym.isidentifier() else f"改为 {true_pin}"

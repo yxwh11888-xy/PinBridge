@@ -46,6 +46,7 @@ def _fault_impact(code: str) -> str:
         "PB-CH340-V3-018": "CH340/CH343 的 V3 引脚供电配置错误，可能烧毁芯片或无法枚举 USB。",
         "PB-USB-DPDM-019": "USB D+/D- 差分极性接反，主机无法识别设备。",
         "PB-BOOT0-FLOAT-020": "BOOT0 悬空未下拉，上电启动模式不确定。",
+        "PB-AF-021": "I2C/SPI 引脚未匹配同一外设实例的复用角色（或混用原子重映射组合），总线无法按预期工作。",
     }
     return mapping.get(code, "存在电气或烧录约束冲突，直接制板存在功能失效风险。")
 

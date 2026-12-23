@@ -114,6 +114,42 @@ def _parse_ohms(val_str: str) -> float | None:
     return num
 
 
+def _resistor_ohms(comp: Any) -> float | None:
+    """Parse a resistor value (value field first, then DeviceName fallback) treating DNP/empty/NC as unpopulated."""
+    for raw in (getattr(comp, "value", "") or "", getattr(comp, "device_name", "") or ""):
+        val_s = raw.strip()
+        if not val_s:
+            continue
+        val_up = val_s.upper()
+        if any(tok in val_up for tok in ("DNP", "DNI", "NOT_MOUNT", "NO_FIT", "EMPTY")) or val_up in ("NC", "NM"):
+            return None
+        ohms = _parse_ohms(val_s)
+        if ohms is not None:
+            return ohms
+    return None
+
+
+def _parse_ldo_fixed_output(dev_u: str) -> float | None:
+    """Extract fixed output voltage from common LDO part numbers (AP2112K-1.8, AMS1117-3.3, XC6206P332, ME6211C33)."""
+    u = (dev_u or "").upper()
+    m = re.search(r"[-_](\d+(?:\.\d+)?)V?(?:$|[-_/])", u)
+    if m:
+        v = float(m.group(1))
+        if 0.8 <= v <= 6.0:
+            return v
+    m = re.search(r"P(\d)(\d)2", u)
+    if m:
+        v = float(f"{m.group(1)}.{m.group(2)}")
+        if 0.8 <= v <= 6.0:
+            return v
+    m = re.search(r"(?:C|K)(\d{2})(?:M|$|[-_/])", u)
+    if m:
+        v = float(f"{m.group(1)[0]}.{m.group(1)[1]}")
+        if 0.8 <= v <= 6.0:
+            return v
+    return None
+
+
 def _is_power_net(net: str, extra_vdd_nets: set[str] | None = None) -> bool:
     if extra_vdd_nets and net in extra_vdd_nets:
         return True
@@ -192,6 +228,7 @@ def _pick_safe_replacement_pin(
     symbol_pins: set[str] | None = None,
 ) -> str | None:
     pins_spec: dict[str, Any] = chip_data.get("pins", {})
+    req = required_func.upper()
     # Prefer pins already present on the schematic symbol first
     ordered_pins = list(pins_spec.items())
     if symbol_pins:
@@ -203,10 +240,28 @@ def _pick_safe_replacement_pin(
             continue
         if spec.get("strapping"):
             continue
+        max_ma = spec.get("max_ma")
+        if isinstance(max_ma, (int, float)) and not isinstance(max_ma, bool) and max_ma <= 5:
+            continue
+        notes = str(spec.get("notes") or "")
+        if re.search(r"(禁止|上限|后备|弱电流)", notes):
+            continue
         funcs = [f.upper() for f in spec.get("functions", [])]
         if any(f in ("USB_DN", "USB_DP", "UART0_TX", "UART0_RX", "SWDIO", "SWCLK") for f in funcs):
             continue
-        if required_func.upper() in funcs or "GPIO" in funcs:
+        if req == "GPIO":
+            if "GPIO" in funcs:
+                return pin_name
+        elif req == "I2C":
+            if "I2C" in funcs:
+                return pin_name
+        elif req == "SPI":
+            if "SPI" in funcs:
+                return pin_name
+        elif req == "UART":
+            if "UART" in funcs:
+                return pin_name
+        elif req in funcs:
             return pin_name
     return None
 
@@ -235,6 +290,7 @@ def _audit_board_level_feasibility(
                     active_cc_ic_nets.add(np)
 
     usbc_cc_status = "na"
+    usbc_cc_role = "unknown"
     usbc_connectors: list[str] = []
     for comp in ir.components:
         dev_u = comp.device_name.upper()
@@ -252,7 +308,7 @@ def _audit_board_level_feasibility(
         cc_nets_seen: list[tuple[str, str]] = []
         missing_cc: list[tuple[str, str]] = []
         bad_cc_details: list[str] = []
-        comp_by_desig = {c.designator: c for c in ir.components}
+        pin_roles: list[str] = []
         for cp in sorted(cc_pins):
             cnet = comp.pins.get(cp, "")
             if not cnet or cnet.upper().startswith("NC"):
@@ -264,34 +320,58 @@ def _audit_board_level_feasibility(
                 continue
             cc_nets_seen.append((cp, cnet))
             if cnet in active_cc_ic_nets:
+                pin_roles.append("active_pd")
                 continue
-            _, pulldowns, _ = _find_pull_resistors(ir, cnet, extra_vdd_nets=vdd_nets)
-            if not pulldowns:
-                missing_cc.append((cp, cnet))
+            rd_entries: list[tuple[str, float | None, str]] = []
+            rp_entries: list[tuple[str, float | None, str, str]] = []
+            for r_comp in ir.components:
+                if r_comp.role != "resistor":
+                    continue
+                r_vals = [n for n in r_comp.pins.values() if n]
+                if cnet not in r_vals:
+                    continue
+                ohms = _resistor_ohms(r_comp)
+                val_s = (r_comp.value or "").strip()
+                for other_net in r_vals:
+                    if other_net == cnet:
+                        continue
+                    if _is_gnd_net(other_net):
+                        rd_entries.append((r_comp.designator, ohms, val_s))
+                    elif _is_5v_net(other_net) or _is_power_net(other_net, vdd_nets):
+                        rp_entries.append((r_comp.designator, ohms, val_s, other_net))
+            rd_ohms = [o for _, o, _ in rd_entries if o is not None and o > 0]
+            has_short_rd = any(o is not None and o < 100.0 for _, o, _ in rd_entries)
+            eff_rd = (1.0 / sum(1.0 / o for o in rd_ohms)) if rd_ohms else None
+            rd_ok = eff_rd is not None and 4500.0 <= eff_rd <= 5600.0 and not has_short_rd
+            rp_ohms = [o for _, o, _, _ in rp_entries if o is not None and 8000.0 <= o <= 80000.0]
+            source_ok = not rd_entries and bool(rp_ohms)
+            if rd_ok:
+                pin_roles.append("sink")
+            elif source_ok:
+                pin_roles.append("source")
             else:
-                # Verify pulldown resistor value is in USB-C Rd range (4.5kΩ..5.6kΩ).
-                # NEVER silently pass empty / DNP / NC / unparseable values, and NEVER let a valid Rd mask a parallel 0Ω short!
-                has_valid_rd = False
-                has_short_rd = False
-                bad_vals: list[str] = []
-                for rd_des in pulldowns:
-                    rc = comp_by_desig.get(rd_des)
-                    val_s = ((rc.value if rc else "") or "").strip()
-                    val_up = val_s.upper()
-                    is_dnp = (not val_s) or any(tok in val_up for tok in ("DNP", "DNI", "NC", "NM", "NOT_MOUNT", "NO_FIT", "EMPTY"))
-                    ohms = None if is_dnp else _parse_ohms(val_s)
-                    if ohms is not None and 4500.0 <= ohms <= 5600.0:
-                        has_valid_rd = True
-                    elif ohms is not None and ohms < 100.0:
-                        has_short_rd = True
-                        bad_vals.append(f"{rd_des}={val_s}(短路)")
-                    else:
-                        bad_vals.append(f"{rd_des}={val_s or '空值/未标阻值'}")
-                if not has_valid_rd or has_short_rd:
-                    missing_cc.append((cp, cnet))
-                    bad_cc_details.append(f"{cp}({cnet}) 下拉阻值异常({', '.join(bad_vals)}，规范须为独立 5.1kΩ)")
+                missing_cc.append((cp, cnet))
+                if has_short_rd:
+                    bad_cc_details.append(f"{cp}({cnet}) 对地短路(<100Ω)")
+                elif eff_rd is not None:
+                    bad_cc_details.append(f"{cp}({cnet}) 并联等效 Rd={eff_rd:.0f}Ω 不合规（Sink 须为独立 5.1kΩ）")
+                elif rp_entries and not rd_entries:
+                    bad_cc_details.append(f"{cp}({cnet}) 上拉阻值非 56k/22k/10k 规范范围")
+                elif rd_entries:
+                    vals_desc = ", ".join(f"{d}={v or '空值/未标阻值'}" for d, _, v in rd_entries)
+                    bad_cc_details.append(f"{cp}({cnet}) 下拉阻值异常({vals_desc}，规范须为独立 5.1kΩ)")
+                else:
+                    bad_cc_details.append(f"{cp}({cnet}) 无合规对地 Rd 下拉")
+        if pin_roles and all(r == "source" for r in pin_roles):
+            # Fixed Source (Rp pull-up on both CC pins) must NOT be asked to add Sink Rd.
+            if usbc_cc_status in ("na", "ok"):
+                usbc_cc_status = "source_ok"
+                usbc_cc_role = "source"
+            continue
         if missing_cc:
             usbc_cc_status = "missing_5k1"
+            if usbc_cc_role == "unknown":
+                usbc_cc_role = "sink"
             miss_desc = ", ".join(f"{p}({n})" for p, n in missing_cc)
             extra_reason = f"（异常明细：{'; '.join(bad_cc_details)}）" if bad_cc_details else ""
             first_eco: EcoAction | None = None
@@ -319,7 +399,7 @@ def _audit_board_level_feasibility(
                     mcu_pin=None,
                     net_name=missing_cc[0][1],
                     detail=f"检测到 Type-C 接口 {comp.designator} 的 {miss_desc} 未接合规对地 5.1kΩ 下拉电阻{extra_reason}。使用双头 C-to-C 数据线接电脑或 PD 充电器时，供电端无法识别受电设备（Rd），板卡将输出 0V 完全无法通电！",
-                    datasheet_ref="USB Type-C Spec R2.1 §4.5.1 (UFP Sink Rd = 5.1kΩ ±1% independently on CC1 & CC2)",
+                    datasheet_ref="USB Type-C Spec R2.1 §4.5.1 (UFP Sink Rd = 5.1kΩ ±1% independently on CC1 & CC2; parallel Rd invalid)",
                     suggested_eco=first_eco,
                 )
             )
@@ -339,9 +419,11 @@ def _audit_board_level_feasibility(
             )
         elif usbc_cc_status == "na":
             usbc_cc_status = "ok"
+            usbc_cc_role = "sink"
 
-    # Rule 13: LDO / Regulator Input Over-Voltage & Dropout Feasibility Check
+    # Rule 13: LDO / Regulator Input Over-Voltage, Dropout, Fixed-Output & EN Bias Check
     ldos_checked = 0
+    ldo_checks: list[dict[str, Any]] = []
     for comp in ir.components:
         dev_u = comp.device_name.upper()
         matched_spec = next((sp for sp in _LDO_SPECS if sp[0] in dev_u), None)
@@ -351,9 +433,15 @@ def _audit_board_level_feasibility(
         tok, vin_max, dropout, vout_hint = matched_spec
         vin_net = next((n for p, n in comp.pins.items() if p.upper() in ("VIN", "IN", "VI", "VDD_IN")), "")
         vout_net = next((n for p, n in comp.pins.items() if p.upper() in ("VOUT", "OUT", "VO")), "")
+        en_pin = next((p for p in comp.pins if p.upper() in ("EN", "ENABLE", "SHDN", "CE")), None)
+        en_net = comp.pins.get(en_pin, "") if en_pin else None
         v_in = _parse_rail_voltage(vin_net)
-        v_out = _parse_rail_voltage(vout_net) or vout_hint or (3.3 if ("3.3" in dev_u or "33" in dev_u) else None)
+        vout_net_v = _parse_rail_voltage(vout_net)
+        fixed_out = _parse_ldo_fixed_output(dev_u)
+        v_out = vout_net_v or fixed_out or vout_hint or (3.3 if ("3.3" in dev_u or "33" in dev_u) else None)
+        ldo_status = "ok"
         if v_in is not None and v_in > vin_max:
+            ldo_status = "overvoltage"
             conflicts.append(
                 ConflictItem(
                     code="PB-LDO-VIN-013",
@@ -366,6 +454,7 @@ def _audit_board_level_feasibility(
                 )
             )
         elif v_in is not None and v_out is not None and v_in < (v_out + dropout - 0.05):
+            ldo_status = "dropout"
             conflicts.append(
                 ConflictItem(
                     code="PB-LDO-VIN-013",
@@ -377,6 +466,71 @@ def _audit_board_level_feasibility(
                     datasheet_ref=f"{tok} Dropout Voltage Spec (Vdo >= {dropout:g}V)",
                 )
             )
+        if fixed_out is not None and vout_net_v is not None and abs(vout_net_v - fixed_out) > 0.15:
+            ldo_status = "output_mismatch"
+            conflicts.append(
+                ConflictItem(
+                    code="PB-LDO-VIN-013",
+                    severity="CRITICAL",
+                    title=f"稳压芯片 {comp.designator}({comp.device_name}) 固定输出 {fixed_out:g}V 与输出网络 {vout_net} 标称 {vout_net_v:g}V 不符",
+                    designator=comp.designator,
+                    net_name=vout_net,
+                    detail=f"{comp.designator}({comp.device_name}) 为固定 {fixed_out:g}V 输出版本，但原理图将其 VOUT 接到标称 {vout_net_v:g}V 的网络 {vout_net}，无法得到所声称的电源电压！请更换为对应固定电压型号或改用可调版本并按分压电阻设定。",
+                    datasheet_ref=f"{tok} Fixed Output Voltage Option",
+                )
+            )
+        if en_pin is not None:
+            if not en_net or en_net.upper().startswith("NC"):
+                if ldo_status == "ok":
+                    ldo_status = "unknown"
+            elif _is_gnd_net(en_net):
+                ldo_status = "en_gnd"
+                conflicts.append(
+                    ConflictItem(
+                        code="PB-LDO-VIN-013",
+                        severity="CRITICAL",
+                        title=f"稳压芯片 {comp.designator}({comp.device_name}) 的 EN 引脚接地（LDO 永久关闭，无输出）",
+                        designator=comp.designator,
+                        net_name=en_net,
+                        detail=f"{comp.designator} 的使能脚 {en_pin} 直接接到地网络 {en_net}，LDO 将永久处于关断状态，输出轨无法建立！请将 EN 改接 VIN/上拉电阻或有效使能控制信号。",
+                        datasheet_ref=f"{tok} EN Pin Active-High Enable Requirement",
+                    )
+                )
+            else:
+                en_pullups, en_pulldowns, _ = _find_pull_resistors(ir, en_net, extra_vdd_nets=vdd_nets)
+                comp_lookup = {c.designator: c for c in ir.components}
+                strong_pd = [
+                    d for d in en_pulldowns if (rc := comp_lookup.get(d)) is None or (_resistor_ohms(rc) or 0.0) < 100_000.0
+                ]
+                en_is_power = _is_power_net(en_net, vdd_nets) or _is_5v_net(en_net)
+                if not (en_is_power or en_pullups) and strong_pd:
+                    ldo_status = "en_gnd"
+                    conflicts.append(
+                        ConflictItem(
+                            code="PB-LDO-VIN-013",
+                            severity="CRITICAL",
+                            title=f"稳压芯片 {comp.designator}({comp.device_name}) 的 EN 被强下拉到地（LDO 被关断）",
+                            designator=comp.designator,
+                            net_name=en_net,
+                            detail=f"{comp.designator} 的使能脚 {en_pin} 通过 {', '.join(strong_pd)} 强下拉到地且无上拉/驱动，LDO 上电默认关闭，输出轨无法建立！请改为上拉至 VIN/3V3 或接入有效使能信号。",
+                            datasheet_ref=f"{tok} EN Pin Active-High Enable Requirement",
+                        )
+                    )
+                elif ldo_status == "ok" and not en_is_power and not en_pullups:
+                    ldo_status = "unknown"
+        if (v_in is None or v_out is None or not vin_net or not vout_net) and ldo_status == "ok":
+            ldo_status = "unknown"
+        ldo_checks.append(
+            {
+                "designator": comp.designator,
+                "device": comp.device_name,
+                "vin_net": vin_net,
+                "vout_net": vout_net,
+                "en_net": en_net,
+                "fixed_vout": fixed_out,
+                "status": ldo_status,
+            }
+        )
 
     # Rule 14: Discrete LED Missing Current-Limiting Resistor / Over-Current Burn Audit
     leds_checked = 0
@@ -664,7 +818,9 @@ def _audit_board_level_feasibility(
     return eco_idx, {
         "usbc_connectors": usbc_connectors,
         "usbc_cc_status": usbc_cc_status,
+        "usbc_cc_role": usbc_cc_role,
         "ldos_checked": ldos_checked,
+        "ldo_checks": ldo_checks,
         "leds_checked": leds_checked,
         "caps_derate_checked": caps_derate_checked,
     }
@@ -763,6 +919,77 @@ def check_hardware_conflicts(
         for sig, mpin in pb.signal_to_mcu_pin.items():
             pin_usage[mpin].append((pb.designator, pb.bus_type, pb.signal_to_net.get(sig, ""), sig))
 
+    # Rule 0: Fixed-mux I2C/SPI alternate-function same-instance validation (when chip JSON provides bus_roles)
+    def _role_variants_for(chip_obj: dict[str, Any], bus_type: str, inst: str) -> list[dict[str, str]]:
+        raw = ((chip_obj.get("bus_remap_variants") or {}).get(bus_type) or {}).get(inst)
+        if not isinstance(raw, list):
+            return []
+        return [{str(k).upper(): str(v) for k, v in item.items()} for item in raw if isinstance(item, dict)]
+
+    fixed_mux_family = normalize_family(chip_data.get("family"))
+    if fixed_mux_family in ("stm32", "ch32v", "rp2040"):
+        for pb in ir.peripherals:
+            bt = str(pb.bus_type).upper()
+            if bt not in ("I2C", "SPI"):
+                continue
+            role_instances = (chip_data.get("bus_roles") or {}).get(bt) or {}
+            if not isinstance(role_instances, dict) or not role_instances:
+                continue
+            required_roles: list[tuple[str, str]] = []
+            for sig in pb.signal_to_mcu_pin:
+                su = sig.upper()
+                if bt == "I2C":
+                    if "SDA" in su:
+                        required_roles.append((sig, "SDA"))
+                    elif "SCL" in su:
+                        required_roles.append((sig, "SCL"))
+                else:
+                    if "SCLK" in su or "SCK" in su:
+                        required_roles.append((sig, "SCLK"))
+                    elif "MOSI" in su:
+                        required_roles.append((sig, "MOSI"))
+                    elif "MISO" in su:
+                        required_roles.append((sig, "MISO"))
+            if len(required_roles) < 2:
+                continue
+            matched_instance = False
+            for inst, roles in role_instances.items():
+                if not isinstance(roles, dict):
+                    continue
+                variants = _role_variants_for(chip_data, bt, inst)
+                if variants:
+                    for variant in variants:
+                        if all(
+                            variant.get(role) == pb.signal_to_mcu_pin.get(sig)
+                            for sig, role in required_roles
+                        ):
+                            matched_instance = True
+                            break
+                elif all(
+                    pb.signal_to_mcu_pin.get(sig) in [str(x) for x in roles.get(role, [])]
+                    for sig, role in required_roles
+                ):
+                    matched_instance = True
+                if matched_instance:
+                    break
+            if not matched_instance:
+                role_desc = ", ".join(f"{sig}→{role}" for sig, role in required_roles)
+                pin_desc = ", ".join(f"{sig}={pb.signal_to_mcu_pin.get(sig)}" for sig, _ in required_roles)
+                conflicts.append(
+                    ConflictItem(
+                        code="PB-AF-021",
+                        severity="CRITICAL",
+                        title=f"外设 {pb.designator} 的 {bt} 引脚未匹配目标芯片同一外设实例的复用角色（{pin_desc}）",
+                        designator=pb.designator,
+                        net_name=next(iter(pb.signal_to_net.values()), None),
+                        detail=(
+                            f"目标芯片 {ir.mcu_chip} 的 {bt} 外设要求同实例角色配对（{role_desc}，含原子重映射组合）；"
+                            f"当前原理图连线为 {pin_desc}，不在任何同一实例/重映射组合内。请改用数据手册同实例复用脚，避免角色错位。"
+                        ),
+                        datasheet_ref=ds_ref,
+                    )
+                )
+
     # Rule 1: Reserved / Flash / SWD / Input-Only pin misuse
     comp_role_by_desig = {c.designator: c.role for c in ir.components}
     comp_dev_by_desig = {c.designator: c.device_name for c in ir.components}
@@ -810,12 +1037,37 @@ def check_hardware_conflicts(
             )
 
         if spec.get("direction") == "input_only" and usages:
-            # Check if driven as output (PWM / WS2812 / SPI / I2C / I2S / UART)
-            output_usages = [u for u in usages if u[1] in ("PWM", "WS2812", "SPI", "I2C", "I2S", "UART")]
-            if output_usages:
-                desig, bus_t, unet, _ = output_usages[0]
+
+            def _usage_input_safe(usage: tuple[str, str, str, str]) -> bool:
+                u_desig, u_bus, u_net, u_sig = usage
+                bus_up = u_bus.upper()
+                sig_up = (u_sig or "").upper()
+                dev_up = (comp_dev_by_desig.get(u_desig) or "").upper()
+                if bus_up == "ADC":
+                    return True
+                if bus_up == "UART":
+                    # Device-side TXD/TX drives the MCU RX input: input-only pin is legal here.
+                    return ("TX" in sig_up and "RX" not in sig_up) or sig_up in ("TXD", "TX", "TXO", "UART_TX")
+                if bus_up in ("GPIO", "OTHER"):
+                    sig_net_blob = f"{sig_up} {u_net.upper()}"
+                    if any(
+                        tok in sig_net_blob
+                        for tok in ("KEY", "BTN", "BUTTON", "IRQ", "INT", "DET", "SENSE", "ECHO", "_IN", "IN_", "RX", "ADC")
+                    ):
+                        return True
+                    if any(
+                        tok in sig_net_blob
+                        for tok in ("OUT", "LED", "PWM", "EN", "CS", "DRV", "MOSI", "SCLK", "SDA", "SCL", "TX")
+                    ):
+                        return False
+                    return any(tok in dev_up for tok in ("KEY", "BTN", "BUTTON", "INPUT", "RECEIVER"))
+                return False
+
+            unsafe_usages = [u for u in usages if not _usage_input_safe(u)]
+            if unsafe_usages:
+                desig, bus_t, unet, _ = unsafe_usages[0]
                 # Distinguish true silicon input-only pins (e.g. ESP32 GPIO34-39, strapping=False)
-                # from Strapping pins that support digital output after boot (e.g. ESP32-S3 GPIO46 on QSPI/SPI/I2S).
+                # from Strapping pins that support digital output after boot.
                 is_strapping_soft_warn = bool(spec.get("strapping")) and bus_t in ("SPI", "I2S", "UART")
                 if is_strapping_soft_warn:
                     conflicts.append(
@@ -935,6 +1187,30 @@ def check_hardware_conflicts(
                     suggested_eco=eco,
                 )
             )
+
+    # Rule 2b: Strapping pin reused by a peripheral -> always emit a WARNING (post-boot usage is legal only if reset level is safe).
+    for mpin, net in mcu_comp.pins.items():
+        spec = pins_spec.get(mpin)
+        if not spec or not spec.get("strapping"):
+            continue
+        usages = pin_usage.get(mpin, [])
+        if not usages:
+            continue
+        if any(c.mcu_pin == mpin and c.code in ("PB-STRAP-001", "PB-STRAP-002", "PB-STRAP-WARN") for c in conflicts):
+            continue
+        desig, bus_t, unet, _ = usages[0]
+        conflicts.append(
+            ConflictItem(
+                code="PB-STRAP-WARN",
+                severity="WARNING",
+                title=f"Strapping 引脚 {mpin} 复用为 {bus_t} 外设（需确认上电复位电平）",
+                designator=desig,
+                mcu_pin=mpin,
+                net_name=unet or net,
+                detail=f"外设 {desig}({bus_t}) 使用了启动 Strapping 引脚 {mpin}（{spec.get('strapping_rule', '')}）。芯片上电复位后才进入用户功能，请确保外部电路在复位瞬间不将引脚拉到禁止电平。",
+                datasheet_ref=ds_ref,
+            )
+        )
 
     # Rule 3: I2C Bus missing or out-of-spec external pull-up resistors (valid range 1kΩ..20kΩ; reject 0Ω short & 1MΩ open!)
     checked_i2c_nets: set[str] = set()
@@ -1063,58 +1339,114 @@ def check_hardware_conflicts(
                 )
             )
 
-    # Rule 5: 5V / high-voltage domain mismatch (direct OR via pull-up resistor!)
+    # Rule 5: Absolute maximum / high-voltage domain mismatch (power pins, 5V-tolerant limits,
+    # direct rails, pull-ups, and resistive voltage dividers).
+    def _resistor_direct_edges(net_name: str) -> tuple[list[tuple[str, float, str, float]], list[tuple[str, float]]]:
+        top_edges: list[tuple[str, float, str, float]] = []
+        bottom_edges: list[tuple[str, float]] = []
+        for r_comp in ir.components:
+            if r_comp.role != "resistor":
+                continue
+            ohms = _resistor_ohms(r_comp)
+            if ohms is None or ohms <= 0:
+                continue
+            vals = [n for n in r_comp.pins.values() if n]
+            if net_name not in vals:
+                continue
+            for other in vals:
+                if other == net_name:
+                    continue
+                if _is_gnd_net(other):
+                    bottom_edges.append((r_comp.designator, ohms))
+                else:
+                    v_other = _parse_rail_voltage(other)
+                    if v_other is None and _is_5v_net(other):
+                        v_other = 5.0
+                    if v_other is not None and v_other > 0:
+                        top_edges.append((r_comp.designator, ohms, other, v_other))
+        return top_edges, bottom_edges
+
+    def _effective_pin_voltage(net_name: str) -> tuple[float | None, str]:
+        u_net = (net_name or "").upper()
+        analog_like = any(tok in u_net for tok in ("ADC", "SENSE", "DIV", "MON", "MEAS", "_FB", "FB_"))
+        v_direct = _parse_rail_voltage(net_name)
+        if analog_like and "VBAT" in u_net and v_direct is not None and 3.5 <= v_direct <= 3.8:
+            # VBAT_ADC_IN / SENSE nets are divided battery-sense names, not a direct 3.7V pin rail.
+            v_direct = None
+        if v_direct is None and _is_5v_net(net_name):
+            v_direct = 5.0
+        if v_direct is not None:
+            return v_direct, f"直接连接 {net_name}（≈{v_direct:g}V）"
+        top_edges, bottom_edges = _resistor_direct_edges(net_name)
+        if top_edges and bottom_edges:
+            rail_v = max(v for _, _, _, v in top_edges)
+            top_same = [ohms for _, ohms, _, v in top_edges if abs(v - rail_v) < 1e-6]
+            r_top_eq = 1.0 / sum(1.0 / ohms for ohms in top_same)
+            r_bot_eq = 1.0 / sum(1.0 / ohms for _, ohms in bottom_edges)
+            v_eff = rail_v * r_bot_eq / (r_top_eq + r_bot_eq)
+            return v_eff, (
+                f"电阻分压 {rail_v:g}V → {v_eff:.2f}V（上拉等效 {r_top_eq:.4g}Ω / 下拉等效 {r_bot_eq:.4g}Ω）"
+            )
+        if top_edges:
+            rail_v = max(v for _, _, _, v in top_edges)
+            return rail_v, f"经上拉电阻接至 {rail_v:g}V 高电压轨"
+        return None, ""
+
+    vdd_max_val = float(chip_data.get("vdd_max", 3.6))
     for mpin, net in mcu_comp.pins.items():
         spec = pins_spec.get(mpin)
-        if not spec or spec.get("five_volt_tolerant", False) or spec.get("direction") == "power":
+        if not spec or not net or net.upper().startswith("NC"):
             continue
-        if _is_5v_net(net):
-            conflicts.append(
-                ConflictItem(
-                    code="PB-VOLT-005",
-                    severity="CRITICAL",
-                    title=f"非 5V 耐压引脚 {mpin} 直连高电压电源/信号域（高危烧芯片）",
-                    designator=ir.mcu_designator,
-                    mcu_pin=mpin,
-                    net_name=net,
-                    detail=f"{ir.mcu_chip} 引脚 {mpin} 最大耐压 {chip_data.get('vdd_max', 3.6)}V，严禁直连 {net}！",
-                    datasheet_ref=ds_ref,
+        direction = spec.get("direction")
+        is_power_pin = direction == "power"
+        is_tolerant = bool(spec.get("five_volt_tolerant", False))
+        limit = vdd_max_val if is_power_pin else (max(vdd_max_val, 5.5) if is_tolerant else vdd_max_val)
+        v_eff, v_desc = _effective_pin_voltage(net)
+        if v_eff is None or v_eff <= limit + 0.05:
+            continue
+        top_edges, bottom_edges = _resistor_direct_edges(net)
+        hv_pullups = [(d, rail) for d, _o, rail, v in top_edges if v > limit + 0.05]
+        first_hv_eco: EcoAction | None = None
+        if hv_pullups and not is_power_pin:
+            for res_desig, hv_rail in hv_pullups:
+                rc = comp_map_all.get(res_desig)
+                hv_pin = next((pk for pk, pn in (rc.pins.items() if rc else []) if pn == hv_rail), None)
+                hv_eco = EcoAction(
+                    action_id=f"ECO-{eco_idx:03d}",
+                    action_type="fix_hv_pullup_to_3v3",
+                    target_designator=res_desig,
+                    net_name="3V3",
+                    from_pin=hv_pin or "2",
+                    to_pin="3V3",
+                    rationale=f"将高危上拉电阻 {res_desig} 的供电端从 {hv_rail} 改接至安全电源轨 3V3，消除倒灌烧毁主控 {mpin} 的风险",
                 )
-            )
+                eco_idx += 1
+                eco_plan.append(hv_eco)
+                if first_hv_eco is None:
+                    first_hv_eco = hv_eco
+        if is_power_pin:
+            title_s = f"主控电源引脚 {mpin} 过压（网络 {net} 有效电压 ≈{v_eff:.2f}V > 绝对上限 {limit:g}V，通电烧芯片）"
+            detail_s = f"{ir.mcu_chip} 电源引脚 {mpin} 接到 {net}，{v_desc}，超过芯片最大耐压 {limit:g}V！请立即改接合规 3.3V 电源轨。"
+        elif hv_pullups and not bottom_edges:
+            res_str = ", ".join(f"{r}→{rail}" for r, rail in hv_pullups)
+            title_s = f"引脚 {mpin} 被上拉至高电压轨（有效电压 ≈{v_eff:.2f}V > 允许上限 {limit:g}V，高危烧 IO）"
+            detail_s = f"网络 {net} 接入 {ir.mcu_chip} 引脚 {mpin}（允许上限 {limit:g}V），{v_desc}，检测到高电压上拉电阻 {res_str}！请改上拉至 3V3 或加电平转换/分压。"
         else:
-            _, _, hv_pullups = _find_pull_resistors(ir, net)
-            if hv_pullups:
-                res_str = ", ".join(f"{r}→{rail}" for r, rail in hv_pullups)
-                first_hv_eco: EcoAction | None = None
-                for res_desig, hv_rail in hv_pullups:
-                    rc = comp_map_all.get(res_desig)
-                    hv_pin = next((pk for pk, pn in (rc.pins.items() if rc else []) if pn == hv_rail), None)
-                    hv_eco = EcoAction(
-                        action_id=f"ECO-{eco_idx:03d}",
-                        action_type="fix_hv_pullup_to_3v3",
-                        target_designator=res_desig,
-                        net_name="3V3",
-                        from_pin=hv_pin or "2",
-                        to_pin="3V3",
-                        rationale=f"将高危上拉电阻 {res_desig} 的供电端从 {hv_rail} 改接至安全电源轨 3V3，消除倒灌烧毁主控 {mpin} 的风险",
-                    )
-                    eco_idx += 1
-                    eco_plan.append(hv_eco)
-                    if first_hv_eco is None:
-                        first_hv_eco = hv_eco
-                conflicts.append(
-                    ConflictItem(
-                        code="PB-VOLT-005",
-                        severity="CRITICAL",
-                        title=f"非 5V 耐压引脚 {mpin} 被上拉至高电压轨（高危烧 IO）",
-                        designator=",".join(r for r, _ in hv_pullups),
-                        mcu_pin=mpin,
-                        net_name=net,
-                        detail=f"网络 {net} 接入 {ir.mcu_chip} 引脚 {mpin}（最大耐压 {chip_data.get('vdd_max', 3.6)}V），但检测到高电压上拉电阻 {res_str}！请改上拉至 3V3 或加电平转换芯片。",
-                        datasheet_ref=ds_ref,
-                        suggested_eco=first_hv_eco,
-                    )
-                )
+            title_s = f"引脚 {mpin} 电压超过芯片允许上限（有效电压 ≈{v_eff:.2f}V > {limit:g}V）"
+            detail_s = f"网络 {net} 接入 {ir.mcu_chip} 引脚 {mpin}，{v_desc}，超过允许上限 {limit:g}V！严禁直连高电压轨或超限分压网络。"
+        conflicts.append(
+            ConflictItem(
+                code="PB-VOLT-005",
+                severity="CRITICAL",
+                title=title_s,
+                designator=",".join(r for r, _ in hv_pullups) if hv_pullups and not is_power_pin else ir.mcu_designator,
+                mcu_pin=mpin,
+                net_name=net,
+                detail=detail_s,
+                datasheet_ref=ds_ref,
+                suggested_eco=first_hv_eco,
+            )
+        )
 
     # Rule 6: Duplicate I2C 7-bit address collision on the same I2C bus
     i2c_bus_devices: dict[tuple[str, str], list[tuple[str, str, str]]] = defaultdict(list)
@@ -1278,14 +1610,30 @@ def check_hardware_conflicts(
     )
     usbc_connectors = b_meta["usbc_connectors"]
     usbc_cc_status = b_meta["usbc_cc_status"]
+    usbc_cc_role = b_meta.get("usbc_cc_role", "unknown")
+    power_health["ldo_checks"] = b_meta.get("ldo_checks", [])
+    power_health["ldo_unknown_count"] = sum(1 for x in power_health["ldo_checks"] if x.get("status") == "unknown")
+    ldo_statuses = [x.get("status", "") for x in power_health["ldo_checks"]]
+    if any(s in ("overvoltage", "dropout", "output_mismatch", "en_gnd") for s in ldo_statuses):
+        power_health["ldo_status"] = "error"
+    elif any(s == "unknown" for s in ldo_statuses):
+        power_health["ldo_status"] = "unknown"
+    elif ldo_statuses:
+        power_health["ldo_status"] = "ok"
+    else:
+        power_health["ldo_status"] = "na"
+    power_health["usbc_cc_role"] = usbc_cc_role
 
     # Rule 10: MCU Reset Pin (EN / CHIP_PU / NRST / RST / RUN) Power-On & Reset Circuit Check
-    reset_circuit_status = "na"
+    reset_circuit_status = "unknown"
     rst_pin_tokens = {"EN", "CHIP_PU", "NRST", "RESET", "RST", "NRESET", "RUN", "MCU_RST"}
     for mpin, net in mcu_comp.pins.items():
         mp_up = mpin.upper().split("/")[0].strip()
         if mp_up not in rst_pin_tokens:
             continue
+        if not net or net.upper().startswith("NC"):
+            reset_circuit_status = "unknown"
+            break
         if _is_gnd_net(net):
             reset_circuit_status = "shorted_gnd"
             rst_eco = EcoAction(
@@ -1312,9 +1660,9 @@ def check_hardware_conflicts(
                     suggested_eco=rst_eco,
                 )
             )
-        elif _is_power_net(net):
+        elif _is_power_net(net, vdd_nets_on_mcu):
             reset_circuit_status = "direct_vdd"
-        elif net and not net.upper().startswith("NC"):
+        else:
             pullups, _, _ = _find_pull_resistors(ir, net, extra_vdd_nets=vdd_nets_on_mcu)
             has_cap = any(
                 (c.role == "capacitor" or c.designator.upper().startswith("C")) and net in c.pins.values()
@@ -1322,12 +1670,27 @@ def check_hardware_conflicts(
             )
             has_active_driver = any(
                 c.designator != ir.mcu_designator
-                and c.role in ("other", "peripheral", "power")
+                and c.role in ("peripheral", "power")
                 and net in c.pins.values()
                 for c in ir.components
             )
-            if pullups or has_cap or has_active_driver:
+            if pullups or has_active_driver:
                 reset_circuit_status = "ok"
+            elif has_cap:
+                # A capacitor to GND alone provides NO DC bias: EN/CHIP_PU/NRST can float or stay low!
+                reset_circuit_status = "missing_dc_bias"
+                conflicts.append(
+                    ConflictItem(
+                        code="PB-RST-010",
+                        severity="CRITICAL",
+                        title=f"主控复位/使能脚 {mpin} 仅接电容到地，缺少上拉电阻或直流偏置",
+                        designator=ir.mcu_designator,
+                        mcu_pin=mpin,
+                        net_name=net,
+                        detail=f"网络 {net} 接入主控复位/使能脚 {mpin}，仅检测到对地电容而无上拉电阻/有效直流偏置。上电时电容只会延后电平而无法建立高电平，芯片可能永远不启动或随机复位！请增加 10kΩ 上拉至 3V3（或有效复位驱动）。",
+                        datasheet_ref=ds_ref,
+                    )
+                )
             else:
                 reset_circuit_status = "missing_rc"
                 if len(ir.components) >= 15:
@@ -1346,7 +1709,7 @@ def check_hardware_conflicts(
         break
 
     # Rule 20: STM32 / GD32 / CH32V BOOT0 Floating Pin Trap (random ISP boot failure!)
-    if normalize_family(chip_data.get("family")) in ("stm32", "ch32v") and len(ir.components) >= 15:
+    if normalize_family(chip_data.get("family")) in ("stm32", "ch32v"):
         for mpin, net in mcu_comp.pins.items():
             mp_parts = {tok.strip() for tok in mpin.upper().split("/")}
             if "BOOT0" not in mp_parts:
@@ -1553,14 +1916,14 @@ def check_hardware_conflicts(
 
     fam = normalize_family(chip_data.get("family"))
     chip_id_up = (chip_data.get("chip_id") or ir.mcu_chip or "").upper()
-    if "ESP32-S3" in chip_id_up:
-        rec_tool, rec_cmd = "PlatformIO / esptool", "pio run -t upload  (或 esptool --chip esp32s3 -p COMx write_flash 0x0 firmware.bin)"
-    elif "ESP32-C3" in chip_id_up:
-        rec_tool, rec_cmd = "PlatformIO / esptool", "pio run -t upload  (或 esptool --chip esp32c3 -p COMx write_flash 0x0 firmware.bin)"
+    if chip_data.get("parse_only") or "ESP32-S31" in chip_id_up:
+        rec_tool, rec_cmd = "仅解析/审板（parse-only）", "—（禁止编译与上传）"
+    elif "ESP32-S3" in chip_id_up or "ESP32-C3" in chip_id_up:
+        rec_tool, rec_cmd = "PlatformIO / esptool", "pio run -t upload  (或按构建生成的 flash_args/分区偏移烧录；单 app 不可硬编码偏移)"
     elif "ESP8266" in chip_id_up:
-        rec_tool, rec_cmd = "PlatformIO / esptool", "pio run -t upload  (或 esptool --chip esp8266 -p COMx write_flash 0x0 firmware.bin)"
+        rec_tool, rec_cmd = "PlatformIO / esptool", "pio run -t upload  (或按构建生成的 flash_args/分区偏移烧录)"
     elif fam == "esp32":
-        rec_tool, rec_cmd = "PlatformIO / esptool", "pio run -t upload  (或 esptool --chip esp32 -p COMx write_flash 0x1000 firmware.bin)"
+        rec_tool, rec_cmd = "PlatformIO / esptool", "pio run -t upload  (或按构建生成的 flash_args/分区偏移烧录；单 app 不可硬编码偏移)"
     elif fam == "ch32v" or "CH32" in chip_id_up:
         rec_tool, rec_cmd = "WCH-LinkE / wchisp", "wchisp flash .pio/build/*/firmware.bin  (或 WCH-LinkUtility SWD 烧录)"
     elif fam == "rp2040":
@@ -1588,6 +1951,7 @@ def check_hardware_conflicts(
         "channels": flash_channels,
         "usbc_connectors": usbc_connectors,
         "usbc_cc_status": usbc_cc_status,
+        "usbc_cc_role": usbc_cc_role,
         "reset_circuit_status": reset_circuit_status,
         "uart_bridge": detected_uart_bridge,
         "recommended_tool": rec_tool,

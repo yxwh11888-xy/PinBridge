@@ -135,10 +135,9 @@ def test_migration_role_matched_uart_all_7_targets() -> None:
         assert pins["TX"] != pins["RX"]
         _assert_safe_pin(chip, pins["TX"])
         _assert_safe_pin(chip, pins["RX"])
-        inst = _matching_instance(chip, "UART", {"TX": pins["TX"], "RX": pins["RX"]})
-        assert inst is not None, f"{target}: UART TX/RX not role-matched on one instance: {pins}"
-        if target == "RP2040":
-            assert pins == {"TX": "GP0", "RX": "GP1"}
+        # External UART device TX -> MCU RX; device RX -> MCU TX (full-duplex crossover).
+        inst = _matching_instance(chip, "UART", {"RX": pins["TX"], "TX": pins["RX"]})
+        assert inst is not None, f"{target}: UART TX/RX not endpoint/role-matched on one instance: {pins}"
 
 
 def test_migration_fails_cleanly_when_no_role_matched_pair_exists() -> None:
@@ -200,9 +199,12 @@ def test_migration_stm32f103_pwm_led_never_routed_to_pc13_backup_pin() -> None:
 def test_migration_same_chip_ch32v307_keeps_cs_as_gpio_and_succeeds() -> None:
     src = parse_eprj3_project(EXAMPLES / "ch32v307_industrial_gateway")
     mig_ir, _ = plan_cross_mcu_migration(src, "CH32V307VCT6")
-    assert [(p.designator, p.signal_to_mcu_pin) for p in mig_ir.peripherals] == [
-        (p.designator, p.signal_to_mcu_pin) for p in src.peripherals
-    ]
+    # Non-UART peripherals keep identical pins; UART endpoints are corrected to device TX->MCU RX / device RX->MCU TX.
+    for src_pb, mig_pb in zip(src.peripherals, mig_ir.peripherals, strict=True):
+        if src_pb.bus_type == "UART":
+            assert mig_pb.signal_to_mcu_pin == {"TX": "PA10", "RX": "PA9"}
+        else:
+            assert mig_pb.signal_to_mcu_pin == src_pb.signal_to_mcu_pin
     spi = [p for p in mig_ir.peripherals if p.bus_type == "SPI"]
     assert spi[0].signal_to_mcu_pin["CS"] == "PA4"
     assert spi[1].signal_to_mcu_pin["CS"] == "PA1"
@@ -337,5 +339,7 @@ def test_studio_sync_rejects_firmware_dir_traversal_and_outside_roots(tmp_path: 
             json={"base_project": base, "new_project": new, "firmware_dir": str(valid_dir)},
         )
     assert r5.status_code == 200, r5.text
-    assert r5.json()["user_app_preserved"] is True
+    assert r5.json()["user_app_created"] is True
+    assert r5.json()["user_app_preserved"] is False
+    assert r5.json()["user_app_preservation_mode"] == "created"
     assert (valid_dir / "platformio.ini").is_file()

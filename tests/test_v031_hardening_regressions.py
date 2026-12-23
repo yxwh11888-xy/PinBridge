@@ -34,6 +34,7 @@ from pinbridge.mcp_server import handle_jsonrpc_message
 from pinbridge.studio.app import app as studio_app
 
 ROOT = Path(__file__).resolve().parents[1]
+EXAMPLES = ROOT / "examples"
 BADGE = ROOT / "examples" / "esp32s3_ai_badge"
 FLASH_FAULT = ROOT / "examples" / "esp32s3_flash_power_fault"
 STRAPPING_FAULT = ROOT / "examples" / "esp32s3_fault_strapping_i2c"
@@ -160,7 +161,8 @@ void pinbridge_user_loop() {}
     assert "GPIO35" in bad_pins
     assert "GPIO36" in bad_pins
     assert "GPIO37" in bad_pins
-    assert "GPIO46" in bad_pins
+    # GPIO46 is a bidirectional strapping pin on ESP32-S3, not an input-only pin; bare digitalWrite(46) is not a critical danger.
+    assert "GPIO46" not in bad_pins
 
 
 def test_driver_self_heal_rejects_bare_numeric_pins_and_heals_round2(tmp_path: Path) -> None:
@@ -275,7 +277,7 @@ def test_safe_eco_copy_requires_sentinel_not_just_js_file(tmp_path: Path) -> Non
     assert (user_dir / "my_notes.txt").is_file()
 
 
-def test_studio_fix_clean_and_chat_and_mcp_error_flag() -> None:
+def test_studio_fix_clean_and_chat_and_mcp_error_flag(tmp_path: Path) -> None:
     client = TestClient(studio_app)
     r_fix = client.post("/api/fix", json={"project_path": "esp32s3_ai_badge", "prefer_live_cli": False})
     assert r_fix.status_code == 200
@@ -288,10 +290,13 @@ def test_studio_fix_clean_and_chat_and_mcp_error_flag() -> None:
     assert r_zip.headers["content-type"] == "application/zip"
 
     # Conversational /api/agent/chat endpoint returns plain-Chinese user_reply!
-    with patch("pinbridge.agents.codesign_agent.call_llm_raw_chat", return_value={"ok": False, "error": "offline"}):
+    with (
+        patch("pinbridge.agents.codesign_agent.call_llm_raw_chat", return_value={"ok": False, "error": "offline"}),
+        patch("pinbridge.agents.codesign_agent.get_project_root", return_value=tmp_path),
+    ):
         r_chat = client.post(
             "/api/agent/chat",
-            json={"project_path": "esp32s3_flash_power_fault", "message": "帮我看看会烧板吗？直接修好并写驱动"},
+            json={"project_path": str(EXAMPLES / "esp32s3_flash_power_fault"), "message": "帮我看看会烧板吗？直接修好并写驱动"},
         )
     assert r_chat.status_code == 200
     d_chat = r_chat.json()
@@ -314,27 +319,28 @@ def test_studio_fix_clean_and_chat_and_mcp_error_flag() -> None:
     assert mcp_resp["result"]["structuredContent"]["blocked"] is True
 
 
-def test_all_three_fault_boards_one_click_fix_to_zero_and_ai_report_no_cache() -> None:
+def test_all_three_fault_boards_one_click_fix_to_zero_and_ai_report_no_cache(tmp_path: Path) -> None:
     client = TestClient(studio_app)
-    r_home = client.get("/")
-    assert r_home.status_code == 200
-    assert "no-store" in r_home.headers.get("cache-control", "")
-    assert "AI 硬件助手" in r_home.text
-    assert "启动 ReAct" not in r_home.text
+    with patch("pinbridge.studio.app.get_project_root", return_value=tmp_path):
+        r_home = client.get("/")
+        assert r_home.status_code == 200
+        assert "no-store" in r_home.headers.get("cache-control", "")
+        assert "AI 硬件助手" in r_home.text
+        assert "启动 ReAct" not in r_home.text
 
-    for board in ("esp32s3_fault_strapping_i2c", "esp32s3_flash_power_fault", "esp32_classic_smart_relay"):
-        r_fix = client.post("/api/fix", json={"project_path": board, "prefer_live_cli": False})
-        assert r_fix.status_code == 200, f"{board}: {r_fix.text}"
-        d = r_fix.json()
-        assert d["recheck"]["passed"] is True, f"{board} still had conflicts: {d['recheck']['conflicts']}"
-        assert d["recheck"]["critical_count"] == 0
+        for board in ("esp32s3_fault_strapping_i2c", "esp32s3_flash_power_fault", "esp32_classic_smart_relay"):
+            r_fix = client.post("/api/fix", json={"project_path": str(EXAMPLES / board), "prefer_live_cli": False})
+            assert r_fix.status_code == 200, f"{board}: {r_fix.text}"
+            d = r_fix.json()
+            assert d["recheck"]["passed"] is True, f"{board} still had conflicts: {d['recheck']['conflicts']}"
+            assert d["recheck"]["critical_count"] == 0
 
-    r_rep = client.get("/api/report/html?project_path=esp32_classic_smart_relay")
-    assert r_rep.status_code == 200
-    assert "no-store" in r_rep.headers.get("cache-control", "")
-    assert "执行 ECO 原理图修复" in r_rep.text
-    assert "失效后果" in r_rep.text
-    assert "人工复核确认" not in r_rep.text
+        r_rep = client.get(f"/api/report/html?project_path={EXAMPLES / 'esp32_classic_smart_relay'}")
+        assert r_rep.status_code == 200
+        assert "no-store" in r_rep.headers.get("cache-control", "")
+        assert "执行 ECO 原理图修复" in r_rep.text
+        assert "失效后果" in r_rep.text
+        assert "人工复核确认" not in r_rep.text
 
 
 def test_real_world_6_fixes_rotation_headers_stm32_isp_and_no_mcu_400() -> None:

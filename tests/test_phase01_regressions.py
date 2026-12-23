@@ -51,6 +51,9 @@ def test_cli_check_epro2_fix_uses_readonly_script_fallback(tmp_path: Path) -> No
     assert res.exit_code == 0, res.output
     assert "eco_script_only" in res.output
     assert "SCH_Source" in res.output
+    assert '"planned_actions"' in res.output
+    assert '"recheck": "skipped_read_only"' in res.output
+    assert '"applied_actions"' not in res.output
     # Must never copy or mutate the single-file .epro2 archive / create a sibling copy directory
     assert sorted(p.name for p in tmp_path.iterdir()) == ["fault_board.epro2"]
 
@@ -156,7 +159,7 @@ def test_family_branching_covers_stm32f4_esp8266_ch32v_and_nrf52(tmp_path: Path)
     assert esp_plan["family"] == "esp32"
     assert "esptool --chip esp8266" in esp_plan["native_flash_cmd"]
     esp_chk = check_hardware_conflicts(esp_ir)
-    assert "esptool --chip esp8266" in esp_chk.flash_health["recommended_cmd"]
+    assert "pio run -t upload" in esp_chk.flash_health["recommended_cmd"]
 
     # 3. CH32V307 must emit explicit I2C pin remapping instead of a bare Wire.begin().
     ch32_ir = parse_eprj3_project(EXAMPLES / "ch32v307_industrial_gateway")
@@ -166,16 +169,17 @@ def test_family_branching_covers_stm32f4_esp8266_ch32v_and_nrf52(tmp_path: Path)
     assert "Wire.setSCL(PIN_U4_I2C_SCL)" in ch32_bsp
     assert "CH32V explicit SDA/SCL" in ch32_bsp
 
-    # 4. nRF52840 dotted pins: valid C++ numeric macros + explicit Wire.setPins + reverse audit + flash plan.
-    assert _pin_macro_value("P0.02", "nrf52") == "2"
-    assert _pin_macro_value("P1.00", "nrf52") == "32"
+    # 4. nRF52840 dotted pins map to Feather board D macros + explicit Wire.setPins + reverse audit + flash plan.
+    assert _pin_macro_value("P0.02", "nrf52") == "D18"
+    assert _pin_macro_value("P0.04", "nrf52") == "D14"
+    assert _pin_macro_value("P1.00", "nrf52") == "D0"
     assert "." not in _pin_macro_value("P0.02", "nrf52")
     nrf_ir, _ = plan_cross_mcu_migration(src_ir, "nRF52840")
     generate_firmware_project(nrf_ir, tmp_path / "fw_nrf", run_compile=False)
     nrf_pins = (tmp_path / "fw_nrf" / "include" / "board_pins.h").read_text(encoding="utf-8")
     nrf_bsp = (tmp_path / "fw_nrf" / "src" / "bsp_init.cpp").read_text(encoding="utf-8")
-    assert "#define PIN_U2_I2C_SCL 2" in nrf_pins
-    assert "#define PIN_U2_I2C_SDA 4" in nrf_pins
+    assert "#define PIN_U2_I2C_SCL D14" in nrf_pins
+    assert "#define PIN_U2_I2C_SDA D13" in nrf_pins
     assert "P0_02" not in nrf_pins
     assert "Wire.setPins(PIN_U2_I2C_SDA, PIN_U2_I2C_SCL)" in nrf_bsp
     assert "nRF52 explicit SDA/SCL" in nrf_bsp
@@ -185,7 +189,7 @@ def test_family_branching_covers_stm32f4_esp8266_ch32v_and_nrf52(tmp_path: Path)
     assert nrf_audit.drift_count == 0
     dotted_audit = audit_firmware_against_schematic(
         nrf_ir,
-        "#define PIN_U2_I2C_SCL P0.02\n#define PIN_U2_I2C_SDA P0.04\n",
+        "#define PIN_U2_I2C_SCL P0.04\n#define PIN_U2_I2C_SDA P0.05\n",
         filename="board_pins.h",
     )
     assert dotted_audit.extracted_bindings == 2
@@ -279,8 +283,11 @@ def test_studio_sync_preserves_real_custom_user_app_and_avoids_fixed_dir_collisi
         r4 = client.post("/api/sync", json={"base_project": badge_path, "new_project": rev2_path})
     assert r3.status_code == 200, r3.text
     assert r4.status_code == 200, r4.text
-    assert r3.json()["user_app_preserved"] is True
-    assert r4.json()["user_app_preserved"] is True
+    assert r3.json()["user_app_created"] is True
+    assert r4.json()["user_app_created"] is True
+    assert r3.json()["user_app_preserved"] is False
+    assert r4.json()["user_app_preserved"] is False
+    assert r3.json()["user_app_preservation_mode"] == "created"
     assert r3.json()["firmware_dir"] != r4.json()["firmware_dir"]
 
 
@@ -327,14 +334,18 @@ def test_build_compile_distinguishes_missing_platformio_from_compile_failure(tmp
 def test_esp32_s31_target_is_marked_parse_and_audit_only(tmp_path: Path) -> None:
     chip = ChipRegistry().resolve("ESP32-S31")
     assert chip is not None
-    assert chip["platformio"]["board"] == "esp32-s3-devkitc-1"
-    assert "未" in chip["notes"] and "parse-and-audit-only" in chip["notes"]
+    assert chip.get("parse_only") is True
+    assert "parse-only" in chip["notes"] and "禁止编译" in chip["notes"]
+    assert chip["pins"]["GPIO0"]["pin_num"] == "5"
+    assert chip["pins"]["CHIP_PU"]["pin_num"] == "4"
+    assert chip["pins"]["USB_DP"]["pin_num"] == "44"
+    assert chip["pins"]["USB_DM"]["pin_num"] == "45"
+    assert chip["pins"]["GND"]["pin_num"] == "81"
+    assert "ADC" not in chip["pins"]["GPIO0"]["functions"]
+    assert "ADC1" in chip["pins"]["GPIO42"]["functions"]
 
     ir = parse_eprj3_project(EXAMPLES / "esp32s3_ai_badge")
     ir.mcu_chip = "ESP32-S31"
-    generate_firmware_project(ir, tmp_path / "fw_s31", run_compile=False)
-    ini = (tmp_path / "fw_s31" / "platformio.ini").read_text(encoding="utf-8")
-    pins_h = (tmp_path / "fw_s31" / "include" / "board_pins.h").read_text(encoding="utf-8")
-    assert "board = esp32-s3-devkitc-1" in ini
-    assert "NOT hardware-compiled for S31 silicon" in ini
-    assert "parse/audit only; not hardware-compiled for S31 silicon" in pins_h
+    with pytest.raises(ValueError, match="parse-only|禁止"):
+        generate_firmware_project(ir, tmp_path / "fw_s31", run_compile=False)
+    assert not (tmp_path / "fw_s31" / "flash_board.bat").exists()

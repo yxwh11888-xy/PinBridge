@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -54,7 +55,7 @@ def test_g2_fault_interception_and_eco_roundtrip(tmp_path: Path) -> None:
     codes = {c.code for c in chk.conflicts}
     assert "PB-STRAP-001" in codes  # GPIO0 pulled down
     assert "PB-I2C-002" in codes    # I2C missing pull-up
-    assert "PB-DIR-003" in codes    # GPIO46 input_only driven by WS2812
+    assert "PB-STRAP-WARN" in codes  # GPIO46 is bidirectional strapping pin (post-boot PWM warning, not DIR-003)
 
     eco_res = apply_eco_to_project_copy(fault_proj, chk.eco_plan, output_dir=tmp_path / "fixed_proj")
     assert Path(eco_res["cli_script_path"]).is_file()
@@ -196,44 +197,45 @@ def test_studio_local_import_browse_zip_and_mcp_api(tmp_path: Path) -> None:
 
     client = TestClient(app)
 
-    # 1. MCP info endpoint
-    r_mcp = client.get("/api/mcp/info")
-    assert r_mcp.status_code == 200
-    assert len(r_mcp.json()["tools"]) == 14
-    assert "pinbridge" in r_mcp.json()["config_snippet"]["mcpServers"]
+    with patch("pinbridge.studio.app.get_project_root", return_value=tmp_path):
+        # 1. MCP info endpoint
+        r_mcp = client.get("/api/mcp/info")
+        assert r_mcp.status_code == 200
+        assert len(r_mcp.json()["tools"]) == 14
+        assert "pinbridge" in r_mcp.json()["config_snippet"]["mcpServers"]
 
-    # 2. Local directory browser on examples/
-    r_browse = client.get("/api/projects/browse", params={"path": str(EXAMPLES)})
-    assert r_browse.status_code == 200
-    bdata = r_browse.json()
-    eprj_dirs = [s for s in bdata["subdirs"] if s["is_eprj3"]]
-    assert len(eprj_dirs) == 9
+        # 2. Local directory browser on examples/
+        r_browse = client.get("/api/projects/browse", params={"path": str(EXAMPLES)})
+        assert r_browse.status_code == 200
+        bdata = r_browse.json()
+        eprj_dirs = [s for s in bdata["subdirs"] if s["is_eprj3"]]
+        assert len(eprj_dirs) == 9
 
-    # 3. ZIP upload of a real .eprj3 project folder
-    buf = io.BytesIO()
-    src_dir = EXAMPLES / "stm32f103_sensor_node"
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        for f in src_dir.rglob("*"):
-            if f.is_file():
-                zf.write(f, arcname=f"stm32f103_sensor_node/{f.relative_to(src_dir).as_posix()}")
-    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
-    r_up = client.post("/api/projects/upload-zip", json={"filename": "my_stm32_board.zip", "content_base64": b64})
-    assert r_up.status_code == 200
-    up = r_up.json()
-    assert up["ok"] is True
-    assert up["mcu_chip"] == "STM32F103C8T6"
-    assert Path(up["project_path"]).is_dir()
+        # 3. ZIP upload of a real .eprj3 project folder
+        buf = io.BytesIO()
+        src_dir = EXAMPLES / "stm32f103_sensor_node"
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            for f in src_dir.rglob("*"):
+                if f.is_file():
+                    zf.write(f, arcname=f"stm32f103_sensor_node/{f.relative_to(src_dir).as_posix()}")
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        r_up = client.post("/api/projects/upload-zip", json={"filename": "my_stm32_board.zip", "content_base64": b64})
+        assert r_up.status_code == 200
+        up = r_up.json()
+        assert up["ok"] is True
+        assert up["mcu_chip"] == "STM32F103C8T6"
+        assert Path(up["project_path"]).is_dir()
 
-    # 4. Downloadable buildable firmware + handoff ZIP export
-    r_dl = client.post("/api/build/download-zip", json={"project_path": "esp32s3_ai_badge"})
-    assert r_dl.status_code == 200
-    assert r_dl.headers["content-type"] == "application/zip"
-    with zipfile.ZipFile(io.BytesIO(r_dl.content)) as zf:
-        names = set(zf.namelist())
-        assert "esp32s3_ai_badge_firmware/platformio.ini" in names
-        assert "esp32s3_ai_badge_firmware/include/board_pins.h" in names
-        assert "esp32s3_ai_badge_firmware/docs/PINOUT_HANDOFF.md" in names
-        assert "esp32s3_ai_badge_firmware/docs/SMOKE_CHECKLIST.md" in names
+        # 4. Downloadable buildable firmware + handoff ZIP export
+        r_dl = client.post("/api/build/download-zip", json={"project_path": str(EXAMPLES / "esp32s3_ai_badge")})
+        assert r_dl.status_code == 200
+        assert r_dl.headers["content-type"] == "application/zip"
+        with zipfile.ZipFile(io.BytesIO(r_dl.content)) as zf:
+            names = set(zf.namelist())
+            assert "esp32s3_ai_badge_firmware/platformio.ini" in names
+            assert "esp32s3_ai_badge_firmware/include/board_pins.h" in names
+            assert "esp32s3_ai_badge_firmware/docs/PINOUT_HANDOFF.md" in names
+            assert "esp32s3_ai_badge_firmware/docs/SMOKE_CHECKLIST.md" in names
 
 
 def test_cross_mcu_migration_to_domestic_ch32v307_and_rp2040(tmp_path: Path) -> None:

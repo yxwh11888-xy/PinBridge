@@ -34,6 +34,10 @@ def _validate_chip_against_schema(chip: Any, schema: dict[str, Any], filename: s
         assert isinstance(chip["datasheet_ref"], str), f"{filename}: datasheet_ref must be a string"
     if "notes" in chip:
         assert isinstance(chip["notes"], str), f"{filename}: notes must be a string"
+    if "package_notes" in chip:
+        assert isinstance(chip["package_notes"], str), f"{filename}: package_notes must be a string"
+    if "parse_only" in chip:
+        assert isinstance(chip["parse_only"], bool), f"{filename}: parse_only must be bool"
 
     pio = chip["platformio"]
     assert isinstance(pio, dict), f"{filename}: platformio must be an object"
@@ -43,6 +47,37 @@ def _validate_chip_against_schema(chip: Any, schema: dict[str, Any], filename: s
 
     pins = chip["pins"]
     assert isinstance(pins, dict) and pins, f"{filename}: pins must be a non-empty object"
+    if "shared_peripheral_blocks" in chip:
+        blocks = chip["shared_peripheral_blocks"]
+        assert isinstance(blocks, dict), f"{filename}: shared_peripheral_blocks must be an object"
+        assert all(isinstance(k, str) and isinstance(v, str) for k, v in blocks.items()), (
+            f"{filename}: shared_peripheral_blocks keys/values must be strings"
+        )
+    if "board_pin_map" in chip:
+        bpm = chip["board_pin_map"]
+        assert isinstance(bpm, dict), f"{filename}: board_pin_map must be an object"
+        for board, mapping in bpm.items():
+            assert isinstance(board, str) and isinstance(mapping, dict), f"{filename}: invalid board_pin_map"
+            for pin_name, macro in mapping.items():
+                assert isinstance(pin_name, str) and pin_name in pins, (
+                    f"{filename}: board_pin_map[{board}] references unknown pin {pin_name!r}"
+                )
+                assert isinstance(macro, str) and macro, f"{filename}: board_pin_map[{board}][{pin_name}] must be string"
+    if "bus_remap_variants" in chip:
+        variants = chip["bus_remap_variants"]
+        assert isinstance(variants, dict), f"{filename}: bus_remap_variants must be an object"
+        for bus_type, instances in variants.items():
+            assert isinstance(bus_type, str) and isinstance(instances, dict), f"{filename}: invalid bus_remap_variants"
+            for instance, variant_list in instances.items():
+                assert isinstance(instance, str) and isinstance(variant_list, list) and variant_list, (
+                    f"{filename}: bus_remap_variants[{bus_type}][{instance}] must be a non-empty list"
+                )
+                for variant in variant_list:
+                    assert isinstance(variant, dict) and variant, f"{filename}: invalid remap variant"
+                    for role, pin_name in variant.items():
+                        assert isinstance(role, str) and isinstance(pin_name, str) and pin_name in pins, (
+                            f"{filename}: bus_remap_variants[{bus_type}][{instance}] references unknown pin {pin_name!r}"
+                        )
     if "bus_roles" in chip:
         bus_roles = chip["bus_roles"]
         assert isinstance(bus_roles, dict), f"{filename}: bus_roles must be an object"
@@ -84,6 +119,14 @@ def _validate_chip_against_schema(chip: Any, schema: dict[str, Any], filename: s
         if "five_volt_tolerant" in spec:
             assert isinstance(spec["five_volt_tolerant"], bool), (
                 f"{filename}: pin {pin_name} five_volt_tolerant must be bool"
+            )
+        if "max_ma" in spec:
+            assert isinstance(spec["max_ma"], (int, float)) and not isinstance(spec["max_ma"], bool), (
+                f"{filename}: pin {pin_name} max_ma must be a number"
+            )
+        if "board_reserved" in spec:
+            assert isinstance(spec["board_reserved"], list) and all(isinstance(b, str) for b in spec["board_reserved"]), (
+                f"{filename}: pin {pin_name} board_reserved must be a list of strings"
             )
         if "strapping_forbidden_pull" in spec:
             assert spec["strapping_forbidden_pull"] in pin_props["strapping_forbidden_pull"]["enum"], (

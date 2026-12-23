@@ -13,17 +13,49 @@ from pinbridge.eda.detector import find_pio_executable
 USER_BEGIN = "// === PINBRIDGE:USER_CODE_BEGIN (以下区域代码在硬件改版同步时永久保留) ==="
 USER_END = "// === PINBRIDGE:USER_CODE_END ==="
 
+# Adafruit Feather nRF52840 Express board pin map (Arduino D-macros, NOT raw port/pin numbers).
+# P0.02/P0.04 must map to D18/D14 (not raw 2/4, which collide with P0.10/P1.10 on this board).
+_NRF_FEATHER_PIN_MAP: dict[str, str] = {
+    "P0.02": "D18",
+    "P0.04": "D14",
+    "P0.05": "D13",
+    "P0.06": "D9",
+    "P0.08": "D10",
+    "P0.11": "D3",
+    "P0.12": "D12",
+    "P0.13": "D6",
+    "P0.14": "D5",
+    "P0.15": "D4",
+    "P0.17": "D7",
+    "P0.20": "D8",
+    "P0.22": "D11",
+    "P0.24": "D1",
+    "P1.00": "D0",
+    "P0.18": "D2",
+}
+_NRF_FEATHER_PIN_REVERSE: dict[str, str] = {v: k for k, v in _NRF_FEATHER_PIN_MAP.items()}
 
-def _pin_macro_value(pin_name: str, family: str) -> str:
+
+def _nrf_board_pin_map(chip_data: dict[str, Any] | None) -> dict[str, str]:
+    board = str(((chip_data or {}).get("platformio") or {}).get("board") or "")
+    raw = ((chip_data or {}).get("board_pin_map") or {}).get(board)
+    if isinstance(raw, dict) and raw:
+        return {str(k).upper(): str(v) for k, v in raw.items()}
+    return dict(_NRF_FEATHER_PIN_MAP)
+
+
+def _pin_macro_value(pin_name: str, family: str, chip_data: dict[str, Any] | None = None) -> str:
     up = pin_name.strip().upper()
     fam = normalize_family(family)
     if fam == "nrf52":
-        # nRF52840 pins are named P0.02 / P1.00 (dots are invalid in C++ identifiers).
-        # Encode as deterministic numeric port*32+pin so the generated header is valid C++ syntax;
-        # board-level Arduino pin mapping remains compile-unverified (documented in README/chip notes).
         m_nrf = re.search(r"P(\d+)[._](\d+)", up)
         if m_nrf:
-            return str(int(m_nrf.group(1)) * 32 + int(m_nrf.group(2)))
+            canon = f"P{int(m_nrf.group(1))}.{int(m_nrf.group(2)):02d}"
+            mapping = _nrf_board_pin_map(chip_data)
+            if canon in mapping:
+                return mapping[canon]
+            # Unknown nRF pin: keep a valid C++ token but make it obviously non-raw/board-specific.
+            return f"PINBRIDGE_NRF_{canon.replace('.', '_')}"
     if fam in ("esp32", "rp2040"):
         m = re.search(r"(\d+)", up)
         return m.group(1) if m else re.sub(r"[^A-Z0-9_]", "_", up)
@@ -49,6 +81,60 @@ def _extract_preserved_user_block(existing_file: Path) -> str | None:
     return m.group(1) if m else None
 
 
+def _is_reparse_point(path: Path) -> bool:
+    try:
+        if path.is_symlink():
+            return True
+        is_junction = getattr(path, "is_junction", None)
+        return bool(is_junction and is_junction())
+    except OSError:
+        return False
+
+
+def _safe_target(root: Path, rel_path: str) -> Path:
+    """Resolve a write destination under ``root`` with containment + reparse/junction checks."""
+    root_resolved = root.resolve()
+    rel = Path(rel_path)
+    if rel.is_absolute() or any(part == ".." for part in rel.parts):
+        raise ValueError(f"拒绝写入非法相对路径：{rel_path}")
+    cur = root_resolved
+    for part in rel.parts:
+        cur = cur / part
+        if cur.exists() and _is_reparse_point(cur):
+            raise ValueError(f"拒绝写入经过符号链接/目录联接的路径：{cur}")
+    parent_resolved = (root_resolved / rel).parent.resolve()
+    candidate = parent_resolved / rel.name
+    if (root_resolved / rel).exists():
+        candidate = (root_resolved / rel).resolve()
+    if candidate != root_resolved and not candidate.is_relative_to(root_resolved):
+        raise ValueError(f"拒绝写入输出根目录之外的路径：{rel_path} -> {candidate}")
+    if not parent_resolved.is_relative_to(root_resolved):
+        raise ValueError(f"拒绝写入输出根目录之外的父目录：{parent_resolved}")
+    return candidate
+
+
+def _safe_mkdir(root: Path, rel_dir: str) -> Path:
+    target = _safe_target(root, rel_dir)
+    target.mkdir(parents=True, exist_ok=True)
+    if not target.resolve().is_relative_to(root.resolve()):
+        raise ValueError(f"目录解析后逃逸输出根目录：{target}")
+    return target
+
+
+def _safe_write_text(root: Path, rel_path: str, content: str) -> None:
+    target = _safe_target(root, rel_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if not target.parent.resolve().is_relative_to(root.resolve()):
+        raise ValueError(f"父目录解析后逃逸输出根目录：{target.parent}")
+    target.write_text(content, encoding="utf-8")
+
+
+def _i2c_object_name(family: str, idx: int) -> str:
+    if family == "rp2040":
+        return f"pinbridge_i2c{idx}"
+    return "Wire" if idx == 0 else f"Wire{idx}"
+
+
 def generate_firmware_project(
     ir: SemanticNetlistIR,
     output_dir: str | Path,
@@ -59,11 +145,15 @@ def generate_firmware_project(
     chip = reg.resolve(ir.mcu_chip)
     if not chip:
         raise ValueError(f"无法为未注册主控 `{ir.mcu_chip}` 生成固件")
+    if chip.get("parse_only"):
+        raise ValueError(
+            f"芯片 {chip['chip_id']} 当前标记为 parse-only（仅解析/审板），已禁用固件生成、编译与上传脚本生成。"
+        )
 
     out = Path(output_dir).resolve()
-    (out / "include").mkdir(parents=True, exist_ok=True)
-    (out / "src").mkdir(parents=True, exist_ok=True)
-    (out / "docs").mkdir(parents=True, exist_ok=True)
+    _safe_mkdir(out, "include")
+    _safe_mkdir(out, "src")
+    _safe_mkdir(out, "docs")
 
     family = normalize_family(chip["family"])
     pio_cfg = chip["platformio"]
@@ -71,13 +161,8 @@ def generate_firmware_project(
 
     # 1. platformio.ini
     safe_proj_flag = _safe_c_flag_str(ir.project_name)
-    s31_note = (
-        "; NOTE: ESP32-S31 currently reuses the ESP32-S3 PlatformIO target for parse/audit/firmware-generation only; NOT hardware-compiled for S31 silicon.\n"
-        if str(chip.get("chip_id", "")).upper() == "ESP32-S31"
-        else ""
-    )
     pio_ini = f"""; Auto-generated by PinBridge for {ir.project_name} ({chip['chip_id']})
-{s31_note}[env:{pio_cfg['board']}]
+[env:{pio_cfg['board']}]
 platform = {pio_cfg['platform']}
 board = {pio_cfg['board']}
 framework = {pio_cfg['framework']}
@@ -86,8 +171,44 @@ build_flags =
     -DPINBRIDGE_PROJECT_NAME=\\"{safe_proj_flag}\\"
     -DPINBRIDGE_MCU_CHIP=\\"{chip['chip_id']}\\"
 """
-    (out / "platformio.ini").write_text(pio_ini, encoding="utf-8")
+    _safe_write_text(out, "platformio.ini", pio_ini)
     generated_files.append("platformio.ini")
+
+    # Precompute distinct I2C buses (2+ independent buses must get separate macros/scans).
+    i2c_buses: list[dict[str, Any]] = []
+    i2c_bus_by_key: dict[tuple[str, str], int] = {}
+    i2c_bus_for_periph: dict[str, int] = {}
+    for pb in ir.peripherals:
+        if pb.bus_type != "I2C":
+            continue
+        sda_sig = next((s for s in pb.signal_to_mcu_pin if "SDA" in s.upper()), None)
+        scl_sig = next((s for s in pb.signal_to_mcu_pin if "SCL" in s.upper()), None)
+        if not sda_sig or not scl_sig:
+            continue
+        sda_pin = pb.signal_to_mcu_pin[sda_sig]
+        scl_pin = pb.signal_to_mcu_pin[scl_sig]
+        key = (sda_pin, scl_pin)
+        if key not in i2c_bus_by_key:
+            bus_idx = len(i2c_buses)
+            i2c_bus_by_key[key] = bus_idx
+            i2c_buses.append(
+                {
+                    "index": bus_idx,
+                    "sda_pin": sda_pin,
+                    "scl_pin": scl_pin,
+                    "sda_net": pb.signal_to_net.get(sda_sig, ""),
+                    "scl_net": pb.signal_to_net.get(scl_sig, ""),
+                    "sda_macro": None,
+                    "scl_macro": None,
+                    "expected": [],
+                    "designators": [],
+                }
+            )
+        bus = i2c_buses[i2c_bus_by_key[key]]
+        bus["designators"].append(pb.designator)
+        if pb.i2c_address:
+            bus["expected"].append((pb.designator, pb.i2c_address))
+        i2c_bus_for_periph[pb.designator] = i2c_buses.index(bus)
 
     # 2. include/board_pins.h
     pin_lines = [
@@ -96,17 +217,10 @@ build_flags =
         f"// Target MCU: {chip['chip_id']} | Datasheet: {chip.get('datasheet_ref', '')}",
     ]
     if family == "nrf52":
-        pin_lines.append("// NOTE: nRF52840 dotted pins are encoded as numeric port*32+pin; board-level compile/upload is unverified.")
-    if str(chip.get("chip_id", "")).upper() == "ESP32-S31":
-        pin_lines.append("// NOTE: ESP32-S31 reuses ESP32-S3 target for parse/audit only; not hardware-compiled for S31 silicon.")
-    pin_lines.extend([
-        "",
-        "#include <Arduino.h>",
-        "",
-    ])
-    i2c_sda_macro: str | None = None
-    i2c_scl_macro: str | None = None
-    i2c_expected_addrs: list[tuple[str, str]] = []
+        pin_lines.append(
+            "// NOTE: nRF52840 pins mapped to Adafruit Feather board D macros via explicit board_pin_map; compile/upload unverified."
+        )
+    pin_lines.extend(["", "#include <Arduino.h>", ""])
     gpio_out_macros: list[tuple[str, str]] = []
     gpio_in_macros: list[tuple[str, str]] = []
     _input_hints = ("KEY", "BTN", "BUTTON", "SW", "IRQ", "INT", "DET", "DETECT", "SENSE", "ECHO", "FAULT", "STAT", "PG", "READY")
@@ -120,14 +234,17 @@ build_flags =
         for sig, mpin in sorted(pb.signal_to_mcu_pin.items()):
             sig_clean = re.sub(r"[^A-Za-z0-9]+", "_", sig).upper()
             macro = f"PIN_{prefix}_{sig_clean}"
-            val = _pin_macro_value(mpin, family)
+            val = _pin_macro_value(mpin, family, chip)
             net_n = pb.signal_to_net.get(sig, "")
             pin_lines.append(f"#define {macro} {val}  // MCU:{mpin} NET:{net_n}")
             if pb.bus_type == "I2C":
-                if "SDA" in sig_clean and not i2c_sda_macro:
-                    i2c_sda_macro = macro
-                if "SCL" in sig_clean and not i2c_scl_macro:
-                    i2c_scl_macro = macro
+                bus_idx = i2c_bus_for_periph.get(pb.designator)
+                if bus_idx is not None:
+                    bus = i2c_buses[bus_idx]
+                    if "SDA" in sig_clean and not bus["sda_macro"]:
+                        bus["sda_macro"] = macro
+                    if "SCL" in sig_clean and not bus["scl_macro"]:
+                        bus["scl_macro"] = macro
             elif pb.bus_type in ("PWM", "GPIO", "WS2812"):
                 ctx_up = f"{pb.designator} {pb.device_name} {sig} {net_n}".upper()
                 is_input_sig = any(tok in ctx_up for tok in _input_hints)
@@ -136,55 +253,93 @@ build_flags =
                     gpio_in_macros.append((macro, f"{pb.designator}.{sig} ({mpin})"))
                 else:
                     gpio_out_macros.append((macro, f"{pb.designator}.{sig} ({mpin})"))
-        if pb.bus_type == "I2C" and pb.i2c_address:
-            i2c_expected_addrs.append((pb.designator, pb.i2c_address))
         pin_lines.append("")
 
-    (out / "include" / "board_pins.h").write_text("\n".join(pin_lines), encoding="utf-8")
+    if i2c_buses:
+        pin_lines.append("// Distinct I2C buses (separate macros and scans for 2+ buses)")
+        for bus in i2c_buses:
+            idx = bus["index"]
+            pin_lines.append(f"// I2C Bus {idx}: SDA={bus['sda_pin']} SCL={bus['scl_pin']} devices={','.join(bus['designators'])}")
+            pin_lines.append(
+                f"#define PIN_I2C{idx}_SDA {_pin_macro_value(bus['sda_pin'], family, chip)}  // MCU:{bus['sda_pin']} NET:{bus['sda_net']}"
+            )
+            pin_lines.append(
+                f"#define PIN_I2C{idx}_SCL {_pin_macro_value(bus['scl_pin'], family, chip)}  // MCU:{bus['scl_pin']} NET:{bus['scl_net']}"
+            )
+        pin_lines.append("")
+
+    _safe_write_text(out, "include/board_pins.h", "\n".join(pin_lines))
     generated_files.append("include/board_pins.h")
 
     # 3. src/bsp_init.h & src/bsp_init.cpp
-    bsp_h = """#pragma once
-void pinbridge_bsp_init();
-void pinbridge_run_smoke_test();
-void pinbridge_user_setup();
-void pinbridge_user_loop();
-"""
-    (out / "src" / "bsp_init.h").write_text(bsp_h, encoding="utf-8")
+    bsp_h_lines = ["#pragma once", "#include <Wire.h>"]
+    if family == "rp2040":
+        for bus in i2c_buses:
+            bsp_h_lines.append(f"extern MbedI2C {_i2c_object_name(family, bus['index'])};")
+    bsp_h_lines.extend(
+        [
+            "void pinbridge_bsp_init();",
+            "void pinbridge_run_smoke_test();",
+            "void pinbridge_user_setup();",
+            "void pinbridge_user_loop();",
+            "",
+        ]
+    )
+    _safe_write_text(out, "src/bsp_init.h", "\n".join(bsp_h_lines))
     generated_files.append("src/bsp_init.h")
 
-    i2c_init_code = ""
-    if i2c_sda_macro and i2c_scl_macro:
-        if family == "esp32":
-            i2c_init_code = f"    Wire.begin({i2c_sda_macro}, {i2c_scl_macro});\n    Serial.println(\"[BSP] I2C initialized (ESP32/ESP8266 explicit SDA/SCL)\");"
-        elif family == "ch32v":
-            i2c_init_code = (
-                f"    Wire.setSDA({i2c_sda_macro});\n"
-                f"    Wire.setSCL({i2c_scl_macro});\n"
-                f"    Wire.begin();\n"
-                f"    Serial.println(\"[BSP] I2C initialized (CH32V explicit SDA/SCL remapped)\");"
+    i2c_decl_lines: list[str] = []
+    i2c_init_lines: list[str] = []
+    if i2c_buses:
+        if family == "rp2040":
+            i2c_decl_lines.append(
+                "// RP2040 Arduino Mbed core: MbedI2C constructor pin selection (Mbed core API)"
             )
-        elif family == "nrf52":
-            i2c_init_code = (
-                f"    Wire.setPins({i2c_sda_macro}, {i2c_scl_macro});\n"
-                f"    Wire.begin();\n"
-                f"    Serial.println(\"[BSP] I2C initialized (nRF52 explicit SDA/SCL; compile-unverified)\");"
-            )
-        elif family in ("stm32", "rp2040"):
-            i2c_init_code = (
-                f"    Wire.setSDA({i2c_sda_macro});\n"
-                f"    Wire.setSCL({i2c_scl_macro});\n"
-                f"    Wire.begin();\n"
-                f"    Serial.println(\"[BSP] I2C initialized (explicit SDA/SCL remapped)\");"
-            )
-        else:
-            i2c_init_code = (
-                f"    // Board I2C pins: SDA={i2c_sda_macro}, SCL={i2c_scl_macro}\n"
-                f"    Wire.begin();\n"
-                f"    Serial.println(\"[BSP] I2C initialized\");"
-            )
+            for bus in i2c_buses:
+                obj = _i2c_object_name(family, bus["index"])
+                i2c_decl_lines.append(f"MbedI2C {obj}({bus['sda_macro']}, {bus['scl_macro']});")
+        for bus in i2c_buses:
+            idx = bus["index"]
+            obj = _i2c_object_name(family, idx)
+            sda_m = bus["sda_macro"]
+            scl_m = bus["scl_macro"]
+            if family == "rp2040":
+                i2c_init_lines.append(
+                    f'    {obj}.begin();\n    Serial.println("[BSP] I2C bus {idx} initialized (RP2040 MbedI2C explicit SDA/SCL)");'
+                )
+            elif family == "esp32":
+                i2c_init_lines.append(
+                    f'    {obj}.begin({sda_m}, {scl_m});\n    Serial.println("[BSP] I2C initialized (ESP32/ESP8266 explicit SDA/SCL)");'
+                )
+            elif family == "ch32v":
+                i2c_init_lines.append(
+                    f"    {obj}.setSDA({sda_m});\n"
+                    f"    {obj}.setSCL({scl_m});\n"
+                    f"    {obj}.begin();\n"
+                    f'    Serial.println("[BSP] I2C initialized (CH32V explicit SDA/SCL remapped)");'
+                )
+            elif family == "nrf52":
+                i2c_init_lines.append(
+                    f"    {obj}.setPins({sda_m}, {scl_m});\n"
+                    f"    {obj}.begin();\n"
+                    f'    Serial.println("[BSP] I2C initialized (nRF52 explicit SDA/SCL; compile-unverified)");'
+                )
+            elif family == "stm32":
+                i2c_init_lines.append(
+                    f"    {obj}.setSDA({sda_m});\n"
+                    f"    {obj}.setSCL({scl_m});\n"
+                    f"    {obj}.begin();\n"
+                    f'    Serial.println("[BSP] I2C initialized (explicit SDA/SCL remapped)");'
+                )
+            else:
+                i2c_init_lines.append(
+                    f"    // Board I2C pins: SDA={sda_m}, SCL={scl_m}\n"
+                    f"    {obj}.begin();\n"
+                    f'    Serial.println("[BSP] I2C initialized");'
+                )
     else:
-        i2c_init_code = "    Serial.println(\"[BSP] No I2C peripherals bound\");"
+        i2c_init_lines.append('    Serial.println("[BSP] No I2C peripherals bound");')
+    i2c_init_code = "\n".join(i2c_init_lines)
 
     gpio_init_parts = [
         f"    pinMode({m}, OUTPUT);\n    digitalWrite({m}, LOW);" for m, _ in gpio_out_macros
@@ -194,12 +349,13 @@ void pinbridge_user_loop();
     gpio_init_lines = "\n".join(gpio_init_parts)
     safe_proj_c = _c_escape(ir.project_name)
     safe_chip_c = _c_escape(str(chip["chip_id"]))
+    decl_block = ("\n" + "\n".join(i2c_decl_lines) + "\n") if i2c_decl_lines else ""
 
     bsp_cpp = f"""#include <Arduino.h>
 #include <Wire.h>
 #include "board_pins.h"
 #include "bsp_init.h"
-
+{decl_block}
 void pinbridge_bsp_init() {{
     Serial.begin(115200);
     delay(200);
@@ -209,29 +365,35 @@ void pinbridge_bsp_init() {{
     Serial.println("[BSP] All safe GPIO outputs initialized LOW and inputs INPUT_PULLUP");
 }}
 """
-    (out / "src" / "bsp_init.cpp").write_text(bsp_cpp, encoding="utf-8")
+    _safe_write_text(out, "src/bsp_init.cpp", bsp_cpp)
     generated_files.append("src/bsp_init.cpp")
 
     # 4. src/smoke_test.cpp (上电冒烟自检固件)
-    i2c_scan_code = ""
-    if i2c_sda_macro and i2c_scl_macro:
-        expected_str = _c_escape(", ".join(f"{d}@{a}" for d, a in i2c_expected_addrs) or "any")
-        i2c_scan_code = f"""    Serial.println("[SMOKE] Scanning I2C bus (expected: {expected_str})...");
-    int found = 0;
+    scan_blocks: list[str] = []
+    if i2c_buses:
+        for bus in i2c_buses:
+            idx = bus["index"]
+            obj = _i2c_object_name(family, idx)
+            expected_str = _c_escape(", ".join(f"{d}@{a}" for d, a in bus["expected"]) or "any")
+            scan_blocks.append(
+                f"""    Serial.println("[SMOKE] Scanning I2C bus {idx} (expected: {expected_str})...");
+    int found_{idx} = 0;
     for (uint8_t addr = 1; addr < 127; addr++) {{
-        Wire.beginTransmission(addr);
-        if (Wire.endTransmission() == 0) {{
-            Serial.print("  [PASS] I2C device ACK at 0x");
+        {obj}.beginTransmission(addr);
+        if ({obj}.endTransmission() == 0) {{
+            Serial.print("  [PASS] I2C bus {idx} device ACK at 0x");
             if (addr < 16) Serial.print("0");
             Serial.println(addr, HEX);
-            found++;
+            found_{idx}++;
         }}
     }}
-    if (found == 0) {{
-        Serial.println("  [WARN] No I2C device responded. Check 3V3 rail & pull-ups!");
+    if (found_{idx} == 0) {{
+        Serial.println("  [WARN] No I2C device responded on bus {idx}. Check 3V3 rail & pull-ups!");
     }}"""
+            )
     else:
-        i2c_scan_code = '    Serial.println("[SMOKE] Skip I2C scan (no I2C devices).");'
+        scan_blocks.append('    Serial.println("[SMOKE] Skip I2C scan (no I2C devices).");')
+    i2c_scan_code = "\n".join(scan_blocks)
 
     gpio_toggle_lines = [
         f'    Serial.println("[SMOKE] Safe output pulse check -> {_c_escape(desc)}");\n'
@@ -266,7 +428,7 @@ void loop() {{
     pinbridge_user_loop();
 }}
 """
-    (out / "src" / "smoke_test.cpp").write_text(smoke_cpp, encoding="utf-8")
+    _safe_write_text(out, "src/smoke_test.cpp", smoke_cpp)
     generated_files.append("src/smoke_test.cpp")
 
     # 5. src/user_app.cpp (PRESERVES THE ENTIRE EXISTING FILE — NEVER WIPE MARKED OR UNMARKED USER CODE!)
@@ -291,7 +453,7 @@ void pinbridge_user_loop() {
 
 {USER_BEGIN}{default_body}{USER_END}
 """
-        user_app_path.write_text(user_app_cpp, encoding="utf-8")
+        _safe_write_text(out, "src/user_app.cpp", user_app_cpp)
     generated_files.append("src/user_app.cpp")
 
     # 6. docs/SMOKE_CHECKLIST.md (防炸板清单 + PCB测试点排障导引)
@@ -343,7 +505,7 @@ void pinbridge_user_loop() {
     for item in checklist:
         md_lines.append(f"| {item['step']} | {item['stage']} | {item['check']} | {item['location']} |")
 
-    (out / "docs" / "SMOKE_CHECKLIST.md").write_text("\n".join(md_lines) + "\n", encoding="utf-8")
+    _safe_write_text(out, "docs/SMOKE_CHECKLIST.md", "\n".join(md_lines) + "\n")
     generated_files.append("docs/SMOKE_CHECKLIST.md")
 
     # 7. docs/PINOUT_HANDOFF.md (软硬接口交接表 — 替代易出错的人工 Excel 引脚表)
@@ -387,11 +549,11 @@ void pinbridge_user_loop() {
     if not ir.test_points:
         handoff_lines.append("| （暂未定义 TP 测试点） | — | — | — | — |")
 
-    (out / "docs" / "PINOUT_HANDOFF.md").write_text("\n".join(handoff_lines) + "\n", encoding="utf-8")
+    _safe_write_text(out, "docs/PINOUT_HANDOFF.md", "\n".join(handoff_lines) + "\n")
     generated_files.append("docs/PINOUT_HANDOFF.md")
 
     # 8. Double-clickable Windows flash_board.bat (compile + upload + 115200bps smoke monitor)
-    (out / "flash_board.bat").write_text(generate_flash_bat_script(ir, chip), encoding="utf-8")
+    _safe_write_text(out, "flash_board.bat", generate_flash_bat_script(ir, chip))
     generated_files.append("flash_board.bat")
 
     # Optional real PlatformIO compile

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from collections import defaultdict
 from typing import Any
 
 from pinbridge.core.chips import ChipRegistry
@@ -96,12 +97,17 @@ def plan_cross_mcu_migration(
 ) -> tuple[SemanticNetlistIR, SyncDiffReport]:
     """Deterministically remap all peripherals from source MCU to a target MCU family.
 
-    For I2C/SPI/UART the allocator is role-aware and bus-instance-aware: SCL/SDA, SCLK/MOSI/MISO and
-    TX/RX must come from the same target peripheral instance (using chip JSON ``bus_roles`` metadata).
-    Source pins that are already valid for the same target role are preserved when possible. CS/NSS
-    chip-select and control signals are treated as flexible safe GPIO outputs (never forced onto
-    dedicated SPI pins). When no compatible role-matched assignment exists, migration fails cleanly
-    instead of silently scrambling roles or falling back to plain GPIO.
+    - I2C/SPI/UART allocation is role-aware AND same-instance aware using chip JSON ``bus_roles``
+      plus atomic ``bus_remap_variants`` (e.g. STM32F103 I2C1 PB6/PB7 OR PB8/PB9, never PB6/PB9).
+    - ``shared_peripheral_blocks`` prevents assigning mutually-exclusive peripherals (e.g. nRF
+      TWIM0 + SPIM0) as distinct active buses.
+    - External UART device TXD/TX pins map to MCU RX and RXD/RX pins map to MCU TX (full-duplex
+      crossover endpoint semantics).
+    - CS/NSS and control signals are flexible safe GPIO outputs; weak/current-limited pins
+      (PC13 3 mA backup domain) are never selected, even when preserving source pins.
+    - Non-peripheral MCU power/boot/reset evidence is preserved (including fault rail nets),
+      unmapped dedicated pins are marked explicitly, and MCU nets use real target package pin
+      numbers from chip JSON ``pin_num``.
     """
     reg = registry or ChipRegistry()
     target_chip = reg.resolve(target_chip_name)
@@ -114,7 +120,10 @@ def plan_cross_mcu_migration(
 
     used_pins: set[str] = set()
     target_pins: dict[str, dict[str, Any]] = target_chip.get("pins", {})
+    target_board = str((target_chip.get("platformio") or {}).get("board") or "")
     role_map: dict[str, Any] = target_chip.get("bus_roles") or {}
+    remap_variants_map: dict[str, Any] = target_chip.get("bus_remap_variants") or {}
+    shared_blocks: dict[str, str] = target_chip.get("shared_peripheral_blocks") or {}
 
     _ROLE_SIGNAL_ALIASES = {
         "SCL": "SCL",
@@ -142,9 +151,11 @@ def plan_cross_mcu_migration(
         "GPIO": [{"GPIO"}],
     }
     _RESTRICTED_NOTE_RE = re.compile(
-        r"(禁止|上限|仅\s*\d|后备|backup|limited|max\s*\d+\s*mA|\b\d+\s*mA\b)",
+        r"(禁止|上限|仅\s*\d|后备|弱电流|backup|limited|max\s*\d+\s*mA|\b\d+\s*mA\b)",
         re.IGNORECASE,
     )
+    _RESET_TOKENS = {"EN", "CHIP_PU", "NRST", "RESET", "RST", "NRESET", "RUN", "MCU_RST"}
+    _POWER_GND_NAMES = {"GND", "VSS", "PGND", "AGND", "EP", "PAD"}
 
     def _pin_spec(pname: str) -> dict[str, Any] | None:
         spec = target_pins.get(pname)
@@ -154,22 +165,44 @@ def plan_cross_mcu_migration(
         spec = _pin_spec(pname) or {}
         return {str(f).upper() for f in spec.get("functions", [])}
 
-    def _is_io_safe(pname: str) -> bool:
+    def _is_io_safe(pname: str, allow_input_only: bool = False) -> bool:
         spec = _pin_spec(pname)
         if not spec:
             return False
-        return spec.get("direction") == "io" and not spec.get("strapping")
+        if spec.get("strapping"):
+            return False
+        direction = spec.get("direction")
+        if direction == "io":
+            return True
+        return allow_input_only and direction == "input_only"
 
     def _is_restricted_note(pname: str) -> bool:
         spec = _pin_spec(pname) or {}
         return bool(_RESTRICTED_NOTE_RE.search(str(spec.get("notes") or "")))
 
-    def _can_use_new(pname: str) -> bool:
-        if pname in used_pins or not _is_io_safe(pname):
+    def _is_weak_current_pin(pname: str) -> bool:
+        spec = _pin_spec(pname) or {}
+        max_ma = spec.get("max_ma")
+        if isinstance(max_ma, (int, float)) and not isinstance(max_ma, bool) and max_ma <= 5:
+            return True
+        return _is_restricted_note(pname)
+
+    def _is_board_reserved(pname: str) -> bool:
+        spec = _pin_spec(pname) or {}
+        reserved = spec.get("board_reserved") or []
+        return bool(target_board and isinstance(reserved, list) and target_board in reserved)
+
+    def _is_new_pin_ok(pname: str, allow_input_only: bool = False) -> bool:
+        if not _is_io_safe(pname, allow_input_only=allow_input_only):
             return False
         if _funcs(pname) & _FORBIDDEN_FUNCS:
             return False
-        return not _is_restricted_note(pname)
+        if _is_weak_current_pin(pname):
+            return False
+        return not _is_board_reserved(pname)
+
+    def _can_use_new(pname: str, allow_input_only: bool = False) -> bool:
+        return pname not in used_pins and _is_new_pin_ok(pname, allow_input_only=allow_input_only)
 
     def _func_matches(pname: str, required: set[str]) -> bool:
         funcs = _funcs(pname)
@@ -193,6 +226,19 @@ def plan_cross_mcu_migration(
                 out[str(inst)] = norm_roles
         return out
 
+    def _remap_variants(bus_type: str, inst: str) -> list[dict[str, str]]:
+        raw = remap_variants_map.get(bus_type) if isinstance(remap_variants_map, dict) else None
+        if not isinstance(raw, dict):
+            return []
+        inst_variants = raw.get(inst)
+        if not isinstance(inst_variants, list):
+            return []
+        out: list[dict[str, str]] = []
+        for variant in inst_variants:
+            if isinstance(variant, dict):
+                out.append({str(role).upper(): str(pin) for role, pin in variant.items()})
+        return out
+
     def _classify_signal(bus_type: str, sig: str) -> tuple[str, str]:
         su = sig.strip().upper()
         if bus_type in _ROLE_BUS_ALLOWED:
@@ -200,6 +246,10 @@ def plan_cross_mcu_migration(
                 return "flex", ""
             alias = _ROLE_SIGNAL_ALIASES.get(su)
             if alias and alias in _ROLE_BUS_ALLOWED[bus_type]:
+                if bus_type == "UART":
+                    # Peripheral pin names are device-side endpoints: device TXD/TX -> MCU RX,
+                    # device RXD/RX -> MCU TX (full-duplex crossover).
+                    return "role", ("RX" if alias == "TX" else "TX")
                 return "role", alias
             return "unknown", su
         return "other", su
@@ -207,6 +257,10 @@ def plan_cross_mcu_migration(
     net_to_new_pin: dict[str, str] = {}
     assigned: dict[tuple[str, str], str] = {}
     used_instances: set[tuple[str, str]] = set()
+    used_blocks: dict[str, tuple[str, str]] = {}
+    migration_bus_instances: dict[str, str] = {}
+    migration_bus_remaps: dict[str, str] = {}
+    migration_signal_roles: dict[str, dict[str, str]] = {}
 
     def _assign(pb: Any, sig: str, pname: str) -> None:
         assigned[(pb.designator, sig)] = pname
@@ -215,13 +269,13 @@ def plan_cross_mcu_migration(
         if net_name:
             net_to_new_pin[net_name] = pname
 
-    # Pass 0: strict non-role buses (I2S / ADC) allocate their real alternate-function pins first,
-    # so scarce ADC pins are never consumed by flexible GPIO/PWM or role-bus allocation.
+    # Pass 0: strict non-role buses (I2S / ADC) allocate their real alternate-function pins first.
     for pb in migrated.peripherals:
         bt = str(pb.bus_type).upper()
         required = _FALLBACK_STRICT_FUNCS.get(bt)
         if not required:
             continue
+        allow_input_only = bt == "ADC"
         for sig in pb.signal_to_mcu_pin:
             net = pb.signal_to_net.get(sig, "")
             if net and net in net_to_new_pin:
@@ -232,14 +286,13 @@ def plan_cross_mcu_migration(
             if (
                 src_pin
                 and src_pin not in used_pins
-                and _is_io_safe(src_pin)
-                and not _is_restricted_note(src_pin)
+                and _is_new_pin_ok(src_pin, allow_input_only=allow_input_only)
                 and _func_matches(src_pin, required)
             ):
                 chosen = src_pin
             if chosen is None:
                 for pname in target_pins:
-                    if not _can_use_new(pname):
+                    if not _can_use_new(pname, allow_input_only=allow_input_only):
                         continue
                     if _func_matches(pname, required):
                         chosen = pname
@@ -252,22 +305,73 @@ def plan_cross_mcu_migration(
                 )
             _assign(pb, sig, chosen)
 
-    # Pass 1: role-managed I2C / SPI / UART signals, strictly same-instance + exact signal role.
+    def _plan_instance(
+        pb: Any,
+        role_sigs: list[tuple[str, str]],
+        reused_pins: dict[str, str],
+        roles: dict[str, list[str]],
+        variant: dict[str, str] | None,
+    ) -> tuple[dict[str, str], int] | None:
+        local_used = set(used_pins)
+        plan: dict[str, str] = {}
+        preserve_score = 0
+        for sig, role in role_sigs:
+            if sig in reused_pins:
+                pin = reused_pins[sig]
+                if variant is not None:
+                    if variant.get(role) != pin:
+                        return None
+                elif pin not in roles.get(role, []):
+                    return None
+                plan[sig] = pin
+                continue
+            src_pin = pb.signal_to_mcu_pin.get(sig)
+            if variant is not None:
+                pin = variant.get(role)
+                if not pin or pin in local_used or not _is_new_pin_ok(pin):
+                    return None
+                if src_pin == pin:
+                    preserve_score += 1
+                plan[sig] = pin
+                local_used.add(pin)
+            else:
+                pin_choices = roles.get(role, [])
+                if not pin_choices:
+                    return None
+                chosen: str | None = None
+                if src_pin and src_pin in pin_choices and src_pin not in local_used and _is_new_pin_ok(src_pin):
+                    chosen = src_pin
+                    preserve_score += 1
+                if chosen is None:
+                    for candidate in pin_choices:
+                        if candidate not in local_used and _is_new_pin_ok(candidate):
+                            chosen = candidate
+                            break
+                if chosen is None:
+                    return None
+                plan[sig] = chosen
+                local_used.add(chosen)
+        return plan, preserve_score
+
+    # Pass 1: role-managed I2C / SPI / UART signals, same-instance + exact MCU role + atomic remap variants.
     for pb in migrated.peripherals:
         bt = str(pb.bus_type).upper()
         if bt not in _ROLE_BUS_ALLOWED:
             continue
         role_sigs: list[tuple[str, str]] = []
+        sig_roles: dict[str, str] = {}
         for sig in pb.signal_to_mcu_pin:
             kind, role = _classify_signal(bt, sig)
             if kind == "role":
                 role_sigs.append((sig, role))
+                sig_roles[sig] = role
             elif kind == "unknown":
                 raise ValueError(
                     f"外设 {pb.designator} ({pb.bus_type}) 的信号 `{sig}` 没有受支持的 {bt} 角色映射；"
                     "PinBridge 约束库无法保证同实例角色配对，已拒绝盲配。"
                 )
         if not role_sigs:
+            pb.signal_roles = sig_roles
             continue
         instances = _role_instances(bt)
         if not instances:
@@ -283,87 +387,63 @@ def plan_cross_mcu_migration(
             if net and net in net_to_new_pin:
                 reused_pins[sig] = net_to_new_pin[net]
 
-        candidate_instances: list[str] = []
-        if reused_pins:
-            for inst, roles in instances.items():
-                if all(
-                    reused_pins[sig] in roles.get(role, [])
-                    for sig, role in role_sigs
-                    if sig in reused_pins
-                ):
-                    candidate_instances.append(inst)
-            if not candidate_instances:
-                raise ValueError(
-                    f"外设 {pb.designator} ({pb.bus_type}) 的共享网络已映射到 {reused_pins}，但目标芯片 "
-                    f"{target_chip['chip_id']} 的 {bt} bus_roles 中不存在同时匹配这些角色/实例的配对；已拒绝错位迁移。"
-                )
-        else:
-            scored: list[tuple[int, int, str]] = []
-            for inst_idx, (inst, roles) in enumerate(instances.items()):
-                if (bt, inst) in used_instances:
+        block_use_count: dict[str, int] = defaultdict(int)
+        for blk in shared_blocks.values():
+            block_use_count[str(blk)] += 1
+
+        candidates: list[tuple[int, int, int, int, str, dict[str, str], dict[str, str] | None, str | None]] = []
+        for inst_idx, (inst, roles) in enumerate(instances.items()):
+            block = shared_blocks.get(f"{bt}:{inst}")
+            if block:
+                owner = used_blocks.get(block)
+                if owner is not None and owner != (bt, inst):
                     continue
-                possible = True
-                preserve_score = 0
-                for sig, role in role_sigs:
-                    pin_choices = roles.get(role, [])
-                    if not pin_choices:
-                        possible = False
-                        break
-                    src_pin = pb.signal_to_mcu_pin.get(sig)
-                    if (
-                        src_pin
-                        and src_pin in pin_choices
-                        and src_pin not in used_pins
-                        and _is_io_safe(src_pin)
-                        and not _is_restricted_note(src_pin)
-                    ):
-                        preserve_score += 1
-                        continue
-                    if not any(_can_use_new(p) for p in pin_choices):
-                        possible = False
-                        break
-                if possible:
-                    scored.append((-preserve_score, inst_idx, inst))
-            if not scored:
-                raise ValueError(
-                    f"目标芯片 {target_chip['chip_id']} 的 PinBridge 约束库中没有可用的 {bt} 同实例角色配对"
-                    f"（外设 {pb.designator} 需要角色 {[r for _, r in role_sigs]}，且不能是 Strapping/保留/受限/已占用脚）；"
-                    "已拒绝角色错位或退回普通 GPIO。"
-                )
-            scored.sort()
-            candidate_instances = [scored[0][2]]
-
-        inst = candidate_instances[0]
-        roles = instances[inst]
-        for sig, role in role_sigs:
-            if sig in reused_pins:
-                assigned[(pb.designator, sig)] = reused_pins[sig]
+            all_reused = all(sig in reused_pins for sig, _ in role_sigs)
+            if (bt, inst) in used_instances and not all_reused:
                 continue
-            pin_choices = roles.get(role, [])
-            src_pin = pb.signal_to_mcu_pin.get(sig)
-            chosen: str | None = None
-            if (
-                src_pin
-                and src_pin in pin_choices
-                and src_pin not in used_pins
-                and _is_io_safe(src_pin)
-                and not _is_restricted_note(src_pin)
-            ):
-                chosen = src_pin
-            if chosen is None:
-                for pname in pin_choices:
-                    if _can_use_new(pname):
-                        chosen = pname
-                        break
-            if chosen is None:
-                raise ValueError(
-                    f"目标芯片 {target_chip['chip_id']} 的 {bt} 实例 {inst} 缺少可用的 {role} 角色引脚承载外设 "
-                    f"{pb.designator}.{sig}；已拒绝角色错位或退回普通 GPIO。"
-                )
-            _assign(pb, sig, chosen)
-        used_instances.add((bt, inst))
+            block_shared_penalty = 0 if (block and block_use_count.get(block, 0) == 1) else 1
+            variants = _remap_variants(bt, inst)
+            if variants:
+                for var_idx, variant in enumerate(variants):
+                    planned = _plan_instance(pb, role_sigs, reused_pins, roles, variant)
+                    if planned is None:
+                        continue
+                    plan, preserve_score = planned
+                    label = "/".join(variant[r] for r in sorted(variant))
+                    candidates.append((-preserve_score, block_shared_penalty, inst_idx, var_idx, inst, plan, variant, label))
+            else:
+                planned = _plan_instance(pb, role_sigs, reused_pins, roles, None)
+                if planned is None:
+                    continue
+                plan, preserve_score = planned
+                candidates.append((-preserve_score, block_shared_penalty, inst_idx, 0, inst, plan, None, None))
+        if not candidates:
+            raise ValueError(
+                f"目标芯片 {target_chip['chip_id']} 的 PinBridge 约束库中没有可用的 {bt} 同实例角色配对"
+                f"（外设 {pb.designator} 需要 MCU 角色 {[r for _, r in role_sigs]}，且不能是 Strapping/弱驱动/受限/已占用脚或共享外设块冲突）；"
+                "已拒绝角色错位、跨实例混配或退回普通 GPIO。"
+            )
+        candidates.sort(key=lambda item: item[:4])
+        _, _, _, _, chosen_inst, plan, chosen_variant, remap_label = candidates[0]
+        for sig, _role in role_sigs:
+            pin = plan[sig]
+            if sig in reused_pins:
+                assigned[(pb.designator, sig)] = pin
+            else:
+                _assign(pb, sig, pin)
+        used_instances.add((bt, chosen_inst))
+        block = shared_blocks.get(f"{bt}:{chosen_inst}")
+        if block:
+            used_blocks[block] = (bt, chosen_inst)
+        pb.bus_instance = chosen_inst
+        pb.bus_remap = remap_label or "default"
+        pb.signal_roles = sig_roles
+        migration_bus_instances[pb.designator] = chosen_inst
+        migration_bus_remaps[pb.designator] = pb.bus_remap
+        migration_signal_roles[pb.designator] = dict(sig_roles)
+        _ = chosen_variant
 
-    # Pass 3: flexible control/GPIO/PWM/WS2812 signals. CS can be any safe GPIO output.
+    # Pass 2: flexible control/GPIO/PWM/WS2812 signals. CS can be any safe GPIO output.
     for pb in migrated.peripherals:
         bt = str(pb.bus_type).upper()
         for sig in pb.signal_to_mcu_pin:
@@ -379,7 +459,7 @@ def plan_cross_mcu_migration(
                 prefs = _FLEX_PREF_ORDER.get(bt, [{"GPIO"}])
             src_pin = pb.signal_to_mcu_pin.get(sig)
             chosen = None
-            if src_pin and _can_use_new(src_pin):
+            if src_pin and src_pin not in used_pins and _is_new_pin_ok(src_pin):
                 src_funcs = _funcs(src_pin)
                 if any(src_funcs & req for req in prefs):
                     chosen = src_pin
@@ -396,23 +476,91 @@ def plan_cross_mcu_migration(
             if chosen is None:
                 raise ValueError(
                     f"目标芯片 {target_chip['chip_id']} 的 PinBridge 约束库中没有可用的安全 GPIO/PWM 引脚承载外设 "
-                    f"{pb.designator}.{sig}（{pb.bus_type}）；已拒绝写入不安全/受限/Strapping 引脚。"
+                    f"{pb.designator}.{sig}（{pb.bus_type}）；已拒绝写入不安全/受限/Strapping/弱驱动引脚。"
                 )
             _assign(pb, sig, chosen)
 
     for pb in migrated.peripherals:
         pb.signal_to_mcu_pin = {sig: assigned[(pb.designator, sig)] for sig in pb.signal_to_mcu_pin}
 
-    # Also update MCU component pins map AND rebuild migrated.nets so IR stays 100% self-consistent
+    # Preserve dedicated power / boot / reset evidence from the source MCU component, map dedicated pins,
+    # mark unmapped dedicated pins explicitly, and rebuild nets with real target package pin numbers.
     from pinbridge.core.models import PinConnection
+
+    source_mcu_comp = next((c for c in migrated.components if c.designator == migrated.mcu_designator), None)
+    source_mcu_pins = dict(source_mcu_comp.pins) if source_mcu_comp else {}
+    source_periph_pins = {
+        mpin for pb in source_ir.peripherals for mpin in pb.signal_to_mcu_pin.values()
+    }
+
+    def _map_dedicated_pin(source_pin: str) -> str | None:
+        if source_pin in target_pins:
+            return source_pin
+        up = source_pin.upper().split("/")[0].strip()
+        if up in _RESET_TOKENS or "RST" in up:
+            for pname, spec in target_pins.items():
+                pfuncs = {str(f).upper() for f in spec.get("functions", [])}
+                if spec.get("direction") == "reset" or "RESET" in pfuncs or pname.upper() in _RESET_TOKENS:
+                    return pname
+            return None
+        if "BOOT" in up:
+            for pname, spec in target_pins.items():
+                pfuncs = {str(f).upper() for f in spec.get("functions", [])}
+                if "BOOT" in pname.upper() or any("BOOT" in f for f in pfuncs):
+                    return pname
+            return None
+        if up in _POWER_GND_NAMES or up.startswith(("GND", "VSS")):
+            for pname, spec in target_pins.items():
+                pfuncs = {str(f).upper() for f in spec.get("functions", [])}
+                if pname.upper() in _POWER_GND_NAMES or any(t in f for f in pfuncs for t in ("GND", "VSS")):
+                    return pname
+            return None
+        if up in ("3V3", "VDD", "VCC", "VDDA", "VDD33", "VIO", "VBAT", "VDDPST_1") or up.startswith(
+            ("3V3", "VDD", "VCC", "VDDA", "VDDPST", "VDD33")
+        ):
+            for pref in ("3V3", "VDD", "VCC", "VDDPST_1", "VDDA", "VIO", "3V3A"):
+                if pref in target_pins:
+                    return pref
+            for pname, spec in target_pins.items():
+                pfuncs = {str(f).upper() for f in spec.get("functions", [])}
+                if spec.get("direction") == "power" and "POWER" in pfuncs:
+                    return pname
+            return None
+        return None
+
+    target_used_by_net: dict[str, str] = {}
+    for pb in migrated.peripherals:
+        for sig, mpin in pb.signal_to_mcu_pin.items():
+            target_used_by_net[mpin] = pb.signal_to_net.get(sig, f"{pb.designator}_{sig}")
+
+    new_c_pins: dict[str, str] = {}
+    preserved_dedicated: dict[str, str] = {}
+    unmapped_dedicated: list[str] = []
+    unmapped_dedicated_nets: dict[str, str] = {}
+    for sp, net in source_mcu_pins.items():
+        if sp in source_periph_pins:
+            continue
+        if not net or str(net).upper().startswith("NC"):
+            continue
+        tp = _map_dedicated_pin(sp)
+        if tp and tp not in target_used_by_net and tp not in new_c_pins:
+            new_c_pins[tp] = net
+            preserved_dedicated[sp] = tp
+        else:
+            unmapped_dedicated.append(sp)
+            unmapped_dedicated_nets[sp] = net
+            new_c_pins[f"UNMAPPED:{sp}"] = net
+    for mpin, net in target_used_by_net.items():
+        if mpin in new_c_pins and new_c_pins[mpin] != net:
+            # Never silently drop dedicated power/boot evidence if a peripheral collides with it.
+            raise ValueError(
+                f"迁移冲突：外设需要目标引脚 {mpin}（网络 {net}），但该引脚已被保留的专用电源/启动连接占用（网络 {new_c_pins[mpin]}）"
+            )
+        new_c_pins[mpin] = net
 
     for c in migrated.components:
         if c.designator == migrated.mcu_designator:
             c.device_name = target_chip["chip_id"]
-            new_c_pins = {"3V3": "3V3", "GND": "GND"}
-            for pb in migrated.peripherals:
-                for sig, mpin in pb.signal_to_mcu_pin.items():
-                    new_c_pins[mpin] = pb.signal_to_net.get(sig, f"{pb.designator}_{sig}")
             c.pins = new_c_pins
 
     rebuilt_nets: dict[str, list[PinConnection]] = {}
@@ -420,16 +568,32 @@ def plan_cross_mcu_migration(
         for idx, (pname, nname) in enumerate(c.pins.items(), start=1):
             if not nname:
                 continue
+            if c.designator == migrated.mcu_designator:
+                spec = target_pins.get(pname)
+                pin_num = str(spec.get("pin_num", idx)) if isinstance(spec, dict) else str(idx)
+            else:
+                pin_num = str(idx)
             rebuilt_nets.setdefault(nname, []).append(
                 PinConnection(
                     designator=c.designator,
                     device_name=c.device_name,
-                    pin_num=str(idx),
+                    pin_num=pin_num,
                     pin_name=pname,
                     net_name=nname,
                 )
             )
     migrated.nets = rebuilt_nets
+    migrated.migration_metadata = {
+        "bus_instances": migration_bus_instances,
+        "bus_remaps": migration_bus_remaps,
+        "signal_roles": migration_signal_roles,
+        "preserved_dedicated_pins": preserved_dedicated,
+        "unmapped_dedicated_pins": unmapped_dedicated,
+        "unmapped_dedicated_pin_nets": unmapped_dedicated_nets,
+        "target_package_pin_numbers": {
+            pname: str(spec.get("pin_num", "")) for pname, spec in target_pins.items() if isinstance(spec, dict)
+        },
+    }
 
     diff_rep = diff_projects(source_ir, migrated)
     return migrated, diff_rep

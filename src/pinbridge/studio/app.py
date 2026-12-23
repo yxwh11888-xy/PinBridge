@@ -84,11 +84,44 @@ def _looks_like_eda_project_dir(path: Path) -> bool:
     return (path / "sch").is_dir() or (path / "pcb").is_dir()
 
 
+def _is_reparse_point(path: Path) -> bool:
+    try:
+        if path.is_symlink():
+            return True
+        is_junction = getattr(path, "is_junction", None)
+        return bool(is_junction and is_junction())
+    except OSError:
+        return False
+
+
+def _reject_reparse_components(path: Path, stop_at: Path | None = None) -> None:
+    """Reject symlink/junction components in an existing path (optionally below stop_at)."""
+    if stop_at is not None:
+        try:
+            rel = path.relative_to(stop_at)
+        except ValueError:
+            rel = None
+        if rel is not None:
+            cur = stop_at
+            for part in rel.parts:
+                cur = cur / part
+                if cur.exists() and _is_reparse_point(cur):
+                    raise HTTPException(status_code=400, detail=f"firmware_dir 不允许经过符号链接/目录联接：{cur}")
+            return
+    cur = path
+    while True:
+        if cur.exists() and _is_reparse_point(cur):
+            raise HTTPException(status_code=400, detail=f"firmware_dir 不允许经过符号链接/目录联接：{cur}")
+        if cur == cur.parent:
+            break
+        cur = cur.parent
+
+
 def _resolve_sync_firmware_dir(raw: str, base_project: Path, new_project: Path) -> Path:
     """Resolve and containment-check Studio /api/sync firmware_dir.
 
-    Allowed roots: <repo>/.pinbridge_tmp and the OS temp root. Traversal components, source EDA
-    project directories, and arbitrary absolute paths outside those roots are rejected with HTTP 400.
+    Allowed roots: <repo>/.pinbridge_tmp and the OS temp root. Traversal components, reparse points,
+    source EDA project directories, and arbitrary absolute paths outside those roots are rejected.
     """
     raw_text = raw.strip()
     normalized_raw = raw_text.replace("\\", "/")
@@ -99,8 +132,10 @@ def _resolve_sync_firmware_dir(raw: str, base_project: Path, new_project: Path) 
     managed_temp_root = (project_root / ".pinbridge_tmp").resolve()
     system_temp_root = Path(tempfile.gettempdir()).resolve()
     if raw_path.is_absolute():
+        _reject_reparse_components(raw_path)
         candidate = raw_path.resolve()
     else:
+        _reject_reparse_components(managed_temp_root / raw_path, stop_at=managed_temp_root)
         candidate = (managed_temp_root / raw_path).resolve()
     allowed_roots = [managed_temp_root, system_temp_root]
     if not any(candidate == root or candidate.is_relative_to(root) for root in allowed_roots):
@@ -116,18 +151,13 @@ def _resolve_sync_firmware_dir(raw: str, base_project: Path, new_project: Path) 
     for proj in source_projects:
         if candidate == proj or candidate.is_relative_to(proj) or proj.is_relative_to(candidate):
             raise HTTPException(status_code=400, detail="firmware_dir 不能指向或落入源 EDA 工程目录。")
-    probe_paths: list[Path] = [candidate]
     cur = candidate
-    for _ in range(8):
+    while True:
+        if _looks_like_eda_project_dir(cur):
+            raise HTTPException(status_code=400, detail=f"firmware_dir 不能位于源 EDA 工程目录内：{cur}")
         if cur == cur.parent:
             break
         cur = cur.parent
-        probe_paths.append(cur)
-        if cur in allowed_roots or cur == project_root:
-            break
-    for p in probe_paths:
-        if _looks_like_eda_project_dir(p):
-            raise HTTPException(status_code=400, detail=f"firmware_dir 不能位于源 EDA 工程目录内：{p}")
     if candidate.exists() and candidate.is_file():
         raise HTTPException(status_code=400, detail="firmware_dir 必须是目录，不能是文件。")
     return candidate
@@ -608,31 +638,39 @@ def api_sync(req: SyncReq) -> dict[str, Any]:
         ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         out_dir = (get_project_root() / ".pinbridge_tmp" / f"fw_{_safe_dir_slug(ir1.project_name)}_synced_{ts}").resolve()
     user_fp = out_dir / "src" / "user_app.cpp"
+    existed_before = user_fp.is_file()
+    before_bytes: bytes | None = None
     before_text: str | None = None
-    if user_fp.is_file():
-        before_text = user_fp.read_text(encoding="utf-8", errors="replace")
-    else:
-        # No existing firmware supplied: materialize the base revision first so sync has a real user_app.cpp to preserve.
-        generate_firmware_project(ir1, out_dir, registry=_CHIP_REGISTRY, run_compile=False)
-        if user_fp.is_file():
-            before_text = user_fp.read_text(encoding="utf-8", errors="replace")
-    fw_after = generate_firmware_project(ir2, out_dir, registry=_CHIP_REGISTRY, run_compile=False)
-    after_text = user_fp.read_text(encoding="utf-8", errors="replace") if user_fp.is_file() else ""
+    try:
+        if existed_before:
+            before_bytes = user_fp.read_bytes()
+            before_text = before_bytes.decode("utf-8", errors="replace")
+        else:
+            # No existing firmware supplied: materialize the base revision template first.
+            generate_firmware_project(ir1, out_dir, registry=_CHIP_REGISTRY, run_compile=False)
+        fw_after = generate_firmware_project(ir2, out_dir, registry=_CHIP_REGISTRY, run_compile=False)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    after_bytes = user_fp.read_bytes() if user_fp.is_file() else b""
+    after_text = after_bytes.decode("utf-8", errors="replace")
     before_block = _extract_user_block_text(before_text) if before_text is not None else None
     after_block = _extract_user_block_text(after_text)
-    if before_text is None:
+    if not existed_before:
+        # Brand-new user_app.cpp template created by this sync call (not "preserved" from an existing user file).
         user_app_preserved = False
-        preservation_mode = "missing_before"
+        user_app_created = True
+        preservation_mode = "created"
         outside_marker_preserved = False
-    elif before_text == after_text:
-        # firmware_gen keeps the entire existing user_app.cpp byte-for-byte (inside AND outside markers).
+    elif before_bytes == after_bytes:
+        # Raw-byte equality: CRLF/LF or encoding-only changes are NOT reported as preserved.
         user_app_preserved = True
+        user_app_created = False
         preservation_mode = "marked_block" if before_block is not None else "unmarked_file_untouched"
         outside_marker_preserved = True
     else:
-        # Truthful reporting: any change to the full file (including code outside markers) is NOT preserved.
         user_app_preserved = False
-        outside_marker_preserved = _strip_user_block_text(before_text) == _strip_user_block_text(after_text)
+        user_app_created = False
+        outside_marker_preserved = _strip_user_block_text(before_text or "") == _strip_user_block_text(after_text)
         if before_block is not None and after_block == before_block:
             preservation_mode = "outside_marker_changed"
         else:
@@ -641,6 +679,7 @@ def api_sync(req: SyncReq) -> dict[str, Any]:
         "diff": diff_rep.model_dump(),
         "firmware_dir": str(out_dir).replace("\\", "/"),
         "user_app_preserved": user_app_preserved,
+        "user_app_created": user_app_created,
         "user_app_preservation_mode": preservation_mode,
         "user_app_outside_marker_preserved": outside_marker_preserved,
         "board_pins_after": (out_dir / "include" / "board_pins.h").read_text(encoding="utf-8"),

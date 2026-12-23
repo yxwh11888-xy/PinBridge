@@ -61,9 +61,9 @@ def check(
                 "read_only": True,
                 "source_project": str(proj_path).replace("\\", "/"),
                 "message": "单文件 .epro2（或非 .eprj3 目录）为只读归档，已生成可直接执行的嘉立创专业版 SCH_Source* ECO 修复脚本；在嘉立创专业版另存为 .eprj3 目录后即可一键自动写回。",
-                "applied_actions": [e.model_dump() for e in rep.eco_plan],
+                "planned_actions": [e.model_dump() for e in rep.eco_plan],
                 "cli_js": cli_js,
-                "recheck": rep.model_dump(),
+                "recheck": "skipped_read_only",
             }
             console.print("[bold yellow]受控 ECO 只读降级（eco_script_only）：未修改源工程，已输出 SCH_Source* 脚本。[/bold yellow]")
             console.print_json(json.dumps(payload, ensure_ascii=False, indent=2))
@@ -94,7 +94,11 @@ def build(
     if not chk.passed:
         console.print(f"[bold red]已阻断固件生成：{chk.summary}[/bold red]")
         raise typer.Exit(code=1)
-    res = generate_firmware_project(ir, out, run_compile=compile_fw)
+    try:
+        res = generate_firmware_project(ir, out, run_compile=compile_fw)
+    except ValueError as exc:
+        console.print(f"[bold red]固件生成被拒绝：{exc}[/bold red]")
+        raise typer.Exit(code=1) from exc
     console.print_json(res.model_dump_json(indent=2))
     if compile_fw and not res.compile_attempted:
         console.print(
@@ -255,10 +259,14 @@ def flash(
     ir = parse_eprj3_project(project)
     chk = check_hardware_conflicts(ir)
     plan = build_flash_plan(ir, check_report=chk, port=port or None, firmware_dir=out)
-    if not chk.passed:
+    if not chk.passed or plan.get("blocked") or plan.get("parse_only"):
         console.print_json(json.dumps({"blocked": True, "check": chk.model_dump(), "plan": plan}, ensure_ascii=False, indent=2))
         raise typer.Exit(code=1)
-    fw = generate_firmware_project(ir, out, run_compile=False)
+    try:
+        fw = generate_firmware_project(ir, out, run_compile=False)
+    except ValueError as exc:
+        console.print_json(json.dumps({"blocked": True, "reason": str(exc), "plan": plan}, ensure_ascii=False, indent=2))
+        raise typer.Exit(code=1) from exc
     res = run_flash_upload(fw.output_dir, port=port or None, dry_run=dry_run)
     console.print_json(json.dumps({"blocked": False, "plan": plan, "upload": res}, ensure_ascii=False, indent=2))
 

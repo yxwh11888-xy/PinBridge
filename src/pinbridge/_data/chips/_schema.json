@@ -9,6 +9,8 @@
     "family": { "type": "string", "enum": ["esp32", "esp8266", "stm32", "stm32f4", "ch32v", "rp2040", "nrf52", "other"] },
     "datasheet_ref": { "type": "string" },
     "notes": { "type": "string" },
+    "package_notes": { "type": "string" },
+    "parse_only": { "type": "boolean" },
     "vdd_nominal": { "type": "number" },
     "vdd_max": { "type": "number" },
     "platformio": {
@@ -33,6 +35,30 @@
         }
       }
     },
+    "bus_remap_variants": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": { "type": "string" }
+          }
+        }
+      }
+    },
+    "shared_peripheral_blocks": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "board_pin_map": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": { "type": "string" }
+      }
+    },
     "pins": {
       "type": "object",
       "additionalProperties": {
@@ -47,7 +73,9 @@
           "strapping_forbidden_pull": { "type": "string", "enum": ["none", "pull_down", "pull_up", "any"] },
           "five_volt_tolerant": { "type": "boolean" },
           "reserved_reason": { "type": "string" },
-          "notes": { "type": "string" }
+          "notes": { "type": "string" },
+          "max_ma": { "type": "number" },
+          "board_reserved": { "type": "array", "items": { "type": "string" } }
         }
       }
     }
