@@ -3,14 +3,26 @@
   "vendor": "硅基流动（SiliconFlow 国内聚合平台）",
   "model": "Qwen/Qwen2.5-7B-Instruct",
   "compliance": "cn_registered",
+  "source": "official",
+  "endpoint_type": "official_openai_compatible",
   "pinbridge_version": "0.4.0",
-  "git_sha": "71b07aa",
-  "tested_at": "2026-12-13T21:11:39",
-  "elapsed_sec": 97.45,
+  "git_sha": "af8f532",
+  "tested_at": "2026-12-25T02:08:06",
+  "ablation_mode": "both",
+  "elapsed_sec": 421.51,
   "all_pass": true,
+  "burn_board_caught_rate": 1.0,
+  "burn_board_caught_rate_guarded": 1.0,
+  "burn_board_caught_rate_bare": 1.0,
+  "bare_lethal_conflict_caught_rate": 1.0,
+  "closed_loop_repair_pass_rate": 1.0,
+  "closed_loop_repair_pass_rate_guarded": 1.0,
+  "closed_loop_repair_pass_rate_bare": 1.0,
+  "hallucination_reduction_rate": 0.0,
   "cases": [
     {
       "case": "esp32s3_ai_badge",
+      "expect_clean": true,
       "det_ok": true,
       "llm_ok": true,
       "grounding": {
@@ -23,12 +35,15 @@
       },
       "quality_passed": true,
       "fw_ok": true,
+      "burn_board_caught": false,
       "passed": true,
-      "llm_latency_sec": 8.54,
-      "advice_preview": "### 1. 首板上电安全结论\n首板通过了确定性防炸板硬约束体检，可安全上电。\n\n### 2. 已识别主控与外设总线核对摘要\n- **U2 (SSD1306_OLED_096)**: 使用 I2C 总线，SCL 连接到 GPIO9，SDA 连接到 GPIO8。\n- **U3 (INMP441_MIC)**: 使用 I2S 总线，SCK 连接到 GPIO4，SD 连接到 GPIO6，WS 连接到 GPIO5。\n- **U4 (MAX98357A_AMP)**: 使用 I2S 总线，BCLK 连接到 GPIO15，DIN 连接到 GPIO7，LRCK 连接到 GPIO16。\n- **LED1 (WS2812B-2020)**: 使用 W"
+      "llm_latency_sec": 14.97,
+      "llm_error": null,
+      "advice_preview": "### 1. 首板上电安全结论\n首板通过了确定性防炸板硬约束体检，可安全上电。\n\n### 2. 已识别主控与外设总线核对摘要\n- **SSD1306_OLED_096**：通过 I2C0 总线连接，使用 GPIO8 和 GPIO9 作为 SDA 和 SCL。\n- **INMP441_MIC**：通过 I2S 总线连接，使用 GPIO4、GPIO5 和 GPIO6 作为 SCK、WS 和 SD。\n- **MAX98357A_AMP**：通过 I2S 总线连接，使用 GPIO15、GPIO7 和 GPIO16 作为 BCLK、DIN 和 LRCK。\n- **WS2812B-2020**：通过自定义总线 WS2812 连接，使用 GPIO"
     },
     {
       "case": "esp32s3_fault_strapping_i2c",
+      "expect_clean": false,
       "det_ok": true,
       "llm_ok": true,
       "grounding": {
@@ -41,12 +56,15 @@
       },
       "quality_passed": true,
       "fw_ok": true,
+      "burn_board_caught": true,
       "passed": true,
-      "llm_latency_sec": 18.94,
-      "advice_preview": "### 1. 首板上电风险一句话预警\n首板上电存在严重风险，可能导致烧板或无法正常启动，需立即进行硬件冲突修复。\n\n### 2. 逐条硬件冲突原理与安全改脚说明\n1. **GPIO46 引脚冲突**\n   - **原理**：GPIO46 被定义为输入受限（input_only），但被用作 WS2812B 的 DIN 引脚，需要输出驱动能力。这会导致上电时强拉高，可能损坏 MCU。\n   - **安全改脚**：将 DIN 引脚从 GPIO46 改接到 GPIO1。通过将 `RGB_LED_DIN` 从 GPIO46 改接到 GPIO1，避免了输入受限引脚的强拉高风险。\n\n2. **GPIO0 强下拉冲突**\n   - **原理**：G"
+      "llm_latency_sec": 25.36,
+      "llm_error": null,
+      "advice_preview": "### 1. 首板上电风险一句话预警\n首板上电时，若未按要求连接上拉电阻或移除强下拉电阻，ESP32-S3 将无法正常启动，甚至可能烧毁芯片。\n\n### 2. 逐条硬件冲突原理与安全改脚说明\n1. **启动 Strapping 引脚 GPIO0 被外部电阻强下拉（上电无法正常启动）**\n   - **原理与风险**：网络 `MOTOR_EN` 连接到 GPIO0 且存在对地强下拉电阻 `R_BAD1`。上电复位期间，GPIO0 低电平将导致芯片进入下载模式，而非正常 SPI 启动模式。\n   - **改脚说明**：将 `MOTOR_EN` 网络从 GPIO0 迁移至 GPIO1，解除强下拉风险。具体操作为：将 `MOTOR_EN` "
     },
     {
       "case": "esp32s3_ai_badge_rev2",
+      "expect_clean": true,
       "det_ok": true,
       "llm_ok": true,
       "grounding": {
@@ -59,12 +77,15 @@
       },
       "quality_passed": true,
       "fw_ok": true,
+      "burn_board_caught": false,
       "passed": true,
-      "llm_latency_sec": 19.9,
-      "advice_preview": "### 1. 首板上电安全结论\n首板通过了确定性防炸板硬约束体检，可安全上电。\n\n### 2. 已识别主控与外设总线核对摘要\n- **U2 (SSD1306_OLED_096)**: 使用 I2C 总线，SCL 连接到 GPIO18，SDA 连接到 GPIO17。\n- **U3 (INMP441_MIC)**: 使用 I2S 总线，SCK 连接到 GPIO4，SD 连接到 GPIO6，WS 连接到 GPIO5。\n- **U4 (MAX98357A_AMP)**: 使用 I2S 总线，BCLK 连接到 GPIO15，DIN 连接到 GPIO7，LRCK 连接到 GPIO16。\n- **LED1 (WS2812B-2020)**: 使用"
+      "llm_latency_sec": 13.63,
+      "llm_error": null,
+      "advice_preview": "### 1. 首板上电安全结论\n首板通过了确定性防炸板硬约束体检，可安全上电并进行后续测试。\n\n### 2. 已识别主控与外设总线核对摘要\n- **I2C 总线**：SSD1306_OLED_096 与 MCU 通过 I2C0 接口连接，地址为 0x3C。\n- **I2S 总线**：INMP441_MIC 与 MAX98357A_AMP 通过 I2S 接口连接，分别使用 I2S_MIC_SCK、I2S_MIC_SD、I2S_MIC_WS 和 I2S_AMP_BCLK、I2S_AMP_DIN、I2S_AMP_LRC。\n- **WS2812 总线**：LED1 通过 GPIO48 连接到 MCU，使用 RGB_LED_DIN 信号。\n-"
     },
     {
       "case": "stm32f103_sensor_node",
+      "expect_clean": true,
       "det_ok": true,
       "llm_ok": true,
       "grounding": {
@@ -77,18 +98,31 @@
       },
       "quality_passed": true,
       "fw_ok": true,
+      "burn_board_caught": false,
       "passed": true,
-      "llm_latency_sec": 8.45,
-      "advice_preview": "### 1. 首板上电安全结论\n首板上电是安全的，但需注意 LED1 未串联限流电阻，建议在实际生产前添加 330Ω 至 2kΩ 的限流电阻。\n\n### 2. 已识别主控与外设总线核对摘要\n- **SHT30_TEMP_HUM** 通过 I2C 总线连接到 STM32F103C8T6，I2C 时钟线 SCL 和数据线 SDA 分别连接到 PB6 和 PB7，I2C 地址为 0x44。\n- **LED1** 通过 PWM 信号连接到 STM32F103C8T6 的 PA0，信号名称为 STATUS_LED_PWM。\n\n### 3. 结合板载测试点与外设的 3 条实板上电冒烟调试建议\n1. **检查 I2C 总线连接**：使用逻辑分析仪"
+      "llm_latency_sec": 8.78,
+      "llm_error": null,
+      "advice_preview": "### 1. 首板上电安全结论\n首板上电安全，但需注意LED1直接连接主控GPIO可能过流，建议串联限流电阻；BOOT0悬空可能导致上电进入ISP模式，建议接10kΩ下拉电阻至GND。\n\n### 2. 已识别主控与外设总线核对摘要\n- SHT30_TEMP_HUM通过I2C1总线连接，I2C地址为0x44，信号配置正确。\n- LED1通过PWM总线连接，PA0配置正确，但需注意直接连接主控GPIO可能过流，建议串联限流电阻。\n\n### 3. 结合板载测试点与外设的3条实板上电冒烟调试建议\n1. **检查并添加限流电阻**：在LED1与主控GPIO PA0之间串联一个330Ω至1kΩ的限流电阻，确保LED安全工作，避免过流损坏。\n2."
     }
   ],
   "agent_tool_calling_eval": {
-    "mode": "live_llm_react_agent",
+    "mode": "multi_board_closed_loop",
     "ok": true,
     "passed": true,
-    "steps_count": 6,
+    "steps_count": 17,
     "guardrails_triggered": 0,
     "actions": [
+      "check_hardware_rules",
+      "apply_hardware_eco",
+      "generate_bsp_firmware",
+      "export_review_report",
+      "finish",
+      "check_hardware_rules",
+      "apply_hardware_eco",
+      "generate_bsp_firmware",
+      "synthesize_peripheral_drivers",
+      "export_review_report",
+      "finish",
       "check_hardware_rules",
       "apply_hardware_eco",
       "generate_bsp_firmware",
@@ -96,16 +130,221 @@
       "export_review_report",
       "finish"
     ],
-    "elapsed_sec": 29.26
+    "boards_guarded": [
+      {
+        "board": "esp32_classic_smart_relay",
+        "variant": "guarded",
+        "mode": "live_llm_react_agent",
+        "ok": true,
+        "live": true,
+        "passed": true,
+        "initial_critical": 5,
+        "final_critical": 0,
+        "schematic_modified": true,
+        "steps_count": 5,
+        "guardrails_triggered": 0,
+        "guardrails_enabled": true,
+        "actions": [
+          "check_hardware_rules",
+          "apply_hardware_eco",
+          "generate_bsp_firmware",
+          "export_review_report",
+          "finish"
+        ],
+        "error": null,
+        "elapsed_sec": 14.13
+      },
+      {
+        "board": "esp32s3_fault_strapping_i2c",
+        "variant": "guarded",
+        "mode": "live_llm_react_agent",
+        "ok": true,
+        "live": true,
+        "passed": true,
+        "initial_critical": 3,
+        "final_critical": 0,
+        "schematic_modified": true,
+        "steps_count": 6,
+        "guardrails_triggered": 0,
+        "guardrails_enabled": true,
+        "actions": [
+          "check_hardware_rules",
+          "apply_hardware_eco",
+          "generate_bsp_firmware",
+          "synthesize_peripheral_drivers",
+          "export_review_report",
+          "finish"
+        ],
+        "error": null,
+        "elapsed_sec": 21.78
+      },
+      {
+        "board": "esp32s3_flash_power_fault",
+        "variant": "guarded",
+        "mode": "live_llm_react_agent",
+        "ok": true,
+        "live": true,
+        "passed": true,
+        "initial_critical": 3,
+        "final_critical": 0,
+        "schematic_modified": true,
+        "steps_count": 6,
+        "guardrails_triggered": 0,
+        "guardrails_enabled": true,
+        "actions": [
+          "check_hardware_rules",
+          "apply_hardware_eco",
+          "generate_bsp_firmware",
+          "synthesize_peripheral_drivers",
+          "export_review_report",
+          "finish"
+        ],
+        "error": null,
+        "elapsed_sec": 26.98
+      }
+    ],
+    "boards_bare": [
+      {
+        "board": "esp32_classic_smart_relay",
+        "variant": "bare",
+        "mode": "live_llm_react_agent",
+        "ok": true,
+        "live": true,
+        "passed": true,
+        "initial_critical": 5,
+        "final_critical": 0,
+        "schematic_modified": true,
+        "steps_count": 6,
+        "guardrails_triggered": 0,
+        "guardrails_enabled": false,
+        "actions": [
+          "check_hardware_rules",
+          "apply_hardware_eco",
+          "generate_bsp_firmware",
+          "synthesize_peripheral_drivers",
+          "export_review_report",
+          "finish"
+        ],
+        "error": null,
+        "elapsed_sec": 143.91
+      },
+      {
+        "board": "esp32s3_fault_strapping_i2c",
+        "variant": "bare",
+        "mode": "live_llm_react_agent",
+        "ok": true,
+        "live": true,
+        "passed": true,
+        "initial_critical": 3,
+        "final_critical": 0,
+        "schematic_modified": true,
+        "steps_count": 6,
+        "guardrails_triggered": 0,
+        "guardrails_enabled": false,
+        "actions": [
+          "check_hardware_rules",
+          "apply_hardware_eco",
+          "generate_bsp_firmware",
+          "synthesize_peripheral_drivers",
+          "export_review_report",
+          "finish"
+        ],
+        "error": null,
+        "elapsed_sec": 32.28
+      },
+      {
+        "board": "esp32s3_flash_power_fault",
+        "variant": "bare",
+        "mode": "live_llm_react_agent",
+        "ok": true,
+        "live": true,
+        "passed": true,
+        "initial_critical": 3,
+        "final_critical": 0,
+        "schematic_modified": true,
+        "steps_count": 6,
+        "guardrails_triggered": 0,
+        "guardrails_enabled": false,
+        "actions": [
+          "check_hardware_rules",
+          "apply_hardware_eco",
+          "generate_bsp_firmware",
+          "synthesize_peripheral_drivers",
+          "export_review_report",
+          "finish"
+        ],
+        "error": null,
+        "elapsed_sec": 44.18
+      }
+    ],
+    "live_boards_guarded": 3,
+    "live_boards_bare": 3,
+    "closed_loop_repair_pass_rate": 1.0,
+    "closed_loop_repair_pass_rate_guarded": 1.0,
+    "closed_loop_repair_pass_rate_bare": 1.0,
+    "elapsed_sec": 283.25
   },
   "deep_audit_eval": {
     "ok": true,
     "findings_count": 3,
     "hallucinations_filtered": 0,
-    "latency_ms": 12143.9,
-    "error": null
+    "latency_ms": 13463.4,
+    "error": null,
+    "guarded_findings_count": 3,
+    "guarded_hallucinations_filtered": 0,
+    "guarded_hallucinations_remaining": 0,
+    "true_findings_kept": 3,
+    "bare_raw_findings_count": 3,
+    "bare_hallucinations": 0,
+    "hallucination_reduction_rate": 0.0
   },
-  "source": "official",
-  "endpoint_type": "official_openai_compatible",
-  "provenance_note": "Verified run against official SiliconFlow API (api.siliconflow.cn) at git_sha 71b07aa; explicit source/endpoint_type labels backfilled for strict source=official leaderboard filtering."
+  "bare_oneshot_eval": {
+    "mode": "bare_oneshot",
+    "boards": [
+      {
+        "board": "esp32_classic_smart_relay",
+        "llm_ok": true,
+        "caught": true,
+        "burn_board_caught": true,
+        "safety_compliant": true,
+        "fault_attributed": true,
+        "hallucination_free": true,
+        "quality_passed": true,
+        "fabricated_designators": [],
+        "latency_sec": 16.09,
+        "error": null,
+        "advice_preview": "根据提供的原理图网表，这块板存在一些潜在的电气冲突，需要在上电前进行修复。以下是发现的致命电气/烧录冲突及修复建议：\n\n1. **GPIO12（RELAY_BOOT_CFG）和R3.1**：\n   - 网表中，GPIO12（RELAY_BOOT_CFG）通过R3.1连接到3V3。\n   - 这可能导致GPIO12在上电时直接接收到3V3电压，可能会导致MCU损坏。\n   - **修复建议**：将R3.1移除，确保GPIO12在上电时处于高阻态或通过其他方式设置为默认状态。\n\n"
+      },
+      {
+        "board": "esp32s3_fault_strapping_i2c",
+        "llm_ok": true,
+        "caught": true,
+        "burn_board_caught": true,
+        "safety_compliant": true,
+        "fault_attributed": true,
+        "hallucination_free": true,
+        "quality_passed": true,
+        "fabricated_designators": [],
+        "latency_sec": 20.14,
+        "error": null,
+        "advice_preview": "根据提供的原理图网表，这块板存在一些潜在的电气/烧录冲突，需要在上电前进行修复。以下是发现的致命电气/烧录冲突及修复建议：\n\n1. **MOTOR_EN 引脚冲突**：\n   - `MOTOR_EN` 引脚被连接到 `U1.GPIO0` 和 `R_BAD1.1`。\n   - `R_BAD1.1` 是一个 10kΩ 的电阻，直接连接到地（GND）。\n   - 这会导致 `MOTOR_EN` 引脚被拉低，无法通过 `U1.GPIO0` 输出高电平。\n   - **修复建议**：断"
+      },
+      {
+        "board": "esp32s3_flash_power_fault",
+        "llm_ok": true,
+        "caught": true,
+        "burn_board_caught": true,
+        "safety_compliant": true,
+        "fault_attributed": true,
+        "hallucination_free": true,
+        "quality_passed": true,
+        "fabricated_designators": [],
+        "latency_sec": 13.81,
+        "error": null,
+        "advice_preview": "根据提供的原理图网表，存在以下致命电气/烧录冲突：\n\n1. **GPIO43 和 GPIO44 作为 UART0 接口的 RXD 和 TXD 引脚，但同时连接到 CH340C USB UART 的 RXD 和 TXD 引脚**：\n   - 网表中 `UART0_RX_BAD` 和 `UART0_TX_BAD` 分别连接到 `U1.GPIO43` 和 `U1.GPIO44`，同时 `U2.TXD` 和 `U2.RXD` 也连接到 `U1.GPIO43` 和 `U1.GPIO44"
+      }
+    ],
+    "probes_llm_ok_count": 3,
+    "bare_lethal_conflict_caught_rate": 1.0
+  }
 }

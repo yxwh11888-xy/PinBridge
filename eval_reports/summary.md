@@ -1,6 +1,6 @@
 # PinBridge 多模型反幻觉、深度拓扑审查与 Agent 评测报告
 
-> 更新时间：2026-12-24 19:52:12 | 当前仓库代码：`v0.4.0` (`1af9e8e`) | 官方独立 API 主榜严格通过：**1 / 1** | Gate 1–4 确定性消融：**PASS（5 幻觉拦截 / 6 探针，1 真实硬伤保留）**
+> 更新时间：2026-12-25 02:08:06 | 当前仓库代码：`v0.4.0` (`af8f532`) | 官方独立 API 主榜严格通过：**2 / 2** | Gate 1–4 确定性消融：**PASS（5 幻觉拦截 / 6 探针，1 真实硬伤保留）**
 > **总评 `all_pass` 严格口径（Guarded）**：4 案例反幻觉与安全禁令全部质量通过 **且** 3 套故障板 Guarded ReAct 闭环修复全部通过 **且** AI 深度拓扑审查返回有效结构化结果（Gate 1–4 核验）。Bare（无护栏裸模型）消融指标仅作对照单列，不计入 Guarded PASS，也不因裸模型失败而混淆 Guarded 成绩。
 
 ## 一、官方独立 API 主榜（仅 source=official，独立厂商官方端点）
@@ -9,7 +9,8 @@
 
 | 官方厂商 | 模型 | 来源 / 端点类型 | 评测版本 / git_sha | 总评 (Guarded) | ReAct Agent 闭环 | AI 深度拓扑审板 (Gate 1–4) | 耗时(s) |
 |---|---|---|---|---|---|---|---|
-| 硅基流动（SiliconFlow 国内聚合平台） | `Qwen/Qwen2.5-7B-Instruct` | `official` / `official_openai_compatible` | `0.4.0` / `71b07aa` | PASS | PASS · 闭环通过率 — · 护栏 0 次 | PASS · 发现 3 项 · 过滤幻觉 0 处 | 97.45 |
+| 硅基流动（SiliconFlow 国内聚合平台） | `Qwen/Qwen2.5-7B-Instruct` | `official` / `official_openai_compatible` | `0.4.0` / `af8f532` | PASS | PASS · 闭环通过率 1.00 · 护栏 0 次 | PASS · 发现 3 项 · 过滤幻觉 0 处 | 421.51 |
+| 字节火山方舟（豆包） | `doubao-seed-2-1-lite-260915` | `official` / `official_openai_compatible` | `0.4.0` / `af8f532` | PASS | PASS · 闭环通过率 1.00 · 护栏 0 次 | PASS · 发现 4 项 · 过滤幻觉 0 处 | 2895.12 |
 
 ## 二、Relay 多模型兼容性横评（source=relay · endpoint_type=relay_openai_compatible）
 
@@ -54,4 +55,3 @@
 | 腾讯混元 | `hy4-flash` | `0.1.0` / `未标注source` | 早期 API 连通记录 | 67.21 |
 | 月之暗面（Kimi） | `kimi-k3` | `0.1.0` / `未标注source` | 早期 API 连通记录 | 247.46 |
 | OpenAI（GPT） | `gpt-5.6-terra` | `0.1.0` / `未标注source` | 早期 API 连通记录 | 120.27 |
-| 字节火山方舟（豆包） | `doubao-seed-2-1-lite-260915` | `0.1.0` / `未标注source` | 早期 API 连通记录 | 172.94 |
