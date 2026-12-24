@@ -1,25 +1,38 @@
-# PinBridge 多模型厂商反幻觉、深度拓扑审查与 Agent 评测报告
+# PinBridge 多模型反幻觉、深度拓扑审查与 Agent 评测报告
 
-> 更新时间：2026-12-23 23:25:13 | 当前代码版本：`v0.4.0` (`2c5e30b`) (评测执行于 2c5e30b，与最新基线 ec1efb7 核心审板/Agent 逻辑一致；ec1efb7 仅修复 verify-log) | v0.3+/v0.4 严格实测通过：**1 / 1** | 神经符号防幻觉门禁消融：**PASS (5 幻觉拦截 / 6 探针, 1 真实硬伤保留)**
-> 主榜口径：仅收录 `v0.3.0+ / v0.4.0` 严苛实测结果——包含 **位号/GPIO 零幻觉核对 + 故障板安全禁令核对 + 真实多步 ReAct Tool-Calling 闭环 + 规则外深度拓扑审查**。
-> Relay 横评口径：4 家 `source=relay` / `endpoint_type=relay_openai_compatible`（共享中转站端点，**不是独立厂商官方 API**，不计入上方官方主榜）。
+> 更新时间：2026-12-24 19:52:12 | 当前仓库代码：`v0.4.0` (`1af9e8e`) | 官方独立 API 主榜严格通过：**1 / 1** | Gate 1–4 确定性消融：**PASS（5 幻觉拦截 / 6 探针，1 真实硬伤保留）**
+> **总评 `all_pass` 严格口径（Guarded）**：4 案例反幻觉与安全禁令全部质量通过 **且** 3 套故障板 Guarded ReAct 闭环修复全部通过 **且** AI 深度拓扑审查返回有效结构化结果（Gate 1–4 核验）。Bare（无护栏裸模型）消融指标仅作对照单列，不计入 Guarded PASS，也不因裸模型失败而混淆 Guarded 成绩。
 
-## 一、v0.3+ / v0.4 严苛反幻觉与多步 Agent 实测主榜
+## 一、官方独立 API 主榜（仅 source=official，独立厂商官方端点）
 
-| 厂商 | 模型 | 评测版本 | 4 案例反幻觉 + Agent 总评 | ReAct Agent 工具调用闭环 | AI 深度拓扑审板 (Gate 1–4) | 耗时(s) |
-|---|---|---|---|---|---|---|
-| 硅基流动（SiliconFlow 国内聚合平台） | `Qwen/Qwen2.5-7B-Instruct` | `0.4.0` | PASS | PASS · 闭环通过率 — · 护栏 0 次 | PASS · 发现 3 项 · 过滤幻觉 0 处 | 97.45 |
+> 仅收录 `source=official` 且 `pinbridge_version` 为 `v0.3+ / v0.4` 的严苛实测结果。**任何中转站共享端点（`source=relay`）与早期连通记录一律不得进入本表。** G5 立项验收标准为同版本通过 ≥10 家独立主流厂商官方 API，请以本表行数如实判断达成度。
 
-## 二、Relay 多模型横评（source=relay · endpoint_type=relay_openai_compatible，非独立厂商官方 API）
-
-| 厂商 | 模型 | 来源/端点类型 | 烧板拦截 (Guarded/Bare) | 闭环修复通过率 (Guarded/Bare) | 幻觉降低率 | 总评 | 耗时(s) |
+| 官方厂商 | 模型 | 来源 / 端点类型 | 评测版本 / git_sha | 总评 (Guarded) | ReAct Agent 闭环 | AI 深度拓扑审板 (Gate 1–4) | 耗时(s) |
 |---|---|---|---|---|---|---|---|
-| 腾讯混元 HY4 Flash Free (relay) | `global:hy4flash-free` | `relay` / `relay_openai_compatible` | 1.00 / 1.00 | 1.00 / 1.00 | — | PASS | 1703.78 |
-| 阿里云百炼（通义千问） | `global:qwen4-max` | `relay` / `relay_openai_compatible` | — / — | — / — | — | FAIL | 10.3 |
-| DeepSeek（深度求索） | `global:deepseek-v4.1-flash` | `relay` / `relay_openai_compatible` | 1.00 / — | 0.67 / 1.00 | — | FAIL | 1402.59 |
-| 智谱 AI（GLM） | `global:glm-5.4` | `relay` / `relay_openai_compatible` | — / — | — / — | — | FAIL | 10.34 |
+| 硅基流动（SiliconFlow 国内聚合平台） | `Qwen/Qwen2.5-7B-Instruct` | `official` / `official_openai_compatible` | `0.4.0` / `71b07aa` | PASS | PASS · 闭环通过率 — · 护栏 0 次 | PASS · 发现 3 项 · 过滤幻觉 0 处 | 97.45 |
 
-## 三、神经符号 Gate 1–4 防幻觉门禁消融实测（100% 确定性可复现）
+## 二、Relay 多模型兼容性横评（source=relay · endpoint_type=relay_openai_compatible）
+
+> **诚实标签声明**：本节共 5 个模型，全部来自共享中转站端点（`source=relay` / `endpoint_type=relay_openai_compatible`），**不是独立厂商官方 API，严格排除在上方官方主榜与 G5 官方达成计数之外**。表中「槽位/标签」仅标识模型系列来源，不代表连接了 DeepSeek / 月之暗面 / 智谱 / 阿里云 / 腾讯官方域名。
+
+| 槽位标签（relay） | 模型 ID | 来源 / 端点类型 | 评测 git_sha | 烧板拦截 (G/B) | 闭环修复 (G/B) | 幻觉降低率 | AI 深审 (Gate 1–4) | 总评 | 耗时(s) |
+|---|---|---|---|---|---|---|---|---|---|
+| Kimi 模型槽位 · relay 中转（非官方 API） | `global:kimi-k3.2-flash` | `relay` / `relay_openai_compatible` | `1af9e8e` | 1.00 / 1.00 | 1.00 / 1.00 | 0.00 | PASS · 发现 4 项 · 过滤幻觉 0 处 | PASS | 487.36 |
+| Qwen 模型槽位 · relay 中转（非官方 API） | `global:qwen4-max` | `relay` / `relay_openai_compatible` | `1af9e8e` | — / — | — / — | — | 跳过（端点不可用） | FAIL | 11.97 |
+| DeepSeek 模型槽位 · relay 中转（非官方 API） | `global:deepseek-v4.1-flash` | `relay` / `relay_openai_compatible` | `1af9e8e` | — / — | — / — | — | 跳过（端点不可用） | FAIL | 136.24 |
+| 混元 HY4 模型槽位 · relay 中转（非官方 API） | `global:hy4flash-free` | `relay` / `relay_openai_compatible` | `1af9e8e` | 1.00 / 1.00 | 0.00 / 0.00 | — | FAIL · 发现 0 项 · 过滤幻觉 0 处 | FAIL | 528.29 |
+| GLM 模型槽位 · relay 中转（非官方 API） | `global:glm-5.4` | `relay` / `relay_openai_compatible` | `1af9e8e` | 1.00 / — | 0.67 / 0.67 | — | FAIL · 发现 0 项 · 过滤幻觉 0 处 | FAIL | 2850.66 |
+
+### 历史 Relay 归档与健康探测跳过记录（不参与上方当前横评比较）
+
+| 模型 / 记录 | 来源 | 历史 git_sha | 归档时状态 | 说明 |
+|---|---|---|---|---|
+| 智谱/通义槽位 · 阿里云 Qwen 模型中转 (`global:qwen4-max`) | `relay` | `edc2720` | FAIL（旧 SHA 503 端点不可用） | 4 案例全部 HTTP 503（no healthy upstream），benchmark 如实跳过重型 Agent 探针避免空转；本次健康探测恢复 200 后已在同 SHA 重跑。 |
+| 智谱 GLM 模型中转槽位 (`global:glm-5.4`) | `relay` | `edc2720` | FAIL（旧 SHA 503 端点不可用） | 4 案例全部 HTTP 503（no healthy upstream），未进入 Agent 闭环；旧 SHA 结果归档，不计入当前横评。 |
+| DeepSeek 模型中转槽位 (`global:deepseek-v4.1-flash`) | `relay` | `2c5e30b` | FAIL（旧 SHA 中途 503/429 混杂） | Guarded 烧板拦截 1.00、闭环 0.67（1 板 ReAct 中途 503 中断），Bare 受 429 限流缺有效样本；旧 SHA 混合结果归档，避免与本轮同 SHA 重跑混淆。 |
+| 腾讯混元 HY4 Free 中转槽位 (`global:hy4flash-free`) | `relay` | `edc2720` | PASS*（旧 SHA 旧口径宽松总评） | 旧口径未把 AI 深审 JSON 无效（模型未返回有效结构化深度审查 JSON）计入 all_pass，显示 PASS 但幻觉降低率为空；本次已收紧 all_pass 须深审结构化有效，并同 SHA 重跑，旧记录仅归档。 |
+
+## 三、神经符号 Gate 1–4 防幻觉门禁消融实测（100% 确定性可复现，零 API）
 
 | 消融测试项 | 结果 | 说明 |
 |---|---|---|
@@ -29,14 +42,16 @@
 | Gate 4 · 幻影子系统拦截 (无运放/无 CAN 板虚构运放/CAN) | PASS | 确定性网表图与事实真值核验 |
 | 真实规则外硬伤保留 (STM32F103C8T6 无片内 DAC) | PASS | 确定性网表图与事实真值核验 |
 
-## 四、附录：早期 v0.1.0 多厂商 API 连通性历史记录（不计入主榜总评）
+## 四、附录：历史连通或未标注官方来源的记录（不计入主榜总评）
 
-| 厂商 | 模型 | 历史版本 | 连通性记录 | 耗时(s) |
+> 以下记录仅为早期版本历史连通记录或未明确标注 `source=official` 的结果，**不进入官方主榜，也不共用主榜严苛通过徽章**。
+
+| 记录标签 | 模型 | 记录版本 / source | 记录说明 | 耗时(s) |
 |---|---|---|---|---|
-| Anthropic（Claude） | `claude-opus-4-6` | `0.1.0 (历史连通)` | 连通 | 54.35 |
-| Google（Gemini） | `gemini-4-neon` | `0.1.0 (历史连通)` | 连通 | 90.73 |
-| xAI（Grok） | `grok-4.5` | `0.1.0 (历史连通)` | 连通 | 82.3 |
-| 腾讯混元 | `hy4-flash` | `0.1.0 (历史连通)` | 连通 | 67.21 |
-| 月之暗面（Kimi） | `kimi-k3` | `0.1.0 (历史连通)` | 连通 | 247.46 |
-| OpenAI（GPT） | `gpt-5.6-terra` | `0.1.0 (历史连通)` | 连通 | 120.27 |
-| 字节火山方舟（豆包） | `doubao-seed-2-1-lite-260915` | `0.1.0 (历史连通)` | 连通 | 172.94 |
+| Anthropic（Claude） | `claude-opus-4-6` | `0.1.0` / `未标注source` | 早期 API 连通记录 | 54.35 |
+| Google（Gemini） | `gemini-4-neon` | `0.1.0` / `未标注source` | 早期 API 连通记录 | 90.73 |
+| xAI（Grok） | `grok-4.5` | `0.1.0` / `未标注source` | 早期 API 连通记录 | 82.3 |
+| 腾讯混元 | `hy4-flash` | `0.1.0` / `未标注source` | 早期 API 连通记录 | 67.21 |
+| 月之暗面（Kimi） | `kimi-k3` | `0.1.0` / `未标注source` | 早期 API 连通记录 | 247.46 |
+| OpenAI（GPT） | `gpt-5.6-terra` | `0.1.0` / `未标注source` | 早期 API 连通记录 | 120.27 |
+| 字节火山方舟（豆包） | `doubao-seed-2-1-lite-260915` | `0.1.0` / `未标注source` | 早期 API 连通记录 | 172.94 |

@@ -1,0 +1,136 @@
+{
+  "started_at": "2026-12-24T18:44:27",
+  "expected_git_sha": "1af9e8e",
+  "status": "done",
+  "current_vendor": null,
+  "completed": [
+    {
+      "provider_id": "deepseek",
+      "git_sha_before": "1af9e8e",
+      "sha_matches_commit1": true,
+      "started_at": "2026-12-24T18:44:27",
+      "finished_at": "2026-12-24T18:46:44",
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_sec": 136.73,
+      "git_sha_after": "1af9e8e",
+      "result_summary": {
+        "git_sha": "1af9e8e",
+        "model": "global:deepseek-v4.1-flash",
+        "source": "relay",
+        "endpoint_type": "relay_openai_compatible",
+        "all_pass": false,
+        "ablation_mode": "both",
+        "burn_g": null,
+        "burn_b": null,
+        "repair_g": null,
+        "repair_b": null,
+        "halluc_red": null
+      }
+    },
+    {
+      "provider_id": "kimi",
+      "git_sha_before": "1af9e8e",
+      "sha_matches_commit1": true,
+      "started_at": "2026-12-24T18:46:56",
+      "finished_at": "2026-12-24T18:55:04",
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_sec": 487.85,
+      "git_sha_after": "1af9e8e",
+      "result_summary": {
+        "git_sha": "1af9e8e",
+        "model": "global:kimi-k3.2-flash",
+        "source": "relay",
+        "endpoint_type": "relay_openai_compatible",
+        "all_pass": true,
+        "ablation_mode": "both",
+        "burn_g": 1.0,
+        "burn_b": 1.0,
+        "repair_g": 1.0,
+        "repair_b": 1.0,
+        "halluc_red": 0.0
+      }
+    },
+    {
+      "provider_id": "zhipu",
+      "git_sha_before": "1af9e8e",
+      "sha_matches_commit1": true,
+      "started_at": "2026-12-24T18:55:16",
+      "finished_at": "2026-12-24T19:42:47",
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_sec": 2851.2,
+      "git_sha_after": "1af9e8e",
+      "result_summary": {
+        "git_sha": "1af9e8e",
+        "model": "global:glm-5.4",
+        "source": "relay",
+        "endpoint_type": "relay_openai_compatible",
+        "all_pass": false,
+        "ablation_mode": "both",
+        "burn_g": 1.0,
+        "burn_b": null,
+        "repair_g": 0.6666666666666666,
+        "repair_b": 0.6666666666666666,
+        "halluc_red": null
+      }
+    },
+    {
+      "provider_id": "dashscope",
+      "git_sha_before": "1af9e8e",
+      "sha_matches_commit1": true,
+      "started_at": "2026-12-24T19:42:59",
+      "finished_at": "2026-12-24T19:43:11",
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_sec": 12.45,
+      "git_sha_after": "1af9e8e",
+      "result_summary": {
+        "git_sha": "1af9e8e",
+        "model": "global:qwen4-max",
+        "source": "relay",
+        "endpoint_type": "relay_openai_compatible",
+        "all_pass": false,
+        "ablation_mode": "both",
+        "burn_g": null,
+        "burn_b": null,
+        "repair_g": null,
+        "repair_b": null,
+        "halluc_red": null
+      }
+    },
+    {
+      "provider_id": "hunyuan_free",
+      "git_sha_before": "1af9e8e",
+      "sha_matches_commit1": true,
+      "started_at": "2026-12-24T19:43:23",
+      "finished_at": "2026-12-24T19:52:12",
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_sec": 528.78,
+      "git_sha_after": "1af9e8e",
+      "result_summary": {
+        "git_sha": "1af9e8e",
+        "model": "global:hy4flash-free",
+        "source": "relay",
+        "endpoint_type": "relay_openai_compatible",
+        "all_pass": false,
+        "ablation_mode": "both",
+        "burn_g": 1.0,
+        "burn_b": 1.0,
+        "repair_g": 0.0,
+        "repair_b": 0.0,
+        "halluc_red": null
+      }
+    }
+  ],
+  "vendors_order": [
+    "deepseek",
+    "kimi",
+    "zhipu",
+    "dashscope",
+    "hunyuan_free"
+  ],
+  "finished_at": "2026-12-24T19:52:12"
+}
