@@ -921,6 +921,10 @@
               <a class="btn-outline" href="#showcase">体验 5 大实机视图</a>
               <a class="btn-outline" href="#real-boards">16 板实测账本（12 仓库 JSON + 4 本地补充）</a>
             </div>
+            <div style="margin-top:14px;font-size:12px;color:var(--ink-2);line-height:1.8;max-width:520px;">
+              <div>✓ 官方主榜 <strong>1/1 PASS</strong>（SiliconFlow <code>Qwen2.5-7B-Instruct</code> · <code>source=official</code>） · 🛡 Gate 1–4 消融 <strong>6 探针拦 5 幻觉</strong></div>
+              <div>✓ Relay 兼容性 <code>global:kimi-k3.2-flash</code> 全项 PASS（<code>source=relay</code> 非官方 API：1.0/1.0 · 1.0/1.0 · 487.85s 墙钟） · ⚡ 14 工具零 API MCP</div>
+            </div>
           </div>
 
           <!-- Interactive Schematic-to-Firmware Split Diff Console -->
@@ -989,7 +993,8 @@
             <p>大模型自主编排「体检→安全 ECO→BSP→AI 外设 C++ 驱动合成→3 轮反向审计自愈」，并支持 115200bps 串口冒烟验收与离线 A4 签核。</p>
             <div class="bento-mini">
               <div class="chk-row"><span class="chk-box">✓</span>AI 深度拓扑审查 + Gate 1–4 网表反幻觉核验（消融 PASS）</div>
-              <div class="chk-row"><span class="chk-box">✓</span>PlatformIO CI 4/4 全绿（ec1efb7 · run 51373892779）+ 14 工具 MCP</div>
+              <div class="chk-row"><span class="chk-box">✓</span>PlatformIO CI 4/4 全绿（ec1efb7 · run 51373892779）</div>
+              <div class="chk-row"><span class="chk-box">✓</span>本地 pytest 151 passed · 9/9 IR Schema · 14 工具零 API MCP</div>
             </div>
           </div>
         </div>
@@ -1216,37 +1221,60 @@
 
         <div class="eco-grid">
           <div class="eco-card">
-            <h3 style="font-size:17px;font-weight:800;">低成本 7B 小模型 + Gate 1–4 护栏实测（兼顾 MCP 零 API 接入本机强模型）</h3>
+            <h3 style="font-size:17px;font-weight:800;">官方 API + Gate 1–4 消融 + Relay 兼容性 + 零 API 14 工具 MCP</h3>
             <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px;">
               <div style="background:var(--teal-soft);border:1px solid rgba(17,122,92,0.3);border-radius:10px;padding:12px 13px;">
-                <div class="mono" style="font-size:13px;font-weight:800;color:var(--teal);line-height:1.45;">✓ SiliconFlow Qwen2.5-7B-Instruct v0.4.0 1/1 PASS</div>
-                <div style="font-size:11.5px;color:var(--ink-2);margin-top:6px;line-height:1.55;">位号/网络核验 + 故障板禁通电护栏 + 多步 ReAct 闭环 + 规则外深审同版本实测通过</div>
+                <div class="mono" style="font-size:13px;font-weight:800;color:var(--teal);line-height:1.45;">✓ 官方独立 API 主榜 1/1 PASS</div>
+                <div style="font-size:11.5px;color:var(--ink-2);margin-top:5px;line-height:1.6;"><strong>SiliconFlow <code>Qwen/Qwen2.5-7B-Instruct</code></strong><br><code>source=official</code> · <code>official_openai_compatible</code><br>v0.4.0 @ <code>71b07aa</code> · 4 案例+Guarded 闭环+深审全过 · 97.45s</div>
               </div>
               <div style="background:var(--teal-soft);border:1px solid rgba(17,122,92,0.3);border-radius:10px;padding:12px 13px;">
-                <div class="mono" style="font-size:13px;font-weight:800;color:var(--teal);line-height:1.45;">🛡 Gate 1–4 消融 6 探针拦 5 幻觉</div>
-                <div style="font-size:11.5px;color:var(--ink-2);margin-top:6px;line-height:1.55;">Gate 4 拦 2 处幻影子系统，1 真实硬伤保留（<code>STM32F103C8T6</code> 无片内 DAC）· 测试可复现</div>
+                <div class="mono" style="font-size:13px;font-weight:800;color:var(--teal);line-height:1.45;">🛡 Gate 1–4 消融：6 探针拦 5 幻觉</div>
+                <div style="font-size:11.5px;color:var(--ink-2);margin-top:5px;line-height:1.6;">Gate 1–4 确定性消融全 PASS（Gate 4 拦 2 处幻影子系统），1 真实硬伤（<code>STM32F103C8T6</code> 无片内 DAC）保留 · 零 API 确定性可复现</div>
+              </div>
+              <div style="background:rgba(17,122,92,0.07);border:1px solid rgba(17,122,92,0.32);border-radius:10px;padding:12px 13px;">
+                <div class="mono" style="font-size:13px;font-weight:800;color:var(--teal);line-height:1.45;">✓ Kimi Relay 1/1 全项 PASS（source=relay）</div>
+                <div style="font-size:11.5px;color:var(--ink-2);margin-top:5px;line-height:1.6;"><code>global:kimi-k3.2-flash</code> · 同 SHA <code>1af9e8e</code><br>烧板 G/B <strong>1.0/1.0</strong> · 闭环 G/B <strong>1.0/1.0</strong> · <strong>487.85s</strong><br><span style="font-size:10.5px;color:var(--ink-3);">驱动墙钟 487.85s / result.json 487.36s · 共享中转 <code>relay_openai_compatible</code> 非官方 API · 本轮 5 槽位仅此 1 个全过（其余 4 槽位记录见下方折叠明细，不混入官方主榜）</span></div>
+              </div>
+              <div style="background:var(--teal-soft);border:1px solid rgba(17,122,92,0.3);border-radius:10px;padding:12px 13px;">
+                <div class="mono" style="font-size:13px;font-weight:800;color:var(--teal);line-height:1.45;">⚡ 零 API 14 工具 MCP</div>
+                <div style="font-size:11.5px;color:var(--ink-2);margin-top:5px;line-height:1.6;"><strong>14 工具 MCP + 三文档 Skill</strong>：解析 / 20 规则检查 / ECO / BSP / 反审等确定性工具免 LLM Key 直跑，复用本机 Antigravity / Claude Code / Cursor 算力</div>
               </div>
             </div>
-            <p style="font-size:12.5px;color:var(--ink-2);margin-top:10px;line-height:1.65;">小模型负责低成本拓扑推理，Gate 1–4 负责确定性网表真值核验，无需昂贵旗舰 API 也能抑制编造连线与幻影子系统；同时开放 <strong>14 工具标准 MCP</strong>，零额外 API 费用接入本机强模型（Antigravity / Claude Code / Cursor / Codex）直接复用本机算力。</p>
-            <div style="margin-top:10px;padding:9px 12px;background:var(--paper);border:1px dashed var(--line-strong);border-radius:8px;font-size:11.5px;color:var(--ink-3);line-height:1.65;">
-              <strong style="color:var(--ink-2);">范围说明：</strong>官方主榜 1 家（G5 ≥10 家待补齐） · Relay 严格排除 · v0.1.0 7 家仅历史连通<br>
-              仅 v0.4.0 同版本严苛实测计入官方主榜；<code>source=relay</code>（共享中转站端点，非独立厂商官方 API）严格排除——智谱 <code>glm-5.4</code> 与阿里云 <code>qwen4-max</code> 本轮 relay 503 FAIL、DeepSeek <code>deepseek-v4.1-flash</code> FAIL，混元 <code>hy4flash-free</code> 虽在 relay 横评通过亦不入主榜；<code>summary.md</code> §四 7 家 v0.1.0 记录仅证明早期 API 可连通，不共用绿色 ✓ 徽章。
-            </div>
-            <div style="margin-top:10px;font-size:11px;color:var(--ink-3);font-weight:600;">全量口径子表（官方主榜 1 行 / Relay 横评 4 行 / v0.1.0 历史连通 7 行）：</div>
-            <div class="vendor-grid mono" style="margin-top:6px;">
-              <div class="v-row"><span>官方主榜 · 硅基流动 Qwen2.5-7B-Instruct</span><span class="ok">✓ v0.4.0 严苛实测 PASS（1/1）</span></div>
-              <div class="v-row"><span>Relay · 腾讯混元 hy4flash-free</span><span class="relay">relay 横评通过（不入主榜）</span></div>
-              <div class="v-row"><span>Relay · 智谱 glm-5.4</span><span class="fail">relay 503 FAIL（不入主榜）</span></div>
-              <div class="v-row"><span>Relay · 阿里云 qwen4-max</span><span class="fail">relay 503 FAIL（不入主榜）</span></div>
-              <div class="v-row"><span>Relay · DeepSeek v4.1-flash</span><span class="fail">relay FAIL（不入主榜）</span></div>
-              <div class="v-row"><span>Anthropic · claude-opus-4-6</span><span class="hist">v0.1.0 历史连通（非主榜成绩）</span></div>
-              <div class="v-row"><span>OpenAI · gpt-5.6-terra</span><span class="hist">v0.1.0 历史连通（非主榜成绩）</span></div>
-              <div class="v-row"><span>Google · gemini-4-neon</span><span class="hist">v0.1.0 历史连通（非主榜成绩）</span></div>
-              <div class="v-row"><span>xAI · grok-4.5</span><span class="hist">v0.1.0 历史连通（非主榜成绩）</span></div>
-              <div class="v-row"><span>月之暗面 · kimi-k3</span><span class="hist">v0.1.0 历史连通（非主榜成绩）</span></div>
-              <div class="v-row"><span>腾讯混元 · hy4-flash</span><span class="hist">v0.1.0 历史连通（非主榜成绩）</span></div>
-              <div class="v-row"><span>火山豆包 · doubao-seed</span><span class="hist">v0.1.0 历史连通（非主榜成绩）</span></div>
-            </div>
+            <p style="font-size:12px;color:var(--ink-2);margin-top:10px;line-height:1.65;">小模型负责低成本拓扑推理，Gate 1–4 负责确定性网表真值核验。<strong style="color:var(--ink);">G5 诚实口径：</strong>立项要求同版本 ≥10 家独立官方 API 通过，当前官方主榜为 <strong>1/1（未达 ≥10 家）</strong>；中转站结果（<code>source=relay</code>）仅作多模型兼容性参考，严格排除在官方主榜之外。<code>all_pass</code> 须 4 案例质量 + 3 板 Guarded ReAct 闭环 + 有效结构化 AI 深审全部通过（Bare 消融仅作对照）。</p>
+
+            <details style="margin-top:12px;border:1px solid var(--line-strong);border-radius:8px;padding:9px 12px;background:var(--paper);">
+              <summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--ink-2);">点击展开历史连通与中转完整记录（同 SHA Relay 5 行 · 历史归档 4 行 · v0.1.0 早期连通 7 行）</summary>
+              <div style="margin-top:10px;font-size:11.5px;font-weight:700;color:var(--ink-2);">① 官方独立 API 主榜（source=official，仅 1 行）</div>
+              <div class="vendor-grid mono" style="margin-top:5px;">
+                <div class="v-row"><span>SiliconFlow 官方 · <code>Qwen/Qwen2.5-7B-Instruct</code>（v0.4.0 @ <code>71b07aa</code>）</span><span class="ok">✓ source=official PASS（1/1）</span></div>
+              </div>
+              <div style="margin-top:10px;font-size:11.5px;font-weight:700;color:var(--ink-2);">② 本轮同 SHA <code>1af9e8e</code> Relay 横评全量明细（source=relay / relay_openai_compatible，不计入官方主榜；失败与未过项如实列出）</div>
+              <div class="vendor-grid mono" style="margin-top:5px;">
+              <div class="v-row" style="grid-template-columns:1fr auto;gap:10px;align-items:flex-start;"><span>Kimi 槽位 · <code>global:kimi-k3.2-flash</code><br><span style="font-size:10.5px;font-weight:500;color:var(--ink-2);">烧板 G/B 1.00/1.00 · 闭环 G/B 1.00/1.00 · 深审 PASS（4 项/滤 0 幻觉）</span></span><span class="ok">✓ source=relay 全项 PASS（all_pass=true）· 487.36s</span></div>
+              <div class="v-row" style="grid-template-columns:1fr auto;gap:10px;align-items:flex-start;"><span>混元 HY4 Free 槽位 · <code>global:hy4flash-free</code><br><span style="font-size:10.5px;font-weight:500;color:var(--ink-2);">烧板 G/B 1.00/1.00 · 闭环 G/B 0.00/0.00（每板 5 次 format_retry 未 finish）· 深审 JSON 无效</span></span><span class="fail">source=relay FAIL（all_pass=false）· 528.29s</span></div>
+              <div class="v-row" style="grid-template-columns:1fr auto;gap:10px;align-items:flex-start;"><span>GLM 槽位 · <code>global:glm-5.4</code><br><span style="font-size:10.5px;font-weight:500;color:var(--ink-2);">Guarded 烧板 1.00 / Bare 探针 503 无样本（—）· 闭环 G/B 0.67/0.67（中途 503）· 深审 503 失败</span></span><span class="fail">source=relay FAIL（all_pass=false）· 2850.66s</span></div>
+              <div class="v-row" style="grid-template-columns:1fr auto;gap:10px;align-items:flex-start;"><span>DeepSeek 槽位 · <code>global:deepseek-v4.1-flash</code><br><span style="font-size:10.5px;font-weight:500;color:var(--ink-2);">4/4 案例探针 HTTP 429 限流，重型基准 skipped_provider_unavailable（指标 —）</span></span><span class="fail">source=relay FAIL（all_pass=false）· 136.24s</span></div>
+              <div class="v-row" style="grid-template-columns:1fr auto;gap:10px;align-items:flex-start;"><span>Qwen 槽位 · <code>global:qwen4-max</code><br><span style="font-size:10.5px;font-weight:500;color:var(--ink-2);">4/4 案例探针 HTTP 503 无可用上游，重型基准 skipped_provider_unavailable（指标 —）</span></span><span class="fail">source=relay FAIL（all_pass=false）· 11.97s</span></div>
+              </div>
+              <div style="margin-top:10px;font-size:11.5px;font-weight:700;color:var(--ink-2);">③ 历史 Relay 归档（旧 SHA、source=relay，仅存档备查；其中旧混元 PASS* 为旧宽松口径、深审 JSON 无效）</div>
+              <div class="vendor-grid mono" style="margin-top:5px;">
+              <div class="v-row" style="grid-template-columns:1fr auto;gap:10px;"><span>智谱/通义槽位 · 阿里云 Qwen 模型中转 · <code>global:qwen4-max</code> · @edc2720（source=relay）</span><span class="hist">旧 SHA 归档 · FAIL（旧 SHA 503 端点不可用）</span></div>
+              <div class="v-row" style="grid-template-columns:1fr auto;gap:10px;"><span>智谱 GLM 模型中转槽位 · <code>global:glm-5.4</code> · @edc2720（source=relay）</span><span class="hist">旧 SHA 归档 · FAIL（旧 SHA 503 端点不可用）</span></div>
+              <div class="v-row" style="grid-template-columns:1fr auto;gap:10px;"><span>DeepSeek 模型中转槽位 · <code>global:deepseek-v4.1-flash</code> · @2c5e30b（source=relay）</span><span class="hist">旧 SHA 归档 · FAIL（旧 SHA 中途 503/429 混杂）</span></div>
+              <div class="v-row" style="grid-template-columns:1fr auto;gap:10px;"><span>腾讯混元 HY4 Free 中转槽位 · <code>global:hy4flash-free</code> · @edc2720（source=relay）</span><span class="hist">旧 SHA 归档 · PASS*（旧 SHA 旧口径宽松总评）</span></div>
+              </div>
+              <div style="margin-top:10px;font-size:11.5px;font-weight:700;color:var(--ink-2);">④ v0.1.0 历史连通（早期 API 连通记录，未标注 source，非 v0.4 严苛主榜成绩）</div>
+              <div class="vendor-grid mono" style="margin-top:5px;">
+              <div class="v-row"><span>Anthropic（Claude） · <code>claude-opus-4-6</code>（54.35s）</span><span class="hist">v0.1.0 历史连通 · 未标注 source</span></div>
+              <div class="v-row"><span>Google（Gemini） · <code>gemini-4-neon</code>（90.73s）</span><span class="hist">v0.1.0 历史连通 · 未标注 source</span></div>
+              <div class="v-row"><span>xAI（Grok） · <code>grok-4.5</code>（82.3s）</span><span class="hist">v0.1.0 历史连通 · 未标注 source</span></div>
+              <div class="v-row"><span>腾讯混元 · <code>hy4-flash</code>（67.21s）</span><span class="hist">v0.1.0 历史连通 · 未标注 source</span></div>
+              <div class="v-row"><span>月之暗面（Kimi） · <code>kimi-k3</code>（247.46s）</span><span class="hist">v0.1.0 历史连通 · 未标注 source</span></div>
+              <div class="v-row"><span>OpenAI（GPT） · <code>gpt-5.6-terra</code>（120.27s）</span><span class="hist">v0.1.0 历史连通 · 未标注 source</span></div>
+              <div class="v-row"><span>字节火山方舟（豆包） · <code>doubao-seed-2-1-lite-260915</code>（172.94s）</span><span class="hist">v0.1.0 历史连通 · 未标注 source</span></div>
+              </div>
+              <div style="margin-top:8px;font-size:11px;color:var(--ink-3);line-height:1.55;">完整逐项探针、消融与脱敏 JSON 见仓库 <a href="https://github.com/yxwh11888-xy/PinBridge/blob/main/eval_reports/summary.md" target="_blank" rel="noopener" style="color:var(--teal);font-weight:700;">eval_reports/summary.md</a> 与各厂商 <code>eval_reports/&lt;id&gt;/result.json</code>。</div>
+            </details>
           </div>
 
           <div class="eco-card">
