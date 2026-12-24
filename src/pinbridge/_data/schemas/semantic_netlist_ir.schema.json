@@ -1,0 +1,234 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/yxwh11888-xy/PinBridge/main/schemas/semantic_netlist_ir.schema.json",
+  "title": "PinBridge SemanticNetlistIR",
+  "description": "PinBridge 权威语义网表中间表示（SemanticNetlistIR）JSON Schema：覆盖主控、器件、网络、外设总线、晶振/时钟拓扑、电源轨与测试点。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "project_name",
+    "project_path",
+    "format_version",
+    "mcu_designator",
+    "mcu_chip",
+    "power_rails",
+    "components",
+    "nets",
+    "peripherals",
+    "crystals",
+    "pcb_board_size_mm",
+    "test_points",
+    "parse_warnings",
+    "migration_metadata"
+  ],
+  "properties": {
+    "project_name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "project_path": {
+      "type": "string"
+    },
+    "format_version": {
+      "type": "string",
+      "description": "源工程格式标识（如 eprj3 / epro2）"
+    },
+    "mcu_designator": {
+      "type": ["string", "null"]
+    },
+    "mcu_chip": {
+      "type": ["string", "null"]
+    },
+    "power_rails": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "components": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/ComponentInfo" }
+    },
+    "nets": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": { "$ref": "#/$defs/PinConnection" }
+      }
+    },
+    "peripherals": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/PeripheralBinding" }
+    },
+    "crystals": {
+      "type": "array",
+      "description": "晶振/有源晶振/谐振器时钟拓扑列表（无独立晶振器件的工程为空数组）",
+      "items": { "$ref": "#/$defs/CrystalTopology" }
+    },
+    "pcb_board_size_mm": {
+      "anyOf": [
+        {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "number", "minimum": 0 }
+        },
+        { "type": "null" }
+      ]
+    },
+    "test_points": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "designator": { "type": "string" },
+          "net": { "type": "string" },
+          "x_mm": { "type": "number" },
+          "y_mm": { "type": "number" },
+          "layer": { "type": "string" }
+        },
+        "additionalProperties": true
+      }
+    },
+    "parse_warnings": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "migration_metadata": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  },
+  "$defs": {
+    "PinConnection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["designator", "device_name", "pin_num", "pin_name", "net_name"],
+      "properties": {
+        "designator": { "type": "string" },
+        "device_name": { "type": "string" },
+        "pin_num": { "type": "string" },
+        "pin_name": { "type": "string" },
+        "net_name": { "type": "string" }
+      }
+    },
+    "ComponentInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "designator", "device_name", "value", "role", "pins", "pcb_x_mm", "pcb_y_mm", "pcb_layer"],
+      "properties": {
+        "id": { "type": "string" },
+        "designator": { "type": "string" },
+        "device_name": { "type": "string" },
+        "value": { "type": "string" },
+        "role": {
+          "type": "string",
+          "enum": ["mcu", "peripheral", "resistor", "capacitor", "crystal", "power", "connector", "led", "other"]
+        },
+        "pins": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "pcb_x_mm": { "type": ["number", "null"] },
+        "pcb_y_mm": { "type": ["number", "null"] },
+        "pcb_layer": { "type": ["string", "null"] }
+      }
+    },
+    "PeripheralBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "designator",
+        "device_name",
+        "bus_type",
+        "signal_to_mcu_pin",
+        "signal_to_net",
+        "i2c_address",
+        "notes",
+        "bus_instance",
+        "bus_remap",
+        "signal_roles"
+      ],
+      "properties": {
+        "designator": { "type": "string" },
+        "device_name": { "type": "string" },
+        "bus_type": {
+          "type": "string",
+          "enum": ["I2C", "SPI", "I2S", "UART", "PWM", "ADC", "GPIO", "WS2812", "OTHER"]
+        },
+        "signal_to_mcu_pin": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "signal_to_net": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "i2c_address": { "type": ["string", "null"] },
+        "notes": { "type": "string" },
+        "bus_instance": { "type": ["string", "null"] },
+        "bus_remap": { "type": ["string", "null"] },
+        "signal_roles": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    },
+    "CrystalTopology": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "designator",
+        "device_name",
+        "value",
+        "kind",
+        "frequency_hz",
+        "frequency_label",
+        "oscillator_domain",
+        "pin_nets",
+        "mcu_pin_map",
+        "load_capacitors",
+        "load_capacitance_values",
+        "series_resistors",
+        "notes"
+      ],
+      "properties": {
+        "designator": { "type": "string", "minLength": 1 },
+        "device_name": { "type": "string" },
+        "value": { "type": "string" },
+        "kind": {
+          "type": "string",
+          "enum": ["crystal", "oscillator", "resonator"]
+        },
+        "frequency_hz": {
+          "type": ["number", "null"],
+          "exclusiveMinimum": 0
+        },
+        "frequency_label": { "type": "string" },
+        "oscillator_domain": {
+          "type": "string",
+          "enum": ["hse", "lse", "xtal", "clock_in", "unknown"]
+        },
+        "pin_nets": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "mcu_pin_map": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "load_capacitors": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "load_capacitance_values": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "series_resistors": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "notes": { "type": "string" }
+      }
+    }
+  }
+}

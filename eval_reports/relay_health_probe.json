@@ -1,0 +1,73 @@
+{
+  "recorded_at": "2026-12-24T18:36:25",
+  "method": "轻量健康探测：每模型串行发送 1 条 max_tokens=64 的最小提示词（429/503 非账号池耗尽时最多退避 4s 重试 1 次，请求间隔 1.5s），不输出任何 base_url / IP / Key。",
+  "source": "relay",
+  "endpoint_type": "relay_openai_compatible",
+  "results": [
+    {
+      "provider_id": "deepseek",
+      "model": "global:deepseek-v4.1-flash",
+      "expected_model_match": true,
+      "has_api_key_env": true,
+      "source": "relay",
+      "endpoint_type": "relay_openai_compatible",
+      "healthy": true,
+      "http_status": 200,
+      "latency_sec": 2.21,
+      "content_preview": "正常",
+      "error_summary": null
+    },
+    {
+      "provider_id": "kimi",
+      "model": "global:kimi-k3.2-flash",
+      "expected_model_match": true,
+      "has_api_key_env": true,
+      "source": "relay",
+      "endpoint_type": "relay_openai_compatible",
+      "healthy": true,
+      "http_status": 200,
+      "latency_sec": 1.63,
+      "content_preview": "正常",
+      "error_summary": null
+    },
+    {
+      "provider_id": "zhipu",
+      "model": "global:glm-5.4",
+      "expected_model_match": true,
+      "has_api_key_env": true,
+      "source": "relay",
+      "endpoint_type": "relay_openai_compatible",
+      "healthy": true,
+      "http_status": 200,
+      "latency_sec": 2.68,
+      "content_preview": "正常",
+      "error_summary": null
+    },
+    {
+      "provider_id": "dashscope",
+      "model": "global:qwen4-max",
+      "expected_model_match": true,
+      "has_api_key_env": true,
+      "source": "relay",
+      "endpoint_type": "relay_openai_compatible",
+      "healthy": true,
+      "http_status": 200,
+      "latency_sec": 2.92,
+      "content_preview": "正常",
+      "error_summary": null
+    },
+    {
+      "provider_id": "hunyuan_free",
+      "model": "global:hy4flash-free",
+      "expected_model_match": true,
+      "has_api_key_env": true,
+      "source": "relay",
+      "endpoint_type": "relay_openai_compatible",
+      "healthy": true,
+      "http_status": 200,
+      "latency_sec": 2.01,
+      "content_preview": "正常",
+      "error_summary": null
+    }
+  ]
+}

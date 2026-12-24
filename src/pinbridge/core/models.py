@@ -18,7 +18,7 @@ class ComponentInfo(BaseModel):
     designator: str
     device_name: str
     value: str = ""
-    role: Literal["mcu", "peripheral", "resistor", "capacitor", "power", "connector", "led", "other"] = "other"
+    role: Literal["mcu", "peripheral", "resistor", "capacitor", "crystal", "power", "connector", "led", "other"] = "other"
     pins: dict[str, str] = Field(default_factory=dict)  # pin_name -> net_name
     pcb_x_mm: float | None = None
     pcb_y_mm: float | None = None
@@ -38,6 +38,24 @@ class PeripheralBinding(BaseModel):
     signal_roles: dict[str, str] = Field(default_factory=dict)
 
 
+class CrystalTopology(BaseModel):
+    """Extracted crystal / oscillator / resonator clock topology from schematic netlist."""
+
+    designator: str
+    device_name: str
+    value: str = ""
+    kind: Literal["crystal", "oscillator", "resonator"] = "crystal"
+    frequency_hz: float | None = None
+    frequency_label: str = ""
+    oscillator_domain: Literal["hse", "lse", "xtal", "clock_in", "unknown"] = "unknown"
+    pin_nets: dict[str, str] = Field(default_factory=dict)
+    mcu_pin_map: dict[str, str] = Field(default_factory=dict)  # crystal pin name -> connected MCU pin name
+    load_capacitors: list[str] = Field(default_factory=list)
+    load_capacitance_values: list[str] = Field(default_factory=list)
+    series_resistors: list[str] = Field(default_factory=list)
+    notes: str = ""
+
+
 class SemanticNetlistIR(BaseModel):
     project_name: str
     project_path: str
@@ -48,6 +66,7 @@ class SemanticNetlistIR(BaseModel):
     components: list[ComponentInfo] = Field(default_factory=list)
     nets: dict[str, list[PinConnection]] = Field(default_factory=dict)
     peripherals: list[PeripheralBinding] = Field(default_factory=list)
+    crystals: list[CrystalTopology] = Field(default_factory=list)
     pcb_board_size_mm: tuple[float, float] | None = None
     test_points: list[dict[str, Any]] = Field(default_factory=list)
     parse_warnings: list[str] = Field(default_factory=list)

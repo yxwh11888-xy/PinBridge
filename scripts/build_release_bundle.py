@@ -169,10 +169,12 @@ def build_windows_quickstart_zip(eext_path: Path) -> Path:
         "README.md",
         "LICENSE",
         "CONTRIBUTING.md",
+        ".gitattributes",
     ]
     include_dirs = [
         "src",
         "chips",
+        "schemas",
         "examples",
         "skills",
         "config",

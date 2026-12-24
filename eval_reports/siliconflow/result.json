@@ -104,5 +104,8 @@
     "hallucinations_filtered": 0,
     "latency_ms": 12143.9,
     "error": null
-  }
+  },
+  "source": "official",
+  "endpoint_type": "official_openai_compatible",
+  "provenance_note": "Verified run against official SiliconFlow API (api.siliconflow.cn) at git_sha 71b07aa; explicit source/endpoint_type labels backfilled for strict source=official leaderboard filtering."
 }

@@ -1,0 +1,19 @@
+# Line-ending policy: Windows batch scripts require CRLF; code/docs use LF.
+# Binary release artifacts are never EOL-normalized.
+*.bat text eol=crlf
+*.py text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.md text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.svg text eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.eext binary
+*.zip binary
+*.mp4 binary

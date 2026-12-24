@@ -9,6 +9,7 @@ from rich.table import Table
 
 from pinbridge.agents.firmware_gen import generate_firmware_project
 from pinbridge.core.diff_engine import diff_projects, plan_cross_mcu_migration
+from pinbridge.core.models import FirmwareBuildResult
 from pinbridge.core.solver import check_hardware_conflicts
 from pinbridge.eda.cli_eco import apply_eco_to_project_copy, generate_cli_eco_js
 from pinbridge.eda.detector import detect_environment
@@ -82,6 +83,27 @@ def check(
         raise typer.Exit(code=1)
 
 
+def _enforce_compile_gate(compile_fw: bool, res: FirmwareBuildResult) -> None:
+    """Enforce honest PlatformIO outcome semantics: missing pio is never reported as a compile error."""
+    if compile_fw and not res.compile_attempted:
+        console.print(
+            "[bold yellow]PlatformIO 未安装或未找到 pio，未执行编译（这不是编译失败）："
+            "请运行 pip install -e \".[flash]\" 或 pip install platformio 后重试。[/bold yellow]"
+        )
+        raise typer.Exit(code=1)
+    if compile_fw and res.compile_exit_code != 0:
+        console.print(
+            f"[bold red]PlatformIO 编译失败（exit_code={res.compile_exit_code}），请检查上方编译日志或工具链环境。[/bold red]"
+        )
+        raise typer.Exit(code=1)
+
+
+MIGRATE_SCOPE_NOTE = (
+    "跨主控迁移基于芯片 JSON bus_roles / bus_remap_variants / shared_peripheral_blocks 完成引脚角色配对与 BSP 适配；"
+    "不包含完整 STM32/ESP32 时钟树、DMA 通道与 NVIC 中断向量重配，也不声明复杂外设业务代码自动移植。"
+)
+
+
 @app.command()
 def build(
     project: str = typer.Argument(..., help=".eprj3 / .epro2 工程路径"),
@@ -100,17 +122,7 @@ def build(
         console.print(f"[bold red]固件生成被拒绝：{exc}[/bold red]")
         raise typer.Exit(code=1) from exc
     console.print_json(res.model_dump_json(indent=2))
-    if compile_fw and not res.compile_attempted:
-        console.print(
-            "[bold yellow]PlatformIO 未安装或未找到 pio，未执行编译（这不是编译失败）："
-            "请运行 pip install -e \".[flash]\" 或 pip install platformio 后重试。[/bold yellow]"
-        )
-        raise typer.Exit(code=1)
-    if compile_fw and res.compile_exit_code != 0:
-        console.print(
-            f"[bold red]PlatformIO 编译失败（exit_code={res.compile_exit_code}），请检查上方编译日志或工具链环境。[/bold red]"
-        )
-        raise typer.Exit(code=1)
+    _enforce_compile_gate(compile_fw, res)
 
 
 @app.command()
@@ -124,8 +136,9 @@ def sync(
         "-o",
         help="现有固件目录（整文件保留 user_app.cpp，含标记区内外用户代码；同时兼容 --firmware-dir 与 --out）",
     ),
+    compile_fw: bool = typer.Option(False, "--compile", help="增量同步后调用本地 PlatformIO 真实交叉编译验证"),
 ) -> None:
-    """硬件挪脚/新增外设后，先过电气安全门禁，再增量同步 BSP 并保护用户业务代码区。"""
+    """硬件挪脚/新增外设后，先过电气安全门禁，再增量同步 BSP、保护用户业务代码区，可选 PlatformIO 编译。"""
     ir_old = parse_eprj3_project(base_project)
     ir_new = parse_eprj3_project(new_project)
     diff_rep = diff_projects(ir_old, ir_new)
@@ -144,8 +157,15 @@ def sync(
             )
         )
         raise typer.Exit(code=1)
-    generate_firmware_project(ir_new, firmware_dir, run_compile=False)
-    console.print_json(diff_rep.model_dump_json(indent=2))
+    fw_res = generate_firmware_project(ir_new, firmware_dir, run_compile=compile_fw)
+    payload = diff_rep.model_dump()
+    payload["firmware"] = fw_res.model_dump()
+    payload["scope_note"] = (
+        "增量同步整文件保留 src/user_app.cpp 用户业务区；--compile 验证同步后 PlatformIO 目标编译退出码，"
+        "不包含未建模外设的完整时钟树/DMA/NVIC 自动验证。"
+    )
+    console.print_json(json.dumps(payload, ensure_ascii=False, indent=2))
+    _enforce_compile_gate(compile_fw, fw_res)
 
 
 @app.command()
@@ -153,8 +173,9 @@ def migrate(
     project: str = typer.Argument(..., help="源 .eprj3 / .epro2 工程路径"),
     target: str = typer.Option("ESP32-C3", "--target", help="目标主控芯片型号，如 ESP32-C3 / ESP32-S3 / STM32F103C8T6"),
     out: str = typer.Option("out_migrated_fw", "--out", "-o", help="迁移后固件输出目录"),
+    compile_fw: bool = typer.Option(False, "--compile", help="跨主控迁移生成后调用本地 PlatformIO 真实交叉编译验证"),
 ) -> None:
-    """跨主控架构自动引脚重映射、电气门禁校验与固件迁移。"""
+    """跨主控架构自动引脚重映射、电气门禁校验与固件迁移（可选 PlatformIO 真编译；不含完整时钟树/DMA/NVIC 重配）。"""
     src_ir = parse_eprj3_project(project)
     try:
         mig_ir, diff_rep = plan_cross_mcu_migration(src_ir, target)
@@ -176,8 +197,19 @@ def migrate(
             )
         )
         raise typer.Exit(code=1)
-    fw_res = generate_firmware_project(mig_ir, out, run_compile=False)
-    console.print_json(json.dumps({"diff": diff_rep.model_dump(), "firmware": fw_res.model_dump()}, ensure_ascii=False, indent=2))
+    fw_res = generate_firmware_project(mig_ir, out, run_compile=compile_fw)
+    console.print_json(
+        json.dumps(
+            {
+                "diff": diff_rep.model_dump(),
+                "firmware": fw_res.model_dump(),
+                "scope_note": MIGRATE_SCOPE_NOTE,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    _enforce_compile_gate(compile_fw, fw_res)
 
 
 @app.command("eval")

@@ -20,7 +20,15 @@
     try {
       if (typeof eda !== 'undefined' && eda.sys_ClientUrl && typeof eda.sys_ClientUrl.request === 'function') {
         var r = await eda.sys_ClientUrl.request(STUDIO_BASE + '/api/overview', 'GET');
-        if (r && r.ok) return true;
+        if (r && typeof r === 'object' && (r.ok === true || r.status === 200 || typeof r.version === 'string')) {
+          return true;
+        }
+        if (typeof r === 'string' && r.trim()) {
+          try {
+            var parsed = JSON.parse(r);
+            if (parsed && (parsed.ok === true || typeof parsed.version === 'string')) return true;
+          } catch (_) {}
+        }
       }
     } catch (_) {}
     try {
@@ -29,7 +37,25 @@
         return Boolean(res && res.ok);
       }
     } catch (_) {}
-    return true; // Optimistically allow opening browser if CORS/sandbox blocks fetch probe
+    return false;
+  }
+
+  function _notifyStudioNotRunning() {
+    var msg =
+      '未检测到本地 PinBridge Studio（http://127.0.0.1:8765 无响应，端口 8765）。\n\n' +
+      '请先启动本地工作台，再点击本扩展菜单：\n' +
+      '  1. 双击「PinBridge-一键启动.bat」（默认监听端口 8765）；或在终端执行：\n' +
+      '     pinbridge studio --host 127.0.0.1 --port 8765\n' +
+      '  2. 等待浏览器打开 http://127.0.0.1:8765 后重试。\n\n' +
+      '提示：若 8765 被其他程序占用，一键启动脚本会打印占用诊断并自动回退到空闲端口（如 8766）；' +
+      '扩展插件默认直连 8765，使用插件唤起前请先释放 8765。';
+    try {
+      if (typeof eda !== 'undefined' && eda.sys_Dialog && typeof eda.sys_Dialog.showInformationMessage === 'function') {
+        eda.sys_Dialog.showInformationMessage(msg, 'PinBridge Studio 尚未启动（端口 8765）');
+        return;
+      }
+    } catch (_) {}
+    _notify(msg.replace(/\n+/g, ' '));
   }
 
   async function _resolveActiveProjectPath() {
@@ -83,7 +109,11 @@
   }
 
   async function openStudioHome() {
-    await _checkStudioAlive();
+    var alive = await _checkStudioAlive();
+    if (!alive) {
+      _notifyStudioNotRunning();
+      return;
+    }
     _notify('正在打开 PinBridge Studio 主工作台...');
     await _openUrl(STUDIO_BASE + '/', 'PinBridge Studio');
   }
@@ -91,7 +121,8 @@
   async function inspectCurrentProject() {
     var alive = await _checkStudioAlive();
     if (!alive) {
-      _notify('提示：请先双击「PinBridge-一键启动.bat」启动本地服务');
+      _notifyStudioNotRunning();
+      return;
     }
     var projPath = await _resolveActiveProjectPath();
     var target = projPath
@@ -102,6 +133,11 @@
   }
 
   async function openFirmwareAudit() {
+    var alive = await _checkStudioAlive();
+    if (!alive) {
+      _notifyStudioNotRunning();
+      return;
+    }
     var projPath = await _resolveActiveProjectPath();
     var target = STUDIO_BASE + '/?tab=audit' + (projPath ? '&project=' + encodeURIComponent(projPath) : '');
     _notify('正在打开 PinBridge 固件代码反向审计...');
@@ -109,6 +145,11 @@
   }
 
   async function openFlashBringup() {
+    var alive = await _checkStudioAlive();
+    if (!alive) {
+      _notifyStudioNotRunning();
+      return;
+    }
     var projPath = await _resolveActiveProjectPath();
     var target = STUDIO_BASE + '/?tab=flash' + (projPath ? '&project=' + encodeURIComponent(projPath) : '');
     _notify('正在打开 PinBridge 通电与烧录闭环面板...');
@@ -116,6 +157,11 @@
   }
 
   async function openReviewReport() {
+    var alive = await _checkStudioAlive();
+    if (!alive) {
+      _notifyStudioNotRunning();
+      return;
+    }
     var projPath = await _resolveActiveProjectPath();
     if (!projPath) {
       _notify('未能自动定位当前打开的工程，请先在 PinBridge Studio 左侧选择或导入目标工程后再导出 A4 评审报告。');
@@ -154,5 +200,6 @@
     openFlashBringup: openFlashBringup,
     openReviewReport: openReviewReport,
     showAbout: showAbout,
+    _checkStudioAlive: _checkStudioAlive,
   };
 });

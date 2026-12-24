@@ -1,24 +1,35 @@
-# PinBridge 多模型厂商配置清单（与官网立项申报的 10 家全球及国内顶级厂商 100% 对齐）
-# 策略说明：
-# - 开发联调期：可优先使用 custom_relay（兼容 OpenAI 协议的测试中转站）
-# - 赛事多模型兼容评测：使用同一版本 + 同一测试集横评 10 家独立厂商（7 家国内头部 + 3 家全球头部），吃满专家评审加分
-# - 国内正式商业发布：默认仅启用 7 家国内已备案合规厂商 + 本地离线 Ollama，完全符合国内监管要求
+# PinBridge 多模型厂商配置清单（与立项书国内合规多模型方向对齐）
+#
+# 【默认策略：default_provider: auto 自动接入已配置的官方厂商，绝不盲目锁死中转站】
+# 1. 国内正式使用 / 评委开箱体验：直接设置任意官方厂商 API Key 即可自动生效，无需修改本文件：
+#      set SILICONFLOW_API_KEY=sk-...      # 硅基流动（默认模型 Qwen/Qwen2.5-7B-Instruct）
+#      set DEEPSEEK_API_KEY=sk-...         # DeepSeek 官方 API（默认模型 deepseek-chat）
+#      set DASHSCOPE_API_KEY=sk-...        # 阿里云百炼官方 API
+#      set ZHIPU_API_KEY=...               # 智谱 AI 官方 API
+#    或在 Studio 右侧「厂商配置」填入 Key（写入 gitignored 的 .env）。
+# 2. 模型解析优先级（非评测场景）：
+#      显式 --provider / 界面 provider_id > 环境变量 PINBRIDGE_PROVIDER（非 auto） > default_provider: auto 自动选择。
+#    `auto` 优先挑选列表靠前且已配置 Key 的官方厂商（compliance != dev_only），其次才考虑开发中转站。
+#    显式指定 provider_id 时绝不静默切换到其他厂商（评测防串扰原则）。
+# 3. 开发联调中转站（custom_relay）仅供本地调试：需显式指定 `--provider custom_relay`、
+#    设置 `PINBRIDGE_PROVIDER=custom_relay` 或在 Studio 中转站输入框显式使用，并配置
+#    PINBRIDGE_API_BASE / PINBRIDGE_API_KEY / PINBRIDGE_MODEL。
+#    注意：经中转站调用的模型属于 source=relay，不计入 G5 官方独立厂商主榜。
 
-default_provider: custom_relay
+default_provider: auto
 
 providers:
-  # 0. 开发测试中转站（仅限本地开发联调，不计入正式多厂商榜单）
-  custom_relay:
-    vendor: "开发测试中转站 (OpenAI Compatible)"
-    compliance: "dev_only"
+  # 1. 国内已备案合规主流官方 API（auto 优先选择区）
+  siliconflow:
+    vendor: "硅基流动（SiliconFlow 官方 API）"
+    compliance: "cn_registered"
     protocol: "openai_compatible"
-    base_url_env: "PINBRIDGE_API_BASE"
-    api_key_env: "PINBRIDGE_API_KEY"
-    model_env: "PINBRIDGE_MODEL"
+    base_url: "https://api.siliconflow.cn/v1"
+    api_key_env: "SILICONFLOW_API_KEY"
+    default_model: "Qwen/Qwen2.5-7B-Instruct"
 
-  # 1-7. 国内已备案合规头部厂商（国内正式发布主力）
   deepseek:
-    vendor: "DeepSeek（深度求索）"
+    vendor: "DeepSeek（深度求索官方 API）"
     compliance: "cn_registered"
     protocol: "openai_compatible"
     base_url: "https://api.deepseek.com/v1"
@@ -26,7 +37,7 @@ providers:
     default_model: "deepseek-chat"
 
   dashscope:
-    vendor: "阿里云百炼（通义千问）"
+    vendor: "阿里云百炼（通义千问官方 API）"
     compliance: "cn_registered"
     protocol: "openai_compatible"
     base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
@@ -34,7 +45,7 @@ providers:
     default_model: "qwen-max"
 
   zhipu:
-    vendor: "智谱 AI（GLM）"
+    vendor: "智谱 AI（GLM 官方 API）"
     compliance: "cn_registered"
     protocol: "openai_compatible"
     base_url: "https://open.bigmodel.cn/api/paas/v4"
@@ -42,7 +53,7 @@ providers:
     default_model: "glm-4-plus"
 
   moonshot:
-    vendor: "月之暗面（Kimi）"
+    vendor: "月之暗面（Kimi 官方 API）"
     compliance: "cn_registered"
     protocol: "openai_compatible"
     base_url: "https://api.moonshot.cn/v1"
@@ -50,7 +61,7 @@ providers:
     default_model: "moonshot-v1-32k"
 
   volcengine:
-    vendor: "字节火山方舟（豆包）"
+    vendor: "字节火山方舟（豆包官方 API）"
     compliance: "cn_registered"
     protocol: "openai_compatible"
     base_url: "https://ark.cn-beijing.volces.com/api/v3"
@@ -58,32 +69,16 @@ providers:
     default_model: "doubao-pro-32k"
 
   hunyuan:
-    vendor: "腾讯混元"
+    vendor: "腾讯混元（官方 API）"
     compliance: "cn_registered"
     protocol: "openai_compatible"
     base_url: "https://api.hunyuan.cloud.tencent.com/v1"
     api_key_env: "HUNYUAN_API_KEY"
     default_model: "hunyuan-turbos-latest"
 
-  grok:
-    vendor: "xAI（Grok）"
-    compliance: "global"
-    protocol: "openai_compatible"
-    base_url: "https://api.x.ai/v1"
-    api_key_env: "XAI_API_KEY"
-    default_model: "grok-3-mini"
-
-  siliconflow:
-    vendor: "硅基流动（SiliconFlow 国内聚合平台）"
-    compliance: "cn_registered"
-    protocol: "openai_compatible"
-    base_url: "https://api.siliconflow.cn/v1"
-    api_key_env: "SILICONFLOW_API_KEY"
-    default_model: "Qwen/Qwen2.5-7B-Instruct"
-
-  # 8-10. 全球头部厂商（开源多模型兼容性评测与海外版支持）
+  # 2. 全球头部官方 API（开源多模型兼容性评测与海外版支持）
   openai:
-    vendor: "OpenAI（GPT）"
+    vendor: "OpenAI（GPT 官方 API）"
     compliance: "global"
     protocol: "openai_compatible"
     base_url: "https://api.openai.com/v1"
@@ -91,7 +86,7 @@ providers:
     default_model: "gpt-4o"
 
   anthropic:
-    vendor: "Anthropic（Claude）"
+    vendor: "Anthropic（Claude 官方 API）"
     compliance: "global"
     protocol: "anthropic"
     base_url: "https://api.anthropic.com"
@@ -99,14 +94,22 @@ providers:
     default_model: "claude-sonnet-4-20250514"
 
   google:
-    vendor: "Google（Gemini）"
+    vendor: "Google（Gemini 官方 API）"
     compliance: "global"
     protocol: "openai_compatible"
     base_url: "https://generativelanguage.googleapis.com/v1beta/openai/"
     api_key_env: "GEMINI_API_KEY"
     default_model: "gemini-2.5-pro"
 
-  # 11. 本地离线端侧部署（企业内网/绝对隐私场景）
+  grok:
+    vendor: "xAI（Grok 官方 API）"
+    compliance: "global"
+    protocol: "openai_compatible"
+    base_url: "https://api.x.ai/v1"
+    api_key_env: "XAI_API_KEY"
+    default_model: "grok-3-mini"
+
+  # 3. 本地离线端侧部署（企业内网 / 绝对隐私场景；设置 OLLAMA_API_BASE 后可自动识别）
   ollama_local:
     vendor: "本地离线部署（Ollama / 开源模型）"
     compliance: "local_offline"
@@ -114,3 +117,12 @@ providers:
     base_url_env: "OLLAMA_API_BASE"
     api_key_env: ""
     default_model: "qwen2.5-coder:14b"
+
+  # 4. 开发测试中转站（仅限本地联调；须显式选择，不作为默认，不计入官方多厂商主榜）
+  custom_relay:
+    vendor: "开发测试中转站 (OpenAI Compatible · dev_only)"
+    compliance: "dev_only"
+    protocol: "openai_compatible"
+    base_url_env: "PINBRIDGE_API_BASE"
+    api_key_env: "PINBRIDGE_API_KEY"
+    model_env: "PINBRIDGE_MODEL"

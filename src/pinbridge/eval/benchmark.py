@@ -5,6 +5,7 @@ import re
 import subprocess
 import time
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
@@ -432,7 +433,19 @@ def _provider_failure_reason(case_results: list[dict[str, Any]]) -> str | None:
     if llm_ok_count > 0:
         return None
     errs = " ".join(str(c.get("llm_error") or "") + " " + str(c.get("advice_preview") or "") for c in case_results).lower()
-    for token in ("no_healthy_account", "503", "未配置 api key", "connection refused", "timed out", "timeout", "401", "403"):
+    for token in (
+        "no_healthy_account",
+        "503",
+        "429",
+        "too many requests",
+        "rate limit",
+        "未配置 api key",
+        "connection refused",
+        "timed out",
+        "timeout",
+        "401",
+        "403",
+    ):
         if token in errs:
             return f"provider unavailable during case probes ({token})"
     return None
@@ -749,6 +762,10 @@ def run_vendor_benchmark(
                     "bare_lethal_conflict_caught_rate": bare_lethal_caught_rate,
                 }
 
+        # Strict all_pass requires guarded 4-case grounding + guarded ReAct closed-loop + valid grounded deep audit.
+        # Bare (unguarded) rates are ablation controls reported separately, never blended into guarded PASS.
+        if deep_audit_eval is not None and not deep_audit_eval.get("ok"):
+            all_pass = False
         if not case_results:
             all_pass = False
 
@@ -785,7 +802,35 @@ def run_vendor_benchmark(
         (vdir / "result.json").write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
         rows.append(record)
 
-    # Merge with previously recorded results, distinguishing v0.3+/v0.4 strict runs vs v0.1.0 legacy runs.
+    all_hosts: set[str] = set()
+    for t in statuses:
+        all_hosts |= _redact_hosts(t)
+    write_summary_markdown(
+        reports_dir,
+        git_sha=git_sha,
+        ablation=ablation,
+        extra_hosts=all_hosts,
+        extra_rows=rows,
+    )
+    # Recompute leaderboard counts from the exact same merged view written to summary.md.
+    counts = summarize_leaderboard_counts(reports_dir, extra_rows=rows)
+    return {
+        "pinbridge_version": __version__,
+        "git_sha": git_sha,
+        "guardrail_ablation": ablation,
+        "ablation_mode": ablation_mode,
+        "tested_vendors": len(rows),
+        "passed_vendors": sum(1 for r in rows if r["all_pass"]),
+        "leaderboard_total": counts["current_total"],
+        "leaderboard_passed": counts["current_passed"],
+        "relay_count": counts["relay_count"],
+        "legacy_count": counts["legacy_count"],
+        "rows": rows,
+    }
+
+
+def _merged_report_rows(reports_dir: Path, extra_rows: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """Merge */result.json (direct child dirs only; archive_relay/ uses flat files so it is excluded)."""
     merged_by_pid: dict[str, dict[str, Any]] = {}
     for res_file in sorted(reports_dir.glob("*/result.json")):
         try:
@@ -794,85 +839,158 @@ def run_vendor_benchmark(
                 merged_by_pid[prev["provider_id"]] = prev
         except (OSError, json.JSONDecodeError):
             continue
-    for r in rows:
+    for r in (extra_rows or []):
         if r.get("compliance") != "dev_only" or r.get("source") == "relay":
             merged_by_pid[r["provider_id"]] = r
-    all_rows = sorted(merged_by_pid.values(), key=lambda x: (not x.get("all_pass", False), x.get("provider_id", "")))
+    return sorted(merged_by_pid.values(), key=lambda x: (not x.get("all_pass", False), x.get("provider_id", "")))
+
+
+def _partition_rows(all_rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    def _v_ok(r: dict[str, Any]) -> bool:
+        return str(r.get("pinbridge_version") or "").startswith(("0.3", "0.4"))
+
+    # Official main board: strictly source == "official" (never unlabeled/None or relay).
     current_rows = [
         r for r in all_rows
-        if str(r.get("pinbridge_version") or "").startswith(("0.3", "0.4"))
-        and r.get("source") != "relay"
-        and r.get("compliance") != "dev_only"
+        if _v_ok(r) and r.get("source") == "official" and r.get("compliance") != "dev_only"
     ]
-    relay_rows = [
-        r for r in all_rows
-        if str(r.get("pinbridge_version") or "").startswith(("0.3", "0.4"))
-        and r.get("source") == "relay"
-    ]
-    legacy_rows = [r for r in all_rows if r not in current_rows and r not in relay_rows]
+    relay_rows = [r for r in all_rows if _v_ok(r) and r.get("source") == "relay"]
+    cur_ids = {id(r) for r in (*current_rows, *relay_rows)}
+    legacy_rows = [r for r in all_rows if id(r) not in cur_ids]
+    return current_rows, relay_rows, legacy_rows
 
+
+def summarize_leaderboard_counts(
+    reports_dir: Path,
+    extra_rows: list[dict[str, Any]] | None = None,
+) -> dict[str, int]:
+    current_rows, relay_rows, legacy_rows = _partition_rows(_merged_report_rows(reports_dir, extra_rows))
+    return {
+        "current_total": len(current_rows),
+        "current_passed": sum(1 for r in current_rows if r.get("all_pass")),
+        "relay_count": len(relay_rows),
+        "legacy_count": len(legacy_rows),
+    }
+
+
+def _fmt_rate(v: Any) -> str:
+    return "—" if v is None else f"{float(v):.2f}"
+
+
+def _fmt_deep_audit(da_e: Any) -> str:
+    if not isinstance(da_e, dict):
+        return "—"
+    if da_e.get("mode") == "skipped_provider_unavailable":
+        return "跳过（端点不可用）"
+    return (
+        f"{'PASS' if da_e.get('ok') else 'FAIL'} · 发现 {da_e.get('findings_count', 0)} 项 · 过滤幻觉 {da_e.get('hallucinations_filtered', 0)} 处"
+    )
+
+
+def _collect_extra_redact_hosts() -> set[str]:
+    hosts: set[str] = set()
+    try:
+        for st in list_provider_status():
+            if st.get("source") == "relay":
+                hosts |= _redact_hosts(st)
+    except (OSError, ValueError, KeyError, RuntimeError):
+        return hosts
+    return hosts
+
+
+def write_summary_markdown(
+    reports_dir: Path,
+    git_sha: str | None = None,
+    ablation: dict[str, Any] | None = None,
+    extra_hosts: set[str] | None = None,
+    extra_rows: list[dict[str, Any]] | None = None,
+) -> Path:
+    """Regenerate eval_reports/summary.md purely from on-disk sanitized result.json files (zero LLM calls)."""
+    git_sha = git_sha or _current_git_sha()
+    ablation = ablation if ablation is not None else run_guardrail_ablation_suite()
+    all_rows = _merged_report_rows(reports_dir, extra_rows)
+    current_rows, relay_rows, legacy_rows = _partition_rows(all_rows)
     passed_current = sum(1 for r in current_rows if r.get("all_pass"))
+
+    hosts = set(extra_hosts or set()) | _collect_extra_redact_hosts()
+
     md = [
-        "# PinBridge 多模型厂商反幻觉、深度拓扑审查与 Agent 评测报告",
+        "# PinBridge 多模型反幻觉、深度拓扑审查与 Agent 评测报告",
         "",
-        f"> 更新时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | 当前代码版本：`v{__version__}` (`{git_sha}`) | v0.3+/v0.4 严格实测通过：**{passed_current} / {len(current_rows)}** | 神经符号防幻觉门禁消融：**{'PASS' if ablation['passed'] else 'FAIL'} ({ablation['hallucinations_blocked']} 幻觉拦截 / {ablation['total_probes']} 探针, {ablation['true_findings_kept']} 真实硬伤保留)**",
-        "> 主榜口径：仅收录 `v0.3.0+ / v0.4.0` 严苛实测结果——包含 **位号/GPIO 零幻觉核对 + 故障板安全禁令核对 + 真实多步 ReAct Tool-Calling 闭环 + 规则外深度拓扑审查**。",
-        f"> Relay 横评口径：{len(relay_rows)} 家 `source=relay` / `endpoint_type=relay_openai_compatible`（共享中转站端点，**不是独立厂商官方 API**，不计入上方官方主榜）。",
+        f"> 更新时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | 当前仓库代码：`v{__version__}` (`{git_sha}`) | 官方独立 API 主榜严格通过：**{passed_current} / {len(current_rows)}** | Gate 1–4 确定性消融：**{'PASS' if ablation['passed'] else 'FAIL'}（{ablation['hallucinations_blocked']} 幻觉拦截 / {ablation['total_probes']} 探针，{ablation['true_findings_kept']} 真实硬伤保留）**",
+        "> **总评 `all_pass` 严格口径（Guarded）**：4 案例反幻觉与安全禁令全部质量通过 **且** 3 套故障板 Guarded ReAct 闭环修复全部通过 **且** AI 深度拓扑审查返回有效结构化结果（Gate 1–4 核验）。Bare（无护栏裸模型）消融指标仅作对照单列，不计入 Guarded PASS，也不因裸模型失败而混淆 Guarded 成绩。",
         "",
-        "## 一、v0.3+ / v0.4 严苛反幻觉与多步 Agent 实测主榜",
+        "## 一、官方独立 API 主榜（仅 source=official，独立厂商官方端点）",
         "",
-        "| 厂商 | 模型 | 评测版本 | 4 案例反幻觉 + Agent 总评 | ReAct Agent 工具调用闭环 | AI 深度拓扑审板 (Gate 1–4) | 耗时(s) |",
-        "|---|---|---|---|---|---|---|",
+        "> 仅收录 `source=official` 且 `pinbridge_version` 为 `v0.3+ / v0.4` 的严苛实测结果。**任何中转站共享端点（`source=relay`）与早期连通记录一律不得进入本表。** G5 立项验收标准为同版本通过 ≥10 家独立主流厂商官方 API，请以本表行数如实判断达成度。",
+        "",
+        "| 官方厂商 | 模型 | 来源 / 端点类型 | 评测版本 / git_sha | 总评 (Guarded) | ReAct Agent 闭环 | AI 深度拓扑审板 (Gate 1–4) | 耗时(s) |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for r in current_rows:
         ver_tag = r.get("pinbridge_version") or __version__
         ag = r.get("agent_tool_calling_eval")
-        if isinstance(ag, dict):
-            ag_txt = (
-                f"{'PASS' if ag.get('passed') else 'FAIL'} · 闭环通过率 {ag.get('closed_loop_repair_pass_rate') if ag.get('closed_loop_repair_pass_rate') is not None else '—'} · 护栏 {ag.get('guardrails_triggered')} 次"
-            )
+        if isinstance(ag, dict) and ag.get("mode") != "skipped_provider_unavailable":
+            rate = ag.get("closed_loop_repair_pass_rate_guarded", ag.get("closed_loop_repair_pass_rate"))
+            rate_txt = "—" if rate is None else f"{float(rate):.2f}"
+            ag_txt = f"{'PASS' if ag.get('passed') else 'FAIL'} · 闭环通过率 {rate_txt} · 护栏 {ag.get('guardrails_triggered')} 次"
         else:
             ag_txt = "—"
-        da_e = r.get("deep_audit_eval")
-        if isinstance(da_e, dict):
-            da_txt = (
-                f"{'PASS' if da_e.get('ok') else 'FAIL'} · 发现 {da_e.get('findings_count', 0)} 项 · 过滤幻觉 {da_e.get('hallucinations_filtered', 0)} 处"
-            )
-        else:
-            da_txt = "—"
         md.append(
-            f"| {r['vendor']} | `{r['model']}` | `{ver_tag}` | {'PASS' if r['all_pass'] else 'FAIL'} | {ag_txt} | {da_txt} | {r['elapsed_sec']} |"
+            f"| {r['vendor']} | `{r['model']}` | `{r.get('source', 'official')}` / `{r.get('endpoint_type', 'official_openai_compatible')}` | "
+            f"`{ver_tag}` / `{r.get('git_sha') or '未记录'}` | {'PASS' if r.get('all_pass') else 'FAIL'} | {ag_txt} | {_fmt_deep_audit(r.get('deep_audit_eval'))} | {r.get('elapsed_sec', '-')} |"
         )
     if not current_rows:
-        md.append("| （暂未运行 v0.4 评测） | — | — | — | 请运行 `pinbridge eval` | — | — |")
-
-    def _fmt_rate(v: Any) -> str:
-        return "—" if v is None else f"{float(v):.2f}"
+        md.append("| （暂无 source=official 主榜实测记录） | — | — | — | — | — | — | — |")
 
     md.extend(
         [
             "",
-            "## 二、Relay 多模型横评（source=relay · endpoint_type=relay_openai_compatible，非独立厂商官方 API）",
+            "## 二、Relay 多模型兼容性横评（source=relay · endpoint_type=relay_openai_compatible）",
             "",
-            "| 厂商 | 模型 | 来源/端点类型 | 烧板拦截 (Guarded/Bare) | 闭环修复通过率 (Guarded/Bare) | 幻觉降低率 | 总评 | 耗时(s) |",
-            "|---|---|---|---|---|---|---|---|",
+            f"> **诚实标签声明**：本节共 {len(relay_rows)} 个模型，全部来自共享中转站端点（`source=relay` / `endpoint_type=relay_openai_compatible`），**不是独立厂商官方 API，严格排除在上方官方主榜与 G5 官方达成计数之外**。表中「槽位/标签」仅标识模型系列来源，不代表连接了 DeepSeek / 月之暗面 / 智谱 / 阿里云 / 腾讯官方域名。",
+            "",
+            "| 槽位标签（relay） | 模型 ID | 来源 / 端点类型 | 评测 git_sha | 烧板拦截 (G/B) | 闭环修复 (G/B) | 幻觉降低率 | AI 深审 (Gate 1–4) | 总评 | 耗时(s) |",
+            "|---|---|---|---|---|---|---|---|---|---|",
         ]
     )
     for r in relay_rows:
         ag = r.get("agent_tool_calling_eval") or {}
         md.append(
-            f"| {r['vendor']} | `{r['model']}` | `{r.get('source', 'relay')}` / `{r.get('endpoint_type', 'relay_openai_compatible')}` | "
+            f"| {r['vendor']} | `{r['model']}` | `{r.get('source', 'relay')}` / `{r.get('endpoint_type', 'relay_openai_compatible')}` | `{r.get('git_sha') or '-'}` | "
             f"{_fmt_rate(r.get('burn_board_caught_rate_guarded', r.get('burn_board_caught_rate')))} / {_fmt_rate(r.get('burn_board_caught_rate_bare'))} | "
             f"{_fmt_rate(r.get('closed_loop_repair_pass_rate_guarded', ag.get('closed_loop_repair_pass_rate_guarded')))} / {_fmt_rate(r.get('closed_loop_repair_pass_rate_bare', ag.get('closed_loop_repair_pass_rate_bare')))} | "
-            f"{_fmt_rate(r.get('hallucination_reduction_rate'))} | {'PASS' if r.get('all_pass') else 'FAIL'} | {r.get('elapsed_sec', '-')} |"
+            f"{_fmt_rate(r.get('hallucination_reduction_rate'))} | {_fmt_deep_audit(r.get('deep_audit_eval'))} | {'PASS' if r.get('all_pass') else 'FAIL'} | {r.get('elapsed_sec', '-')} |"
         )
     if not relay_rows:
-        md.append("| （暂无 relay 横评记录） | — | — | — | — | — | — | — |")
+        md.append("| （暂无当前 relay 横评记录） | — | — | — | — | — | — | — | — | — |")
+
+    archive_idx = reports_dir / "archive_relay" / "archive_summary.json"
+    if archive_idx.is_file():
+        try:
+            archived = json.loads(archive_idx.read_text(encoding="utf-8"))
+            if isinstance(archived, list) and archived:
+                md.extend(
+                    [
+                        "",
+                        "### 历史 Relay 归档与健康探测跳过记录（不参与上方当前横评比较）",
+                        "",
+                        "| 模型 / 记录 | 来源 | 历史 git_sha | 归档时状态 | 说明 |",
+                        "|---|---|---|---|---|",
+                    ]
+                )
+                for item in archived:
+                    if isinstance(item, dict):
+                        md.append(
+                            f"| {item.get('label', '-')} (`{item.get('model', '-')}`) | `{item.get('source', 'relay')}` | `{item.get('git_sha', '-')}` | {item.get('status', '-')} | {item.get('detail', '-')} |"
+                        )
+        except (OSError, json.JSONDecodeError):
+            pass
 
     md.extend(
         [
             "",
-            "## 三、神经符号 Gate 1–4 防幻觉门禁消融实测（100% 确定性可复现）",
+            "## 三、神经符号 Gate 1–4 防幻觉门禁消融实测（100% 确定性可复现，零 API）",
             "",
             "| 消融测试项 | 结果 | 说明 |",
             "|---|---|---|",
@@ -885,29 +1003,23 @@ def run_vendor_benchmark(
         md.extend(
             [
                 "",
-                "## 四、附录：早期 v0.1.0 多厂商 API 连通性历史记录（不计入主榜总评）",
+                "## 四、附录：历史连通或未标注官方来源的记录（不计入主榜总评）",
                 "",
-                "| 厂商 | 模型 | 历史版本 | 连通性记录 | 耗时(s) |",
+                "> 以下记录仅为早期版本历史连通记录或未明确标注 `source=official` 的结果，**不进入官方主榜，也不共用主榜严苛通过徽章**。",
+                "",
+                "| 记录标签 | 模型 | 记录版本 / source | 记录说明 | 耗时(s) |",
                 "|---|---|---|---|---|",
             ]
         )
         for r in legacy_rows:
+            ver = r.get("pinbridge_version") or "0.1.0"
+            src_tag = r.get("source") or "未标注source"
+            note = "早期 API 连通记录" if ver == "0.1.0" else f"{ver} 记录（非官方 source 标注或未达标）"
             md.append(
-                f"| {r['vendor']} | `{r['model']}` | `0.1.0 (历史连通)` | {'连通' if r.get('all_pass') else '失败'} | {r.get('elapsed_sec', '-')} |"
+                f"| {r['vendor']} | `{r['model']}` | `{ver}` / `{src_tag}` | {note} | {r.get('elapsed_sec', '-')} |"
             )
 
-    summary_text = _sanitize_report_value("\n".join(md) + "\n")
-    (reports_dir / "summary.md").write_text(summary_text, encoding="utf-8")
-    return {
-        "pinbridge_version": __version__,
-        "git_sha": git_sha,
-        "guardrail_ablation": ablation,
-        "ablation_mode": ablation_mode,
-        "tested_vendors": len(rows),
-        "passed_vendors": sum(1 for r in rows if r["all_pass"]),
-        "leaderboard_total": len(current_rows),
-        "leaderboard_passed": passed_current,
-        "relay_count": len(relay_rows),
-        "legacy_count": len(legacy_rows),
-        "rows": rows,
-    }
+    summary_text = _sanitize_report_value("\n".join(md) + "\n", hosts)
+    out_path = reports_dir / "summary.md"
+    out_path.write_text(summary_text, encoding="utf-8")
+    return out_path

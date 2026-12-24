@@ -15,11 +15,11 @@ if exist "%PY_EXE%" goto :LAUNCH
 
 echo [1/3] 首次运行：正在检测本机 Python 3.11+ 环境...
 where python >nul 2>nul
-if %errorlevel%==0 (
+if not errorlevel 1 (
     set "SYS_PY=python"
 ) else (
     where py >nul 2>nul
-    if %errorlevel%==0 (
+    if not errorlevel 1 (
         set "SYS_PY=py -3"
     ) else (
         echo [错误] 未检测到 Python 3.11+，请先从 https://www.python.org/downloads/ 安装 Python 3.11 或以上版本并勾选 Add to PATH。
@@ -28,7 +28,7 @@ if %errorlevel%==0 (
     )
 )
 %SYS_PY% -c "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)"
-if %errorlevel% neq 0 (
+if errorlevel 1 (
     echo [错误] 检测到当前 Python 版本低于 3.11，PinBridge 要求 Python 3.11+。请升级 Python 后重试。
     pause
     exit /b 1
@@ -42,18 +42,34 @@ if not exist "%PY_EXE%" (
     exit /b 1
 )
 "%PY_EXE%" -m pip install --upgrade pip >nul 2>nul
-"%PY_EXE%" -m pip install -e "%~dp0."
-if %errorlevel% neq 0 (
-    echo [错误] 依赖安装失败，请检查网络连接或切换国内镜像重试。
+if defined PINBRIDGE_PIP_INDEX_URL (
+    "%PY_EXE%" -m pip install -e "%~dp0." --index-url "%PINBRIDGE_PIP_INDEX_URL%"
+) else (
+    "%PY_EXE%" -m pip install -e "%~dp0."
+)
+if errorlevel 1 (
+    echo [提示] 默认 PyPI 源安装失败，正在自动切换国内镜像（清华 TUNA）重试...
+    "%PY_EXE%" -m pip install -e "%~dp0." --index-url https://pypi.tuna.tsinghua.edu.cn/simple --trusted-host pypi.tuna.tsinghua.edu.cn
+)
+if errorlevel 1 (
+    echo [提示] 清华镜像仍失败，正在自动切换国内镜像（阿里云）重试...
+    "%PY_EXE%" -m pip install -e "%~dp0." --index-url https://mirrors.aliyun.com/pypi/simple/ --trusted-host mirrors.aliyun.com
+)
+if errorlevel 1 (
+    echo [错误] 依赖安装失败：默认源与国内镜像（清华/阿里云）均不可用，请检查网络连接或代理设置。
+    echo        也可以手动指定镜像后重跑本脚本：
+    echo        set PINBRIDGE_PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
     pause
     exit /b 1
 )
 
 :LAUNCH
-echo [3/3] 正在启动 PinBridge Studio（http://127.0.0.1:8765）并自动打开浏览器...
-"%PY_EXE%" "%~dp0scripts\pinbridge_launcher.py"
-if %errorlevel% neq 0 (
+echo [3/3] 正在启动 PinBridge Studio（默认 http://127.0.0.1:8765，端口被占用时会给出中文诊断并自动回退空闲端口）...
+echo      如需手动指定端口，可执行：PinBridge-一键启动.bat --port 8766
+"%PY_EXE%" "%~dp0scripts\pinbridge_launcher.py" %*
+if errorlevel 1 (
     echo.
-    echo [提示] PinBridge Studio 已退出。按任意键关闭此窗口...
+    echo [提示] PinBridge Studio 已退出。若因 8765 端口被占用且需固定 8765（供嘉立创EDA扩展直连），
+    echo        请先关闭占用 8765 的其他程序后重新双击本脚本，或加参数 --port 8766 使用备用端口。
     pause >nul
 )

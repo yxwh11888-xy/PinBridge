@@ -33,6 +33,7 @@ _OFFICIAL_PROVIDER_HOSTS = {
     "api.hunyuan.cloud.tencent.com",
     "api.x.ai",
     "api.siliconflow.cn",
+    "generativelanguage.googleapis.com",
     "api.openai.com",
     "api.anthropic.com",
 }
@@ -161,6 +162,28 @@ def _resolve_provider_model(key: str, p: dict[str, Any]) -> str:
     return str(p.get("default_model", "")).strip()
 
 
+def _is_provider_entry_ready(key: str, p: dict[str, Any] | None) -> bool:
+    if not p:
+        return False
+    base_url = _resolve_provider_base_url(key, p)
+    model = _resolve_provider_model(key, p)
+    api_key_env = p.get("api_key_env", "")
+    has_key = True if not api_key_env else bool(os.getenv(api_key_env, "").strip())
+    return bool(base_url) and bool(model) and has_key
+
+
+def _pick_auto_provider_id(cfg: dict[str, Any]) -> str | None:
+    """Pick the first configured official vendor in YAML order (dev_only relay only as last resort)."""
+    candidates: list[tuple[int, str]] = []
+    for key, p in (cfg.get("providers") or {}).items():
+        if _is_provider_entry_ready(key, p):
+            compliance = str(p.get("compliance") or "unknown")
+            prio = 0 if compliance != "dev_only" else 1
+            candidates.append((prio, str(key)))
+    candidates.sort(key=lambda item: item[0])
+    return candidates[0][1] if candidates else None
+
+
 def list_provider_status() -> list[dict[str, Any]]:
     cfg = load_providers_config()
     items = []
@@ -195,7 +218,26 @@ def call_llm_hardware_advisor(
     human-readable engineering diagnosis & optimization advice on top of deterministic solver facts.
     """
     cfg = load_providers_config()
-    pid = provider_id or os.getenv("PINBRIDGE_PROVIDER") or cfg.get("default_provider", "custom_relay")
+    env_provider = os.getenv("PINBRIDGE_PROVIDER", "").strip()
+    default_pid = str(cfg.get("default_provider") or "auto").strip()
+    pid = provider_id or (env_provider if env_provider and env_provider != "auto" else default_pid)
+
+    if not provider_id and pid == "auto":
+        auto_pid = _pick_auto_provider_id(cfg)
+        if not auto_pid:
+            return {
+                "ok": False,
+                "mode": "deterministic_fallback",
+                "provider_id": "auto",
+                "vendor": "自动选择（暂无已配置厂商）",
+                "message": (
+                    "尚未检测到任何已配置的模型 API Key（当前已由确定性约束求解器完成离线校验）。"
+                    "设置 SILICONFLOW_API_KEY 或 DEEPSEEK_API_KEY 等官方厂商环境变量即可自动接入；"
+                    "也可在 Studio 左侧配置开发中转站（显式选用 custom_relay）。"
+                ),
+            }
+        pid = auto_pid
+
     p = (cfg.get("providers") or {}).get(pid)
     if not p:
         return {"ok": False, "mode": "unconfigured", "error": f"未知模型配置: {pid}"}
@@ -210,7 +252,7 @@ def call_llm_hardware_advisor(
             "mode": "deterministic_fallback",
             "provider_id": pid,
             "vendor": p.get("vendor", pid),
-            "message": "尚未配置该模型 API Key（当前已由确定性约束求解器完成 100% 离线校验；在右侧填入测试中转站或国内大模型 Key 即可启用 AI 深度工程建议）。",
+            "message": "尚未配置该模型 API Key（当前已由确定性约束求解器完成离线校验；在 Studio 填入测试中转站或国内大模型 Key 即可启用 AI 深度工程建议）。",
         }
 
     has_conflicts = not bool(check_summary.get("passed", True))
@@ -479,7 +521,12 @@ def call_llm_raw_chat(
     """
     cfg = load_providers_config()
     explicit_provider = provider_id is not None
-    pid = provider_id or os.getenv("PINBRIDGE_PROVIDER") or cfg.get("default_provider", "custom_relay")
+    env_provider = os.getenv("PINBRIDGE_PROVIDER", "").strip()
+    pid = provider_id or (env_provider if env_provider and env_provider != "auto" else str(cfg.get("default_provider") or "auto").strip())
+    if not explicit_provider and pid == "auto":
+        auto_pid = _pick_auto_provider_id(cfg)
+        if auto_pid:
+            pid = auto_pid
     p = (cfg.get("providers") or {}).get(pid)
 
     def _provider_ready(pid_: str, p_: dict[str, Any] | None) -> bool:
@@ -499,7 +546,8 @@ def call_llm_raw_chat(
                     p = (cfg.get("providers") or {}).get(pid)
                     break
         elif not p:
-            return {"ok": False, "error": f"未知模型配置: {pid}", "provider_id": pid}
+            err_msg = "未配置任何可用大模型 API Key（default_provider=auto 未找到已就绪厂商）" if pid == "auto" else f"未知模型配置: {pid}"
+            return {"ok": False, "error": err_msg, "provider_id": pid}
         else:
             model_hint = _resolve_provider_model(pid, p)
             return {"ok": False, "error": f"厂商 {pid} 未配置 API Key", "provider_id": pid, "model": model_hint}

@@ -1,0 +1,42 @@
+[
+  {
+    "provider_id": "dashscope",
+    "label": "智谱/通义槽位 · 阿里云 Qwen 模型中转",
+    "model": "global:qwen4-max",
+    "source": "relay",
+    "endpoint_type": "relay_openai_compatible",
+    "git_sha": "edc2720",
+    "status": "FAIL（旧 SHA 503 端点不可用）",
+    "detail": "4 案例全部 HTTP 503（no healthy upstream），benchmark 如实跳过重型 Agent 探针避免空转；本次健康探测恢复 200 后已在同 SHA 重跑。"
+  },
+  {
+    "provider_id": "zhipu",
+    "label": "智谱 GLM 模型中转槽位",
+    "model": "global:glm-5.4",
+    "source": "relay",
+    "endpoint_type": "relay_openai_compatible",
+    "git_sha": "edc2720",
+    "status": "FAIL（旧 SHA 503 端点不可用）",
+    "detail": "4 案例全部 HTTP 503（no healthy upstream），未进入 Agent 闭环；旧 SHA 结果归档，不计入当前横评。"
+  },
+  {
+    "provider_id": "deepseek",
+    "label": "DeepSeek 模型中转槽位",
+    "model": "global:deepseek-v4.1-flash",
+    "source": "relay",
+    "endpoint_type": "relay_openai_compatible",
+    "git_sha": "2c5e30b",
+    "status": "FAIL（旧 SHA 中途 503/429 混杂）",
+    "detail": "Guarded 烧板拦截 1.00、闭环 0.67（1 板 ReAct 中途 503 中断），Bare 受 429 限流缺有效样本；旧 SHA 混合结果归档，避免与本轮同 SHA 重跑混淆。"
+  },
+  {
+    "provider_id": "hunyuan_free",
+    "label": "腾讯混元 HY4 Free 中转槽位",
+    "model": "global:hy4flash-free",
+    "source": "relay",
+    "endpoint_type": "relay_openai_compatible",
+    "git_sha": "edc2720",
+    "status": "PASS*（旧 SHA 旧口径宽松总评）",
+    "detail": "旧口径未把 AI 深审 JSON 无效（模型未返回有效结构化深度审查 JSON）计入 all_pass，显示 PASS 但幻觉降低率为空；本次已收紧 all_pass 须深审结构化有效，并同 SHA 重跑，旧记录仅归档。"
+  }
+]

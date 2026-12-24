@@ -11,6 +11,7 @@ from typing import Any
 from pinbridge.core.chips import ChipRegistry, resolve_pin_name_in_pins
 from pinbridge.core.models import (
     ComponentInfo,
+    CrystalTopology,
     PeripheralBinding,
     PinConnection,
     SemanticNetlistIR,
@@ -79,6 +80,160 @@ def _transform_pin(
     return (round(comp_x + rx, 2), round(comp_y + ry, 2))
 
 
+def _is_crystal_component(designator: str, device_name: str) -> bool:
+    d_up = (designator or "").upper().strip()
+    dev_up = (device_name or "").upper()
+    dev_raw = device_name or ""
+    if re.match(r"^(?:XTAL|OSC|X|Y)(?:[_-]?\d+)$", d_up) or d_up.startswith("XTAL"):
+        return True
+    return any(tok in dev_up for tok in ("CRYSTAL", "XTAL", "OSCILLATOR", "RESONATOR", "HC-49", "HC49")) or (
+        "晶振" in dev_raw or "谐振器" in dev_raw
+    )
+
+
+def _parse_frequency_hz(*texts: str) -> tuple[float | None, str]:
+    """Parse crystal frequency like 8MHz / 32.768kHz / 12M / 32.768 into (Hz, label)."""
+    for raw in texts:
+        s = (raw or "").strip()
+        if not s:
+            continue
+        m = re.search(r"(\d+(?:\.\d+)?)\s*(GHz|MHz|kHz|Hz|M|K)(?![A-Za-z])", s, flags=re.IGNORECASE)
+        if m:
+            val = float(m.group(1))
+            unit = m.group(2).lower()
+            mult = 1e9 if unit.startswith("g") else 1e6 if unit.startswith("m") else 1e3 if unit.startswith("k") else 1.0
+            hz = val * mult
+            if hz >= 1000:
+                return (float(hz), m.group(0).replace(" ", ""))
+        # Bare canonical RTC crystal notation (e.g. Value = 32.768 meaning 32.768 kHz)
+        if re.fullmatch(r"32\.768\d*", s):
+            return (32768.0, f"{s}kHz")
+    return (None, "")
+
+
+def _extract_crystal_topologies(
+    components: list[ComponentInfo],
+    mcu_comp: ComponentInfo | None,
+) -> list[CrystalTopology]:
+    """Build crystal/oscillator topology: pin nets, MCU pin mapping (incl. 1-hop series R), load caps, domain."""
+    osc_pins = [c for c in components if c.role == "crystal"]
+    if not osc_pins:
+        return []
+
+    _pwr_pin_re = re.compile(r"^(GND|VSS|VSSA|VSSD|VDD|VDDA|VDDD|VBAT|VCC|3V3|5V|VBUS|AGND|PGND|EN|NRST|RESET|CHIP_PU)(?:[_0-9].*)?$")
+    _pwr_net_re = re.compile(r"^(GND|AGND|PGND|VSS|VSSA|3V3|5V|VBUS|VCC|VDD|VBAT|.*_3V3|.*_5V|.*_GND|.*_VCC|.*_VDD)$")
+
+    def _is_pwr_net(n: str) -> bool:
+        u = (n or "").strip().upper()
+        return bool(_pwr_net_re.match(u) or u.startswith(("GND", "VSS", "3V3", "5V", "VCC", "VDD")))
+
+    def _is_gnd_net(n: str) -> bool:
+        u = (n or "").strip().upper()
+        return u.startswith("GND") or u in ("VSS", "VSSA", "AGND", "PGND", "VSSD")
+
+    mcu_by_net: dict[str, list[str]] = defaultdict(list)
+    if mcu_comp:
+        for pname, nname in mcu_comp.pins.items():
+            if _is_pwr_net(nname) or _pwr_pin_re.match(pname.upper()):
+                continue
+            mcu_by_net[nname].append(pname)
+
+    # 1-hop non-power resistor bridges (series damping resistors on XTAL_OUT -> OSC_IN)
+    bridge: dict[str, list[tuple[ComponentInfo, str]]] = defaultdict(list)
+    for comp in components:
+        if comp.role != "resistor":
+            continue
+        r_nets = list(dict.fromkeys(n for n in comp.pins.values() if n and not _is_pwr_net(n)))
+        if len(r_nets) == 2:
+            bridge[r_nets[0]].append((comp, r_nets[1]))
+            bridge[r_nets[1]].append((comp, r_nets[0]))
+
+    result: list[CrystalTopology] = []
+    for c in sorted(osc_pins, key=lambda x: x.designator):
+        dev_up = (c.device_name or "").upper()
+        desig_up = (c.designator or "").upper()
+        pin_names_up = {p.upper().strip() for p in c.pins}
+        if "RESONATOR" in dev_up or ("谐振器" in (c.device_name or "") and "晶振" not in (c.device_name or "")):
+            kind = "resonator"
+        elif (
+            desig_up.startswith("OSC")
+            or "OSCILLATOR" in dev_up
+            or "有源" in (c.device_name or "")
+            or bool(pin_names_up & {"VCC", "VDD", "VDDO", "OE", "ENABLE", "EN"})
+        ):
+            kind = "oscillator"
+        else:
+            kind = "crystal"
+
+        pin_nets = dict(c.pins)
+        mcu_pin_map: dict[str, str] = {}
+        series_resistors: list[str] = []
+        for pname, net in pin_nets.items():
+            if _is_pwr_net(net):
+                continue
+            direct = mcu_by_net.get(net, [])
+            if direct:
+                mcu_pin_map[pname] = direct[0]
+                continue
+            for r_comp, other_net in bridge.get(net, []):
+                via = mcu_by_net.get(other_net, [])
+                if via:
+                    mcu_pin_map[pname] = via[0]
+                    if r_comp.designator not in series_resistors:
+                        series_resistors.append(r_comp.designator)
+                    break
+
+        signal_nets = {n for n in pin_nets.values() if n and not _is_pwr_net(n)}
+        load_caps: list[str] = []
+        load_cap_vals: list[str] = []
+        for cap in sorted(components, key=lambda x: x.designator):
+            if cap.role != "capacitor":
+                continue
+            cnets = set(cap.pins.values())
+            if (cnets & signal_nets) and any(_is_gnd_net(cn) for cn in cnets) and cap.designator not in load_caps:
+                load_caps.append(cap.designator)
+                load_cap_vals.append(cap.value or cap.device_name)
+
+        freq_hz, freq_label = _parse_frequency_hz(c.value, c.device_name)
+        net_ctx = " ".join(n.upper() for n in pin_nets.values() if n)
+        mcu_ctx = " ".join(m.upper() for m in mcu_pin_map.values())
+        ctx = f"{net_ctx} {mcu_ctx}".strip()
+        if kind == "oscillator":
+            domain = "lse" if ("LSE" in ctx or "OSC32" in ctx) else "clock_in"
+        elif "LSE" in ctx or "OSC32" in ctx or "32K" in ctx or (freq_hz is not None and 32000 <= freq_hz <= 33000):
+            domain = "lse"
+        elif any(tok in ctx for tok in ("OSC_IN", "OSC_OUT", "HSE", "PD0", "PD1", "PH0", "PH1")):
+            domain = "hse"
+        elif mcu_pin_map or "XTAL" in ctx or "XIN" in ctx or "XOUT" in ctx:
+            domain = "xtal"
+        else:
+            domain = "unknown"
+
+        kind_label = {"crystal": "无源晶体", "oscillator": "有源晶振/时钟模块", "resonator": "谐振器"}[kind]
+        notes = kind_label
+        if kind == "crystal" and not load_caps:
+            notes += "；未检出外接对地负载电容（可能由芯片内部负载电容提供或未贴装）"
+
+        result.append(
+            CrystalTopology(
+                designator=c.designator,
+                device_name=c.device_name,
+                value=c.value,
+                kind=kind,  # type: ignore[arg-type]
+                frequency_hz=freq_hz,
+                frequency_label=freq_label,
+                oscillator_domain=domain,  # type: ignore[arg-type]
+                pin_nets=pin_nets,
+                mcu_pin_map=mcu_pin_map,
+                load_capacitors=load_caps,
+                load_capacitance_values=load_cap_vals,
+                series_resistors=series_resistors,
+                notes=notes,
+            )
+        )
+    return result
+
+
 def _classify_role(designator: str, device_name: str, registry: ChipRegistry) -> str:
     d_up = designator.upper()
     dev_up = device_name.upper()
@@ -90,6 +245,8 @@ def _classify_role(designator: str, device_name: str, registry: ChipRegistry) ->
         return "resistor"
     if re.match(r"^C(?:\d+|_)", d_up):
         return "capacitor"
+    if _is_crystal_component(designator, device_name):
+        return "crystal"
     if d_up.startswith("LED") or "WS2812" in dev_up or "LED" in dev_up:
         return "led"
     if d_up.startswith(("J", "CN", "CON", "CARD", "P", "USB")) or "TYPE-C" in dev_up or "TF PUSH" in dev_up:
@@ -1025,6 +1182,7 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
         components=sorted(components_map.values(), key=lambda c: c.designator),
         nets={k: v for k, v in sorted(nets_dict.items())},
         peripherals=peripherals,
+        crystals=_extract_crystal_topologies(list(components_map.values()), mcu_comp),
         pcb_board_size_mm=board_size_mm,
         test_points=sorted(test_points, key=lambda t: t["designator"]),
         parse_warnings=warnings,
