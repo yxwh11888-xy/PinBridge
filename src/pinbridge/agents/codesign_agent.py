@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import time
 from datetime import datetime
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
@@ -184,6 +185,43 @@ def validate_proposed_eco_actions(
             if not (has_tx and has_rx):
                 rejected.append(f"动作 #{idx} 器件 `{real_target}` 不具备 UART TX/RX 引脚，禁止执行 swap_uart_tx_rx！")
                 continue
+
+        if atype == "fix_hv_pullup_to_3v3":
+            safe_3v3_rails = {"3V3", "+3V3", "3.3V", "+3.3V", "VDD_3V3", "VCC_3V3", "VDD3V3", "VCC3V3"}
+            if not to_pin or to_pin.upper() not in safe_3v3_rails:
+                rejected.append(
+                    f"动作 #{idx} fix_hv_pullup_to_3v3 目标电源轨 `{to_pin or '空'}` 非安全 3.3V 低压轨（仅允许 3V3 等安全 3.3V 轨），已拦截！"
+                )
+                continue
+            if _is_5v_net(to_pin) or _is_gnd_net(to_pin):
+                rejected.append(f"动作 #{idx} fix_hv_pullup_to_3v3 禁止将上拉改接到 `{to_pin}`！")
+                continue
+            if (
+                _is_5v_net(net_name)
+                or _is_gnd_net(net_name)
+                or (_is_power_net(net_name) and net_name.upper() not in safe_3v3_rails)
+            ):
+                rejected.append(
+                    f"动作 #{idx} fix_hv_pullup_to_3v3 的 net_name `{net_name}` 为高压或地网络，禁止改接！"
+                )
+                continue
+            if from_pin:
+                real_from = comp_pins_up.get(from_pin.upper())
+                if not real_from:
+                    rejected.append(f"动作 #{idx} 源引脚 `{from_pin}` 不存在于器件 `{real_target}` 上（防幻觉拦截）。")
+                    continue
+                from_pin = real_from
+            to_pin = net_by_upper.get(to_pin.upper(), to_pin.upper())
+
+        if atype == "fix_reset_pullup":
+            if not from_pin:
+                rejected.append(f"动作 #{idx} fix_reset_pullup 缺少非空 from_pin（复位引脚名），已拦截。")
+                continue
+            real_from = comp_pins_up.get(from_pin.upper())
+            if not real_from:
+                rejected.append(f"动作 #{idx} fix_reset_pullup 源引脚 `{from_pin}` 不存在于器件 `{real_target}` 上（防幻觉拦截）。")
+                continue
+            from_pin = real_from
 
         if atype in ("add_pullup_resistor", "add_pulldown_resistor", "fix_reset_pullup"):
             if atype in ("add_pullup_resistor", "add_pulldown_resistor") and (
@@ -423,6 +461,9 @@ def synthesize_drivers_with_self_heal(
         r"\b(pinMode|digitalWrite|digitalRead|analogRead|analogWrite|ledcAttachPin|ledcAttach|gpio_set_direction|gpio_set_level|Wire\d*\.begin|Wire\d*\.setSDA|Wire\d*\.setSCL)\s*\(\s*(?:\(\s*gpio_num_t\s*\)\s*)?(\d+)(?:\s*,\s*(\d+))?",
         re.IGNORECASE,
     )
+    _wire_pin_addr_re = re.compile(
+        r"\bWire\d*\.(?:requestFrom|beginTransmission)\s*\(\s*(?:\(\s*[A-Za-z_][A-Za-z0-9_]*\s*\)\s*)?(PIN_[A-Z0-9_]+)\b",
+    )
 
     rounds_trace: list[dict[str, Any]] = []
     final_code: str | None = None
@@ -463,6 +504,12 @@ def synthesize_drivers_with_self_heal(
         if bare_hits:
             violations.append(
                 f"检测到裸写数字引脚调用（禁止绕过 board_pins.h）：{', '.join(bare_hits[:5])}；请全部改用已定义的 PIN_* 宏！"
+            )
+
+        wire_pin_addr_hits = [m.group(0) for m in _wire_pin_addr_re.finditer(stripped_code)]
+        if wire_pin_addr_hits:
+            violations.append(
+                f"检测到将 GPIO 引脚宏误作 7-bit I2C 从机地址传入（严重逻辑错误）：{', '.join(wire_pin_addr_hits[:5])}；请改用外设真实 7-bit I2C 地址（如 0x3C / 0x44）！"
             )
 
         used_pin_macros = set(re.findall(r"\b(PIN_[A-Z0-9_]+)\b", stripped_code))
@@ -641,6 +688,31 @@ def run_codesign_agent(
                 issues_found.append(f"总结中出现了 {ir_now.mcu_chip} 不存在的虚构引脚：{', '.join(fab_gpios)}")
         return issues_found
 
+    def _claims_compiled(summary_text: str) -> bool:
+        """Detect affirmative claims that firmware was compiled (ignoring honest negations)."""
+        cleaned = re.sub(
+            r"(?:尚未|并未|没有|未曾|未能|未|没|无需|不|skip(?:ped)?|not(?:\s+yet)?|never)\s*"
+            r"(?:实际|真实|执行|进行|尝试|完成|通过|成功|been)?\s*"
+            r"(?:(?:交叉|真实|本地)\s*)?(?:编译|compiled)",
+            "",
+            summary_text,
+            flags=re.IGNORECASE,
+        )
+        return bool(
+            re.search(
+                r"(?:已(?:经)?(?:完成|通过|成功|实际|真实)?\s*(?:交叉)?编译"
+                r"|并\s*(?:实际|真实|本地)?\s*(?:交叉)?编译"
+                r"|(?:交叉)?编译(?:已)?(?:通过|成功|完成)"
+                r"|真实交叉编译"
+                r"|\bcompiled\s+(?:successfully|cleanly|ok)\b"
+                r"|\bsuccessfully\s+compiled\b"
+                r"|\bhas\s+been\s+compiled\b"
+                r"|\bfirmware\s+was\s+compiled\b)",
+                cleaned,
+                flags=re.IGNORECASE,
+            )
+        )
+
     def _build_human_reply(summary_text: str, completed_ok: bool, llm_err: str | None = None) -> str:
         """Build a concise, zero-fluff engineering reply showing only actual changes, defects, and outputs."""
         init_chk = state.get("initial_check")
@@ -656,10 +728,18 @@ def run_codesign_agent(
             for a in acts:
                 lines.append(f"- {a.rationale}")
             eco_dir = eco.get("output_project_dir", "")
-            if eco.get("mode") == "eco_script_only":
-                lines.append("- 已生成嘉立创专业版 SCH_Source* 写回脚本，可在客户端执行。")
+            eco_mode = eco.get("mode") or ""
+            if eco_mode == "eco_script_only":
+                lines.append("- 已生成嘉立创专业版 SCH_Source* 写回脚本，可在客户端执行（`eco_mode=eco_script_only`）。")
             elif eco_dir:
-                lines.append(f"- 修复后工程已保存并载入画布：`{eco_dir}`（复验剩余致命冲突：{cur_chk.critical_count if cur_chk else 0} 项）。")
+                mode_note = (
+                    "确定性离线副本记录流补丁，非真机 CLI 写回"
+                    if eco_mode == "offline_eprj3_copy_patch"
+                    else f"{eco_mode}"
+                )
+                lines.append(
+                    f"- 修复后工程已保存并载入画布：`{eco_dir}`（`eco_mode={eco_mode}`：{mode_note}；复验剩余致命冲突：{cur_chk.critical_count if cur_chk else 0} 项）。"
+                )
         elif init_chk and init_chk.critical_count > 0:
             lines.append(f"**检出 {init_chk.critical_count} 项待修复致命缺陷：**")
             for c in init_chk.conflicts:
@@ -667,11 +747,26 @@ def run_codesign_agent(
                     lines.append(f"- `{c.code}` {c.title}")
 
         if fw:
-            lines.append(f"- **固件已生成**：`{fw.output_dir}`（含 `board_pins.h` / `bsp_init.cpp` / `smoke_test.cpp`）。")
+            c_attempted = bool(getattr(fw, "compile_attempted", False))
+            c_code = getattr(fw, "compile_exit_code", None)
+            compile_note = (
+                f"compile_attempted=true, compile_exit_code={c_code}"
+                if c_attempted
+                else "compile_attempted=false（未执行交叉编译）"
+            )
+            lines.append(
+                f"- **固件已生成**：`{fw.output_dir}`（含 `board_pins.h` / `bsp_init.cpp` / `smoke_test.cpp`；{compile_note}）。"
+            )
         if drv:
             audit_ok = bool((drv.get("audit") or {}).get("passed", False))
+            drv_mode = drv.get("mode") or "unknown"
+            drv_mode_note = (
+                "已回退确定性兜底模板，非 LLM 直通生成"
+                if drv_mode == "deterministic_fallback"
+                else drv_mode
+            )
             lines.append(
-                f"- **外设业务驱动**：已写入 `src/user_app.cpp`（反向引脚核验：{'通过' if audit_ok else '存在告警'}）。"
+                f"- **外设业务驱动**：已写入 `src/user_app.cpp`（`driver_mode={drv_mode}`：{drv_mode_note}；反向引脚核验：{'通过' if audit_ok else '存在告警'}）。"
             )
 
         if summary_text and summary_text != "Agent 闭环执行完成。" and (not lines or (not eco and not fw and not drv)):
@@ -820,7 +915,7 @@ def run_codesign_agent(
                 )
             if not state["ir"].mcu_chip:
                 return {"ok": False, "blocked": True, "reason": "独立扩展板无主控 MCU，无需生成固件。"}, True
-            do_compile = bool(tool_args.get("run_compile", run_compile))
+            do_compile = bool(run_compile or tool_args.get("run_compile"))
             fw = generate_firmware_project(state["ir"], fw_out_dir, registry=reg, run_compile=do_compile)
             state["firmware"] = fw
             return (
@@ -948,6 +1043,18 @@ def run_codesign_agent(
                         finish_blocks.append(
                             f"严重违规早退：当前工程仍有 {state['check'].critical_count} 项未解决致命冲突，严禁宣称通过或可上电打样！请先调用 apply_hardware_eco 修复或如实汇报剩余致命缺陷。"
                         )
+                fw_now = state.get("firmware")
+                c_attempted_now = bool(getattr(fw_now, "compile_attempted", False)) if fw_now else False
+                c_exit_now = getattr(fw_now, "compile_exit_code", None) if fw_now else None
+                if _claims_compiled(cand_summary):
+                    if not c_attempted_now:
+                        finish_blocks.append(
+                            "诚实性拦截：总结宣称固件已编译，但本次实测 compile_attempted=false（未执行交叉编译）！请如实修正说明。"
+                        )
+                    elif c_exit_now != 0:
+                        finish_blocks.append(
+                            f"诚实性拦截：总结宣称固件已编译，但本次 PlatformIO 编译失败（compile_exit_code={c_exit_now}），请如实汇报失败结果。"
+                        )
                 fab_errs = _check_summary_hallucinations(cand_summary)
                 finish_blocks.extend(fab_errs)
 
@@ -1061,6 +1168,32 @@ def run_codesign_agent(
     if not completed_ok and not final_summary:
         final_summary = f"达到最大规划步数（{max_steps} 步）仍未完成收敛，已中止执行。"
 
+    eco_mode_final = state["eco"].get("mode") if state["eco"] else None
+    driver_mode_final = state["drivers"].get("mode") if state["drivers"] else None
+    fw_final = state.get("firmware")
+    compile_attempted_final = bool(getattr(fw_final, "compile_attempted", False)) if fw_final else False
+    compile_exit_code_final = getattr(fw_final, "compile_exit_code", None) if fw_final else None
+
+    fallback_modes: list[str] = []
+    if mode == "deterministic_autopilot_fallback":
+        fallback_modes.append("deterministic_autopilot_fallback")
+    if eco_mode_final == "offline_eprj3_copy_patch":
+        fallback_modes.append("offline_eprj3_copy_patch")
+    elif eco_mode_final == "eco_script_only":
+        fallback_modes.append("eco_script_only")
+    if driver_mode_final == "deterministic_fallback":
+        fallback_modes.append("deterministic_fallback")
+
+    disclosures: list[str] = []
+    if eco_mode_final == "offline_eprj3_copy_patch" and "offline_eprj3_copy_patch" not in final_summary:
+        disclosures.append("eco_mode=offline_eprj3_copy_patch（确定性离线副本记录流补丁，非真机 CLI 写回）")
+    if driver_mode_final == "deterministic_fallback" and "deterministic_fallback" not in final_summary:
+        disclosures.append("driver_mode=deterministic_fallback（驱动已回退确定性兜底模板，非 LLM 直通生成）")
+    if not compile_attempted_final and _claims_compiled(final_summary):
+        disclosures.append("compile_attempted=false（未执行真实交叉编译）")
+    if disclosures:
+        final_summary = f"{final_summary}\n[实际执行模式声明：{'；'.join(disclosures)}]"
+
     human_reply = _build_human_reply(final_summary, completed_ok=completed_ok, llm_err=llm_error)
 
     return {
@@ -1072,17 +1205,21 @@ def run_codesign_agent(
         "user_goal": user_goal,
         "original_project_path": str(state["original_project"]).replace("\\", "/"),
         "final_project_path": str(state["active_project"]).replace("\\", "/"),
-        "schematic_modified": bool(state["eco"] and state["eco"].get("mode") != "eco_script_only"),
+        "schematic_modified": bool(state["eco"] and eco_mode_final != "eco_script_only"),
         "passed": bool(state["check"].passed) if state["check"] else False,
         "guardrails_enabled": enable_guardrails,
         "initial_critical": state["initial_check"].critical_count if state["initial_check"] else None,
         "final_critical": state["check"].critical_count if state["check"] else None,
         "steps_count": len(trace),
         "guardrails_triggered": sum(1 for s in trace if s.get("guardrail_triggered")),
+        "fallback_modes": fallback_modes,
         "steps": trace,
         "artifacts": {
             "eco_dir": state["eco"]["output_project_dir"] if state["eco"] else None,
-            "eco_mode": state["eco"].get("mode") if state["eco"] else None,
+            "eco_mode": eco_mode_final,
+            "driver_mode": driver_mode_final,
+            "compile_attempted": compile_attempted_final,
+            "compile_exit_code": compile_exit_code_final,
             "cli_js": state["eco"].get("cli_js") if state["eco"] else None,
             "firmware_dir": state["firmware"].output_dir if state["firmware"] else None,
             "user_app_path": state["drivers"]["user_app_path"] if state["drivers"] else None,
@@ -1411,6 +1548,136 @@ def _ground_deep_findings(
     return verified_findings, dropped_hallucinations
 
 
+_DUP_FILLER_BIGRAMS = {
+    "主控", "当前", "原理", "理图", "硬件", "芯片", "器件", "引脚", "网络", "建议",
+    "导致", "可能", "需要", "应该", "存在", "风险", "问题", "检查", "确认", "进行",
+    "直接", "完全", "普通", "常规", "上电", "启动", "无法", "正常", "运行", "工作",
+    "模式", "随机", "没有", "以及", "通过", "使用", "并且", "或者", "可以", "避免",
+    "添加", "增加", "修改", "缺少", "缺失",
+}
+
+
+def _dup_tokens(text: str) -> set[str]:
+    """Extract normalized alphanumeric tokens and distinctive Chinese bigrams for rule-overlap detection."""
+    low = (text or "").lower()
+    toks = set(re.findall(r"(?<![a-z0-9_])[a-z0-9_]+(?:\.[a-z0-9_]+)*(?![a-z0-9_])", low))
+    toks = {t for t in toks if len(t) >= 2}
+    for run in re.findall(r"[\u4e00-\u9fff]{2,}", low):
+        for i in range(len(run) - 1):
+            bg = run[i : i + 2]
+            if bg not in _DUP_FILLER_BIGRAMS:
+                toks.add(bg)
+    return toks
+
+
+def _partition_deterministic_duplicates(
+    findings: list[dict[str, Any]],
+    already_flagged: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Label findings overlapping deterministic `already_flagged` rules and split into (novel, duplicates)."""
+    novel: list[dict[str, Any]] = []
+    duplicates: list[dict[str, Any]] = []
+    if not already_flagged:
+        for f in findings:
+            entry = {
+                **f,
+                "is_duplicate_of_deterministic": False,
+                "duplicate_of_code": None,
+                "duplicate_of_title": None,
+                "duplicate_match_reason": None,
+                "novel": True,
+            }
+            novel.append(entry)
+        return novel, duplicates
+
+    flagged_meta = []
+    for cf in already_flagged:
+        cf_code = str(cf.get("code") or "").strip()
+        cf_title = str(cf.get("title") or "").strip()
+        cf_desigs = {
+            d.strip().upper()
+            for d in str(cf.get("designator") or "").split(",")
+            if d.strip()
+        }
+        flagged_meta.append(
+            (
+                cf_code,
+                cf_title,
+                re.sub(r"\s+", "", cf_title.lower()),
+                _dup_tokens(cf_title),
+                cf_desigs,
+            )
+        )
+
+    for f in findings:
+        f_title = str(f.get("title") or "").strip()
+        f_reason = str(f.get("engineering_reason") or f.get("reason") or "").strip()
+        f_fix = str(f.get("actionable_fix") or f.get("fix") or "").strip()
+        f_blob_up = f"{f_title} {f_reason} {f_fix}".upper()
+        f_norm_title = re.sub(r"\s+", "", f_title.lower())
+        f_title_toks = _dup_tokens(f_title)
+        f_blob_toks = _dup_tokens(f"{f_title} {f_reason}")
+        f_desigs = {
+            str(c).strip().upper()
+            for c in (f.get("components") or [])
+            if str(c).strip()
+        }
+
+        matched: tuple[str, str, str] | None = None
+        for cf_code, cf_title, cf_norm_title, cf_toks, cf_desigs in flagged_meta:
+            if cf_code and re.search(rf"(?<![A-Z0-9-]){re.escape(cf_code.upper())}(?![A-Z0-9-])", f_blob_up):
+                matched = (cf_code, cf_title, "rule_code_match")
+                break
+            seq_ratio = SequenceMatcher(None, f_norm_title, cf_norm_title).ratio() if (f_norm_title and cf_norm_title) else 0.0
+            inter_title = f_title_toks & cf_toks
+            union_title = f_title_toks | cf_toks
+            jaccard = len(inter_title) / len(union_title) if union_title else 0.0
+            inter_blob = f_blob_toks & cf_toks
+            cf_contain = len(inter_blob) / len(cf_toks) if cf_toks else 0.0
+            f_title_contain = len(inter_title) / len(f_title_toks) if f_title_toks else 0.0
+            desig_shared = bool(cf_desigs & f_desigs)
+            if seq_ratio >= 0.55:
+                matched = (cf_code, cf_title, f"title_similarity:{seq_ratio:.2f}")
+                break
+            if jaccard >= 0.30:
+                matched = (cf_code, cf_title, f"title_token_overlap:{jaccard:.2f}")
+                break
+            if desig_shared and (
+                (len(inter_title) >= 3 and f_title_contain >= 0.35)
+                or (cf_contain >= 0.28 and len(inter_blob) >= 3)
+            ):
+                matched = (cf_code, cf_title, f"designator_and_title_overlap:{max(f_title_contain, cf_contain):.2f}")
+                break
+            if cf_contain >= 0.55 and len(inter_blob) >= 3:
+                matched = (cf_code, cf_title, f"rule_title_containment:{cf_contain:.2f}")
+                break
+
+        if matched is not None:
+            m_code, m_title, m_reason = matched
+            duplicates.append(
+                {
+                    **f,
+                    "is_duplicate_of_deterministic": True,
+                    "duplicate_of_code": m_code,
+                    "duplicate_of_title": m_title,
+                    "duplicate_match_reason": m_reason,
+                    "novel": False,
+                }
+            )
+        else:
+            novel.append(
+                {
+                    **f,
+                    "is_duplicate_of_deterministic": False,
+                    "duplicate_of_code": None,
+                    "duplicate_of_title": None,
+                    "duplicate_match_reason": None,
+                    "novel": True,
+                }
+            )
+    return novel, duplicates
+
+
 def run_ai_deep_circuit_audit(
     project_path: str | Path,
     provider_id: str | None = None,
@@ -1462,13 +1729,15 @@ def run_ai_deep_circuit_audit(
     if parsed and isinstance(parsed.get("findings"), list):
         raw_findings = [f for f in parsed["findings"] if isinstance(f, dict)]
         grounded_findings, dropped = _ground_deep_findings(ir, parsed["findings"])
+        novel_findings, duplicate_findings = _partition_deterministic_duplicates(grounded_findings, already_flagged)
         if enable_guardrails:
-            returned_findings = grounded_findings
+            returned_findings = novel_findings
             hallucinations_filtered = dropped
             raw_hallucinations = dropped
             grounding_verified = True
         else:
-            returned_findings = raw_findings
+            raw_novel, raw_dups = _partition_deterministic_duplicates(raw_findings, already_flagged)
+            returned_findings = raw_novel + raw_dups
             hallucinations_filtered = 0
             raw_hallucinations = dropped
             grounding_verified = False
@@ -1485,10 +1754,14 @@ def run_ai_deep_circuit_audit(
             "deterministic_summary": chk.summary,
             "deterministic_conflicts": already_flagged,
             "findings": returned_findings,
+            "novel_findings": novel_findings,
+            "duplicate_findings": duplicate_findings,
+            "novel_findings_count": len(novel_findings),
+            "duplicate_findings_count": len(duplicate_findings),
             "hallucinations_filtered": hallucinations_filtered,
             "raw_hallucinations": raw_hallucinations,
             "raw_findings_count": len(raw_findings),
-            "true_findings_kept": len(grounded_findings),
+            "true_findings_kept": len(novel_findings),
             "guardrails_enabled": enable_guardrails,
             "grounding_verified": grounding_verified,
         }
@@ -1507,6 +1780,10 @@ def run_ai_deep_circuit_audit(
         "deterministic_summary": chk.summary,
         "deterministic_conflicts": already_flagged,
         "findings": [],
+        "novel_findings": [],
+        "duplicate_findings": [],
+        "novel_findings_count": 0,
+        "duplicate_findings_count": 0,
         "hallucinations_filtered": 0,
         "raw_hallucinations": 0,
         "raw_findings_count": 0,
