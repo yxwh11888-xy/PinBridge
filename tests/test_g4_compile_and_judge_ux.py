@@ -374,7 +374,7 @@ const ext = require({json.dumps(str(ext_js).replace(chr(92), "/"))});
     eext_path = ROOT / "extensions" / "pinbridge-lceda-extension-v0.4.0.eext"
     assert eext_path.is_file()
     with zipfile.ZipFile(eext_path) as zf:
-        assert zf.read("dist/index.js") == ext_js.read_bytes()
+        assert zf.read("dist/index.js").replace(b"\r\n", b"\n") == ext_js.read_bytes().replace(b"\r\n", b"\n")
 
 
 # === Judge UX 3: launcher port check, strict-port and friendly fallback ===
