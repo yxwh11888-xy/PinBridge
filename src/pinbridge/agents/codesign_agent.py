@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import time
+from collections.abc import Callable
 from datetime import datetime
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -253,14 +254,21 @@ def validate_proposed_eco_actions(
     return accepted, rejected
 
 
+def _is_cancelled(should_cancel: Callable[[], bool] | None) -> bool:
+    return bool(should_cancel is not None and should_cancel())
+
+
 def plan_and_apply_nl_eco(
     project_path: str | Path,
     instruction: str,
     provider_id: str | None = None,
     apply_changes: bool = True,
     prefer_live_cli: bool = False,
+    should_cancel: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """Convert an open-ended natural language hardware edit request into validated EcoActions and optionally execute."""
+    if _is_cancelled(should_cancel):
+        return {"ok": False, "cancelled": True, "mode": "cancelled", "summary": "[已中断] 用户已取消本次改板请求，原图未做任何修改。", "validated_actions": [], "rejected_actions": [], "cli_js": ""}
     reg = ChipRegistry()
     proj = Path(project_path).resolve()
     ir = parse_eprj3_project(proj, registry=reg)
@@ -302,7 +310,10 @@ def plan_and_apply_nl_eco(
         messages=[{"role": "system", "content": sys_prompt}, {"role": "user", "content": user_msg}],
         provider_id=provider_id,
         max_tokens=1200,
+        should_cancel=should_cancel,
     )
+    if llm_res.get("cancelled") or _is_cancelled(should_cancel):
+        return {"ok": False, "cancelled": True, "mode": "cancelled", "summary": "[已中断] 用户已取消本次改板规划，原图未做任何修改。", "validated_actions": [], "rejected_actions": [], "cli_js": ""}
 
     raw_actions: list[dict[str, Any]] = []
     plan_summary = ""
@@ -353,6 +364,8 @@ def plan_and_apply_nl_eco(
     }
 
     if apply_changes and valid_actions and proj.is_dir() and list(proj.glob("*.eprj3")):
+        if _is_cancelled(should_cancel):
+            return {"ok": False, "cancelled": True, "mode": "cancelled", "summary": "[已中断] 写回前被用户取消，原图未做任何修改。", "validated_actions": [], "rejected_actions": [], "cli_js": ""}
         before_chk = check_hardware_conflicts(ir, registry=reg)
         env = detect_environment(check_doctor=False)
         ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:19]
@@ -424,6 +437,7 @@ def synthesize_drivers_with_self_heal(
     provider_id: str | None = None,
     max_repair_rounds: int = 3,
     run_compile: bool = False,
+    should_cancel: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """Have the LLM synthesize real peripheral application code in `src/user_app.cpp`, then audit & self-heal!"""
     fw_path = Path(firmware_dir).resolve()
@@ -475,11 +489,16 @@ def synthesize_drivers_with_self_heal(
     compile_exit_code: int | None = None
 
     for rnd in range(1, max_repair_rounds + 1):
+        if _is_cancelled(should_cancel):
+            break
         t0 = time.perf_counter()
-        res = call_llm_raw_chat(messages, provider_id=provider_id, max_tokens=1600, temperature=0.2)
+        res = call_llm_raw_chat(messages, provider_id=provider_id, max_tokens=1600, temperature=0.2, should_cancel=should_cancel)
         dt_ms = round((time.perf_counter() - t0) * 1000, 1)
         provider_used = res.get("vendor") or res.get("provider_id")
         model_used = res.get("model")
+        if res.get("cancelled"):
+            rounds_trace.append({"round": rnd, "ok": False, "cancelled": True, "error": "用户已中断驱动合成", "latency_ms": dt_ms})
+            break
         if not res.get("ok"):
             rounds_trace.append({"round": rnd, "ok": False, "error": res.get("error"), "latency_ms": dt_ms})
             break
@@ -579,6 +598,22 @@ def synthesize_drivers_with_self_heal(
             }
         )
 
+    if _is_cancelled(should_cancel):
+        return {
+            "ok": False,
+            "cancelled": True,
+            "mode": "cancelled",
+            "provider": provider_used,
+            "model": model_used,
+            "self_healed": False,
+            "compile_checked": False,
+            "compile_exit_code": None,
+            "rounds": rounds_trace,
+            "audit": {},
+            "user_app_path": None,
+            "user_app_code": None,
+        }
+
     if final_code is None:
         used_mode = "deterministic_fallback"
         final_code = _build_deterministic_driver_fallback(ir, board_pins_h)
@@ -643,6 +678,7 @@ def run_codesign_agent(
     run_compile: bool = False,
     enable_guardrails: bool = True,
     llm_timeout: float = 90.0,
+    should_cancel: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """Execute a genuine multi-step ReAct Tool-Calling Hardware Co-Design Agent loop with deterministic guardrails."""
     reg = ChipRegistry()
@@ -876,13 +912,14 @@ def run_codesign_agent(
 
         if tool_name == "plan_nl_eco":
             instr = str(tool_args.get("instruction") or user_goal)
-            nl_res = plan_and_apply_nl_eco(
-                state["active_project"],
-                instr,
-                provider_id=provider_id,
-                apply_changes=True,
-                prefer_live_cli=prefer_live_cli,
-            )
+            nl_kw: dict[str, Any] = {
+                "provider_id": provider_id,
+                "apply_changes": True,
+                "prefer_live_cli": prefer_live_cli,
+            }
+            if should_cancel is not None:
+                nl_kw["should_cancel"] = should_cancel
+            nl_res = plan_and_apply_nl_eco(state["active_project"], instr, **nl_kw)
             if nl_res.get("eco_execution", {}).get("output_project_dir"):
                 new_p = Path(nl_res["eco_execution"]["output_project_dir"])
                 state["active_project"] = new_p
@@ -945,7 +982,10 @@ def run_codesign_agent(
             if not state["ir"].mcu_chip:
                 return {"ok": False, "blocked": True, "reason": "无主控扩展板，跳过驱动代码合成。"}, True
             req_txt = str(tool_args.get("requirement") or user_goal)
-            drv = synthesize_drivers_with_self_heal(state["ir"], fw_out_dir, user_requirement=req_txt, provider_id=provider_id)
+            synth_kw: dict[str, Any] = {"user_requirement": req_txt, "provider_id": provider_id}
+            if should_cancel is not None:
+                synth_kw["should_cancel"] = should_cancel
+            drv = synthesize_drivers_with_self_heal(state["ir"], fw_out_dir, **synth_kw)
             state["drivers"] = drv
             return (
                 {
@@ -996,14 +1036,24 @@ def run_codesign_agent(
     finished_cleanly = False
     last_call_sig: str | None = None
     repeat_streak = 0
+    cancelled_by_user = False
 
     for step_idx in range(1, max_steps + 1):
+        if _is_cancelled(should_cancel):
+            cancelled_by_user = True
+            break
         t0 = time.perf_counter()
-        llm_res = call_llm_raw_chat(messages, provider_id=provider_id, max_tokens=700, temperature=0.1, timeout=llm_timeout, allow_fallback=False)
+        llm_kw: dict[str, Any] = {"provider_id": provider_id, "max_tokens": 700, "temperature": 0.1, "timeout": llm_timeout, "allow_fallback": False}
+        if should_cancel is not None:
+            llm_kw["should_cancel"] = should_cancel
+        llm_res = call_llm_raw_chat(messages, **llm_kw)
         llm_ms = round((time.perf_counter() - t0) * 1000, 1)
         provider_used = llm_res.get("vendor") or llm_res.get("provider_id")
         model_used = llm_res.get("model")
 
+        if llm_res.get("cancelled") or _is_cancelled(should_cancel):
+            cancelled_by_user = True
+            break
         if not llm_res.get("ok"):
             llm_failed = True
             llm_error = str(llm_res.get("error") or "远端模型接口调用失败")
@@ -1124,6 +1174,9 @@ def run_codesign_agent(
                 "observation": obs,
             }
         )
+        if _is_cancelled(should_cancel):
+            cancelled_by_user = True
+            break
         messages.append({"role": "assistant", "content": json.dumps(decision, ensure_ascii=False)})
         messages.append(
             {
@@ -1133,7 +1186,7 @@ def run_codesign_agent(
         )
 
     # Clean, transparently labeled deterministic autopilot fallback ONLY if remote LLM API was unreachable at step 1
-    if llm_failed and not trace:
+    if llm_failed and not trace and not cancelled_by_user:
         mode = "deterministic_autopilot_fallback"
         auto_plan = ["inspect_schematic", "check_hardware_rules"]
         for s_i, act in enumerate(auto_plan, start=1):
@@ -1159,10 +1212,17 @@ def run_codesign_agent(
             f"当前远端模型未连通，已自动切换本地确定性引擎完成 `{state['ir'].project_name}` 全链路体检、"
             f"{'原理图自动修复与' if state['eco'] else ''}固件/驱动代码交付与评审报告导出。"
         )
-    elif llm_failed and trace:
+    elif llm_failed and trace and not cancelled_by_user:
         # Mid-loop API failure (e.g. HTTP 429 / network drop): NEVER masquerade as ok=True!
         mode = "partial_llm_error"
         final_summary = f"远端模型在第 {len(trace) + 1} 步调用失败（{llm_error}），任务未能完整收尾。"
+
+    if cancelled_by_user:
+        mode = "cancelled"
+        final_summary = (
+            f"[已中断] 用户在第 {len(trace) + 1} 步主动停止了本次 ReAct 任务；已完成的 {len(trace)} 步及其产物保留如下，未继续后续规划。"
+        )
+        llm_error = None
 
     completed_ok = bool(finished_cleanly and not (llm_failed and mode == "partial_llm_error"))
     if not completed_ok and not final_summary:
@@ -1195,9 +1255,12 @@ def run_codesign_agent(
         final_summary = f"{final_summary}\n[实际执行模式声明：{'；'.join(disclosures)}]"
 
     human_reply = _build_human_reply(final_summary, completed_ok=completed_ok, llm_err=llm_error)
+    if cancelled_by_user:
+        human_reply = f"{final_summary}\n\n{human_reply}"
 
     return {
         "ok": completed_ok,
+        "cancelled": cancelled_by_user,
         "mode": mode,
         "provider": provider_used,
         "model": model_used,
@@ -1683,8 +1746,11 @@ def run_ai_deep_circuit_audit(
     provider_id: str | None = None,
     enable_guardrails: bool = True,
     llm_timeout: float = 90.0,
+    should_cancel: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """Run LLM semantic circuit topology review BEYOND PinBridge's 20 deterministic rules, with anti-hallucination grounding."""
+    if _is_cancelled(should_cancel):
+        return {"ok": False, "cancelled": True, "mode": "cancelled", "error": "[已中断] 用户已取消本次深度审查。", "findings": [], "deterministic_count": 0, "hallucinations_filtered": 0}
     proj = Path(project_path).resolve()
     ir = parse_eprj3_project(proj)
     chk = check_hardware_conflicts(ir)
@@ -1722,8 +1788,32 @@ def run_ai_deep_circuit_audit(
         temperature=0.2,
         timeout=llm_timeout,
         allow_fallback=False,
+        should_cancel=should_cancel,
     )
     dt_ms = round((time.perf_counter() - t0) * 1000, 1)
+
+    if res.get("cancelled") or _is_cancelled(should_cancel):
+        return {
+            "ok": False,
+            "cancelled": True,
+            "mode": "cancelled",
+            "provider": res.get("vendor") or res.get("provider_id"),
+            "model": res.get("model"),
+            "latency_ms": dt_ms,
+            "error": "[已中断] 用户已停止本次深度审查（未产出完整结论）。",
+            "project_name": ir.project_name,
+            "mcu_chip": ir.mcu_chip,
+            "board_purpose": "",
+            "deterministic_count": len(chk.conflicts),
+            "deterministic_summary": chk.summary,
+            "deterministic_conflicts": already_flagged,
+            "findings": [],
+            "novel_findings": [],
+            "duplicate_findings": [],
+            "hallucinations_filtered": 0,
+            "guardrails_enabled": enable_guardrails,
+            "grounding_verified": False,
+        }
 
     parsed = _extract_json_block(res.get("content") or "") if res.get("ok") else None
     if parsed and isinstance(parsed.get("findings"), list):

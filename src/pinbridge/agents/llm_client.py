@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import os
+import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -209,10 +211,38 @@ def list_provider_status() -> list[dict[str, Any]]:
     return items
 
 
+class LLMCallCancelled(Exception):
+    """Raised at cooperative checkpoints when the user aborts an in-flight LLM call."""
+
+
+def _raise_if_cancelled(should_cancel: Callable[[], bool] | None) -> None:
+    if should_cancel is not None and should_cancel():
+        raise LLMCallCancelled("用户已中断本次模型调用")
+
+
+def _cancellable_sleep(seconds: float, should_cancel: Callable[[], bool] | None) -> None:
+    """Retry-backoff sleep that wakes up (and raises) promptly once cancellation is requested."""
+    if should_cancel is None:
+        import time as _t
+
+        _t.sleep(seconds)
+        return
+    deadline = threading.Event()
+    step = 0.2
+    waited = 0.0
+    while waited < seconds:
+        _raise_if_cancelled(should_cancel)
+        chunk = min(step, seconds - waited)
+        deadline.wait(chunk)
+        waited += chunk
+    _raise_if_cancelled(should_cancel)
+
+
 def call_llm_hardware_advisor(
     ir_summary: dict[str, Any],
     check_summary: dict[str, Any],
     provider_id: str | None = None,
+    should_cancel: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """Call configured LLM (test relay / 10 global+CN vendors / local Ollama) to produce
     human-readable engineering diagnosis & optimization advice on top of deterministic solver facts.
@@ -276,8 +306,6 @@ def call_llm_hardware_advisor(
         )
     user_payload = json.dumps({"ir": ir_summary, "check": check_summary}, ensure_ascii=False)
 
-    import time as _time
-
     def _post_with_retry(url: str, headers: dict[str, str], body: dict[str, Any]) -> httpx.Response:
         last_exc: Exception | None = None
         req_body = dict(body)
@@ -285,6 +313,7 @@ def call_llm_hardware_advisor(
         if _is_reasoning_model(str(req_body.get("model", ""))):
             req_body.pop("temperature", None)
         for attempt in range(6):
+            _raise_if_cancelled(should_cancel)
             try:
                 with httpx.Client(trust_env=True, timeout=120.0) as client:
                     resp = client.post(url, headers=req_headers, json=req_body)
@@ -301,21 +330,21 @@ def call_llm_hardware_advisor(
                     if resp.status_code == 503 and "no_healthy_account" in resp.text.lower():
                         # Relay pool has no healthy upstream account right now: fail fast instead of blocking the batch.
                         if attempt < 1:
-                            _time.sleep(1.0)
+                            _cancellable_sleep(1.0, should_cancel)
                             continue
                         resp.raise_for_status()
                     if resp.status_code in (429, 500, 502, 503, 504) and attempt < 5:
-                        _time.sleep(5.0 * (attempt + 1) if resp.status_code == 429 else 2.0 * (attempt + 1))
+                        _cancellable_sleep(5.0 * (attempt + 1) if resp.status_code == 429 else 2.0 * (attempt + 1), should_cancel)
                         continue
                     if resp.status_code == 403 and "INSUFFICIENT_BALANCE" not in resp.text and attempt < 3:
-                        _time.sleep(2.0 * (attempt + 1))
+                        _cancellable_sleep(2.0 * (attempt + 1), should_cancel)
                         continue
                     resp.raise_for_status()
                     return resp
             except (httpx.TransportError, OSError) as exc:
                 last_exc = exc
                 if attempt < 5:
-                    _time.sleep(2.0 * (attempt + 1))
+                    _cancellable_sleep(2.0 * (attempt + 1), should_cancel)
                     continue
                 raise
         raise last_exc  # type: ignore[misc]
@@ -328,6 +357,7 @@ def call_llm_hardware_advisor(
             req_body.pop("temperature", None)
         last_exc: Exception | None = None
         for attempt in range(4):
+            _raise_if_cancelled(should_cancel)
             try:
                 content_parts: list[str] = []
                 reasoning_parts: list[str] = []
@@ -347,14 +377,15 @@ def call_llm_hardware_advisor(
                             continue
                         if resp.status_code == 503 and "no_healthy_account" in resp.read().decode("utf-8", "replace").lower():
                             if attempt < 1:
-                                _time.sleep(1.0)
+                                _cancellable_sleep(1.0, should_cancel)
                                 continue
                             resp.raise_for_status()
                         if resp.status_code in (429, 500, 502, 503, 504) and attempt < 3:
-                            _time.sleep(5.0 * (attempt + 1) if resp.status_code == 429 else 2.0 * (attempt + 1))
+                            _cancellable_sleep(5.0 * (attempt + 1) if resp.status_code == 429 else 2.0 * (attempt + 1), should_cancel)
                             continue
                         resp.raise_for_status()
                         for line in resp.iter_lines():
+                            _raise_if_cancelled(should_cancel)
                             if not line or not line.startswith("data:"):
                                 continue
                             payload = line[5:].strip()
@@ -373,7 +404,7 @@ def call_llm_hardware_advisor(
             except (httpx.TransportError, OSError) as exc:
                 last_exc = exc
                 if attempt < 3:
-                    _time.sleep(2.0 * (attempt + 1))
+                    _cancellable_sleep(2.0 * (attempt + 1), should_cancel)
                     continue
                 raise
         raise last_exc  # type: ignore[misc]
@@ -433,6 +464,7 @@ def call_llm_hardware_advisor(
         }
 
     try:
+        _raise_if_cancelled(should_cancel)
         if p.get("protocol") == "anthropic":
             clean_base = base_url.rstrip("/")
             url = f"{clean_base}/messages" if clean_base.endswith("/v1") else f"{clean_base}/v1/messages"
@@ -492,6 +524,7 @@ def call_llm_hardware_advisor(
                     text = _post_openai_stream(url, headers, body)
         if not text:
             return _safe_deterministic_fallback("模型返回空响应正文")
+        _raise_if_cancelled(should_cancel)
         return {
             "ok": True,
             "mode": "live_llm",
@@ -500,6 +533,16 @@ def call_llm_hardware_advisor(
             "model": model,
             "advice": text,
             "is_fallback": False,
+        }
+    except LLMCallCancelled:
+        return {
+            "ok": False,
+            "cancelled": True,
+            "mode": "cancelled",
+            "provider_id": pid,
+            "vendor": p.get("vendor", pid),
+            "model": model,
+            "error": "用户已中断本次模型调用",
         }
     except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError, OSError) as exc:
         return _safe_deterministic_fallback(str(exc))
@@ -512,6 +555,7 @@ def call_llm_raw_chat(
     temperature: float = 0.2,
     timeout: float = 90.0,
     allow_fallback: bool = True,
+    should_cancel: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """Generic multi-vendor chat completion primitive powering PinBridge Co-Design ReAct Agent & Driver Synthesizer.
 
@@ -560,8 +604,6 @@ def call_llm_raw_chat(
     if not base_url or not model or (p.get("api_key_env") and not api_key):
         return {"ok": False, "error": f"厂商 {pid} 未配置 API Key", "provider_id": pid, "model": model}
 
-    import time as _time
-
     def _adjust_400(body_: dict[str, Any], resp_text_: str) -> bool:
         if "temperature" in body_:
             body_.pop("temperature", None)
@@ -575,6 +617,7 @@ def call_llm_raw_chat(
         return False
 
     try:
+        _raise_if_cancelled(should_cancel)
         if p.get("protocol") == "anthropic":
             clean_base = base_url.rstrip("/")
             url = f"{clean_base}/messages" if clean_base.endswith("/v1") else f"{clean_base}/v1/messages"
@@ -618,6 +661,7 @@ def call_llm_raw_chat(
             if use_stream:
                 body["stream"] = True
                 for attempt in range(4):
+                    _raise_if_cancelled(should_cancel)
                     try:
                         chunks: list[str] = []
                         r_chunks: list[str] = []
@@ -635,14 +679,15 @@ def call_llm_raw_chat(
                                 if "no_healthy_account" in raw_err.lower():
                                     raise RuntimeError(f"HTTP 503 no_healthy_account: {raw_err[:200]}")
                                 if attempt < 3:
-                                    _time.sleep(2.0 * (attempt + 1))
+                                    _cancellable_sleep(2.0 * (attempt + 1), should_cancel)
                                     continue
                                 resp.raise_for_status()
                             if resp.status_code in (429, 500, 502, 503, 504) and attempt < 3:
-                                _time.sleep(5.0 * (attempt + 1) if resp.status_code == 429 else 2.0 * (attempt + 1))
+                                _cancellable_sleep(5.0 * (attempt + 1) if resp.status_code == 429 else 2.0 * (attempt + 1), should_cancel)
                                 continue
                             resp.raise_for_status()
                             for line in resp.iter_lines():
+                                _raise_if_cancelled(should_cancel)
                                 if not line or not line.startswith("data:"):
                                     continue
                                 pl = line[5:].strip()
@@ -665,7 +710,7 @@ def call_llm_raw_chat(
                     except (httpx.TransportError, OSError) as exc:
                         last_exc = exc
                         if attempt < 3:
-                            _time.sleep(2.0 * (attempt + 1))
+                            _cancellable_sleep(2.0 * (attempt + 1), should_cancel)
                             continue
                         raise
                 else:
@@ -673,17 +718,19 @@ def call_llm_raw_chat(
                         raise last_exc
             else:
                 for attempt in range(4):
+                    _raise_if_cancelled(should_cancel)
                     try:
                         with httpx.Client(trust_env=True, timeout=timeout) as client:
                             resp = client.post(url, headers=headers, json=body)
                             compat_left = 3
                             while resp.status_code == 400 and compat_left > 0 and _adjust_400(body, resp.text or ""):
+                                _raise_if_cancelled(should_cancel)
                                 compat_left -= 1
                                 resp = client.post(url, headers=headers, json=body)
                             if resp.status_code == 503 and "no_healthy_account" in (resp.text or "").lower():
                                 raise RuntimeError(f"HTTP 503 no_healthy_account: {(resp.text or '')[:200]}")
                             if resp.status_code in (429, 500, 502, 503, 504) and attempt < 3:
-                                _time.sleep(5.0 * (attempt + 1) if resp.status_code == 429 else 2.0 * (attempt + 1))
+                                _cancellable_sleep(5.0 * (attempt + 1) if resp.status_code == 429 else 2.0 * (attempt + 1), should_cancel)
                                 continue
                             resp.raise_for_status()
                             data = resp.json()
@@ -698,18 +745,28 @@ def call_llm_raw_chat(
                     except (httpx.TransportError, OSError) as exc:
                         last_exc = exc
                         if attempt < 3:
-                            _time.sleep(2.0 * (attempt + 1))
+                            _cancellable_sleep(2.0 * (attempt + 1), should_cancel)
                             continue
                         raise
                 else:
                     if last_exc:
                         raise last_exc
+        _raise_if_cancelled(should_cancel)
         return {
             "ok": bool(text),
             "provider_id": pid,
             "vendor": p.get("vendor", pid),
             "model": model,
             "content": text,
+        }
+    except LLMCallCancelled:
+        return {
+            "ok": False,
+            "cancelled": True,
+            "provider_id": pid,
+            "vendor": p.get("vendor", pid),
+            "model": model,
+            "error": "用户已中断本次模型调用",
         }
     except Exception as exc:  # noqa: BLE001
         return {

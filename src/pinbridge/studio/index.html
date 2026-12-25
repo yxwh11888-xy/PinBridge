@@ -844,6 +844,97 @@
       flex-shrink: 0;
     }
 
+    #btnFix:disabled {
+      opacity: 0.95;
+      background: var(--card-sub);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      cursor: not-allowed;
+    }
+    .pb-spinner {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: 2px solid currentColor;
+      border-top-color: transparent;
+      animation: pb-spin 0.8s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes pb-spin { to { transform: rotate(360deg); } }
+    @keyframes pb-stop-pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(224, 82, 82, 0.45); }
+      50% { box-shadow: 0 0 0 7px rgba(224, 82, 82, 0); }
+    }
+    .btn-stop { background: var(--err); color: #ffffff; animation: pb-stop-pulse 1.4s infinite; }
+    .btn-stop:hover { filter: brightness(0.92); background: var(--err); }
+    .pb-stop-square {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      background: currentColor;
+      flex-shrink: 0;
+    }
+    .pb-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 26px;
+      padding: 0 11px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--accent-soft);
+      color: var(--text-2);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pb-status-pill.queued { background: var(--warn-soft); color: var(--warn); }
+    .pb-status-pill.done { background: var(--ok-soft); color: var(--ok); }
+    .pb-status-pill.stopped { background: var(--err-soft); color: var(--err); }
+    .pb-decision-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: var(--warn-soft);
+      border: 1px solid var(--warn);
+      font-size: 11.5px;
+      color: var(--text);
+      flex-shrink: 0;
+    }
+    .pb-run-banner {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 9px 14px;
+      border-radius: 12px;
+      background: var(--card);
+      border: 1.5px solid var(--accent);
+      box-shadow: 0 6px 20px rgba(24, 48, 47, 0.10);
+      font-size: 12px;
+      color: var(--text);
+      margin-bottom: 8px;
+    }
+    .pb-run-banner.done { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+    .pb-run-banner.stopped { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+    .pb-run-banner.failed { background: var(--err-soft); border-color: var(--err); color: var(--err); }
+    .pb-abort-tag {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 99px;
+      background: var(--warn-soft);
+      color: var(--warn);
+      font-size: 10.5px;
+      font-weight: 700;
+      margin-bottom: 5px;
+    }
+
     /* Tables, Code & Diff */
     .data-table { width: 100%; border-collapse: collapse; font-size: 12px; }
     .data-table th {
@@ -1224,7 +1315,7 @@
           <svg class="ic" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
           AI 硬件助手
         </button>
-        <button class="btn" onclick="runAiAdvise()">AI 评审</button>
+        <button class="btn" id="btnAiAdvise" onclick="runAiAdvise()">AI 评审</button>
         <button class="btn btn-icon" onclick="openDrawer()" title="模型与评测设置" aria-label="设置">
           <svg class="ic" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
         </button>
@@ -1432,10 +1523,18 @@
                 </div>
               </div>
             </div>
+            <div id="chatDecisionBar" class="pb-decision-bar" style="display:none;">
+              <span style="font-weight:700;">回复进行中</span>
+              <span style="color:var(--text-2);">这条新消息如何处理？</span>
+              <button class="btn btn-err" style="height:26px;font-size:11px;padding:0 12px;" onclick="chatInterruptAndSend()">打断并带上下文发送</button>
+              <button class="btn btn-soft" style="height:26px;font-size:11px;padding:0 12px;" onclick="chatQueueMessage()">排队续跑</button>
+              <button class="btn btn-soft" style="height:26px;font-size:11px;padding:0 9px;" onclick="hideChatDecisionBar()" title="取消，继续编辑">取消</button>
+            </div>
             <div class="chat-composer">
               <select id="chatProviderSelect" class="inp" style="width:205px;height:34px;" title="选择用于对话的大模型"></select>
-              <input id="agentGoalInput" class="inp" style="flex:1;height:34px;" placeholder="直接输入你想解决的问题（例如：这块板子通电会烧吗？帮我修好原理图并写驱动）..." onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();sendAgentChat();}" />
-              <button class="btn btn-accent" id="btnSendChat" style="height:34px;padding:0 16px;" onclick="sendAgentChat()">发送</button>
+              <input id="agentGoalInput" class="inp" style="flex:1;height:34px;" placeholder="直接输入你想解决的问题（例如：这块板子通电会烧吗？帮我修好原理图并写驱动）..." oninput="onChatInputChange()" onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();sendAgentChat();}" />
+              <span class="pb-status-pill" id="chatStatusPill" style="display:none;"></span>
+              <button class="btn btn-accent" id="btnSendChat" style="height:34px;padding:0 16px;" onclick="onChatActionClick()">发送</button>
               <button class="btn btn-soft" style="height:34px;padding:0 10px;" onclick="resetAgentChat()" title="清空对话记录">清空</button>
             </div>
           </div>
@@ -1445,10 +1544,11 @@
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <select id="aiProviderSelect" class="inp" style="width:260px;height:30px;"></select>
-              <button class="btn btn-accent" style="height:30px;" onclick="runAiAdvise()">重新评审</button>
+              <button class="btn btn-accent" id="btnRerunAi" style="height:30px;" onclick="runAiAdvise()">重新评审</button>
             </div>
             <span id="aiMetaBadge" class="mono" style="font-size:11px;color:var(--text-3);">—</span>
           </div>
+          <div id="aiRunBar" class="pb-run-banner" style="display:none;"></div>
           <div id="aiViewer" style="padding:12px 14px;border-radius:14px;background:var(--card-sub);font-size:12.5px;line-height:1.65;">
             选择已连通的大模型并点击【AI 评审】，结合当前网表输出工程建议。
           </div>
@@ -1574,6 +1674,7 @@
 </div>
 
 <div class="toast" id="toast"></div>
+<div class="pb-run-banner" id="ecoRunBanner" style="display:none;position:fixed;top:126px;left:50%;transform:translateX(-50%);z-index:130;margin:0;box-shadow:var(--shadow-lg);max-width:min(760px,90vw);padding:10px 16px;"></div>
 
 <script>
 const SVG_CHECK = '<svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>';
@@ -1615,6 +1716,88 @@ let state = {
 
 function escapeHtml(s) {
   return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+// === Live task lifecycle helpers (loading / stop / queue UX) ===
+function newJobId(prefix) {
+  const rnd = (window.crypto && crypto.randomUUID) ? crypto.randomUUID().replace(/-/g, "").slice(0, 16) : Math.random().toString(36).slice(2, 14);
+  return `${prefix}-${Date.now().toString(36)}-${rnd}`;
+}
+
+async function requestJobCancel(jobId) {
+  if (!jobId) return;
+  try {
+    await fetch("/api/jobs/cancel", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ job_id: jobId }),
+      keepalive: true,
+    });
+  } catch {}
+}
+
+function pbStopBtnHtml(title) {
+  return `<span class="pb-stop-square" aria-hidden="true"></span>${escapeHtml(title || "停止")}`;
+}
+
+function setChatSendMode(mode) {
+  const btn = document.getElementById("btnSendChat");
+  if (!btn) return;
+  if (mode === "stop") {
+    btn.classList.remove("btn-accent");
+    btn.classList.add("btn-stop");
+    btn.disabled = false;
+    btn.title = "停止生成";
+    btn.setAttribute("aria-label", "停止生成");
+    btn.innerHTML = '<span class="pb-stop-square" aria-hidden="true"></span>停止';
+  } else {
+    btn.classList.remove("btn-stop");
+    btn.classList.add("btn-accent");
+    btn.disabled = false;
+    btn.title = "发送消息";
+    btn.setAttribute("aria-label", "发送");
+    btn.textContent = "发送";
+  }
+}
+
+function setChatStatusPill(text, cls) {
+  const pill = document.getElementById("chatStatusPill");
+  if (!pill) return;
+  if (!text) { pill.style.display = "none"; pill.textContent = ""; return; }
+  pill.style.display = "inline-flex";
+  pill.className = "pb-status-pill" + (cls ? " " + cls : "");
+  pill.textContent = text;
+}
+
+function hideChatDecisionBar() {
+  const bar = document.getElementById("chatDecisionBar");
+  if (bar) bar.style.display = "none";
+}
+
+function showChatDecisionBar() {
+  const bar = document.getElementById("chatDecisionBar");
+  if (bar) bar.style.display = "flex";
+}
+
+const chatRun = { active: false, seq: 0, controller: null, jobId: null, t0: 0, timer: null, bubble: null, queue: [], phase: "思考中", lastUserMsg: "", pendingMsg: "" };
+const aiRun = { active: false, seq: 0, controller: null, jobId: null, t0: 0, timer: null, phase: "准备中", stepIdx: 1, done: false, stopped: false, failed: false, finalSec: null, note: "" };
+const ecoRun = { active: false, controller: null, jobId: null, t0: 0, timer: null, phase: "启动", live: true, done: false, failed: false, stopped: false, note: "" };
+
+function _pbElapsed(t0) { return ((performance.now() - t0) / 1000).toFixed(1); }
+
+function _pbStopTimer(run) {
+  if (run.timer) { clearInterval(run.timer); run.timer = null; }
+}
+
+function updateChatLivePill() {
+  if (!chatRun.active) return;
+  const q = chatRun.queue.length ? ` · 已排队 ${chatRun.queue.length} 条` : "";
+  setChatStatusPill(`${chatRun.phase}… ${_pbElapsed(chatRun.t0)}s${q}`);
+}
+
+function setBannerState(el, cls) {
+  if (!el) return;
+  el.className = "pb-run-banner" + (cls ? " " + cls : "");
 }
 
 function showToast(msg) {
@@ -1984,7 +2167,14 @@ function renderWorkspace() {
     badge.className = "gate-pill err";
     badge.innerHTML = `${SVG_ALERT} 拦截 ${check.critical_count} 项`;
   }
-  document.getElementById("btnFix").style.display = check.passed ? "none" : "inline-flex";
+  const fixBtn = document.getElementById("btnFix");
+  fixBtn.style.display = (check.passed && !ecoRun.active) ? "none" : "inline-flex";
+  if (!ecoRun.active) {
+    fixBtn.disabled = false;
+    fixBtn.innerHTML = '<svg class="ic" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg> 一键 ECO 修复';
+  } else {
+    renderEcoBanner();
+  }
   const btnBuild = document.getElementById("btnBuild");
   btnBuild.disabled = !check.passed || !hasMcu;
   btnBuild.style.opacity = (check.passed && hasMcu) ? "1" : "0.42";
@@ -2516,43 +2706,154 @@ function renderChecklistPlaceholder() {
 }
 
 async function runFix(preferLiveCli = true) {
-  showToast(preferLiveCli ? "正在执行 JLCEDA Pro SCH_Source* 写回修复..." : "正在执行离线受控 ECO 修复...");
-  const res = await fetch("/api/fix", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ project_path: state.currentProject, prefer_live_cli: preferLiveCli }),
-  });
-  const data = await res.json();
-  if (!res.ok) { showToast(data.detail || "修复失败"); return; }
+  if (ecoRun.active) { showToast("ECO 正在执行中，请勿重复点击"); return; }
+  ecoRun.active = true;
+  ecoRun.done = false;
+  ecoRun.failed = false;
+  ecoRun.stopped = false;
+  ecoRun.stopRequested = false;
+  ecoRun.note = "";
+  ecoRun.finalSec = null;
+  ecoRun.live = preferLiveCli;
+  ecoRun.controller = new AbortController();
+  ecoRun.jobId = newJobId("eco");
+  ecoRun.t0 = performance.now();
+  ecoRun.phase = "校验 20 项硬规则";
+  const fixBtn = document.getElementById("btnFix");
+  if (fixBtn) { fixBtn.style.display = "inline-flex"; fixBtn.disabled = true; }
+  renderEcoBanner();
+  ecoRun.timer = setInterval(renderEcoBanner, 100);
+  // Honest client-side phase hints; authoritative phase is recorded server-side per job.
+  const hint1 = setTimeout(() => {
+    if (ecoRun.active && ecoRun.phase === "校验 20 项硬规则") ecoRun.phase = preferLiveCli ? "写入嘉立创（真机 CLI）" : "写入嘉立创（安全副本）";
+  }, 1200);
+  const hint2 = setTimeout(() => {
+    if (ecoRun.active && ecoRun.phase.indexOf("复核") !== 0) ecoRun.phase = "复核 0E/0W";
+  }, 4500);
+  try {
+    const res = await fetch("/api/fix", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: ecoRun.controller.signal,
+      body: JSON.stringify({ project_path: state.currentProject, prefer_live_cli: preferLiveCli, job_id: ecoRun.jobId }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      ecoRun.failed = true;
+      ecoRun.note = data.detail || "ECO 执行失败，原工程未被修改";
+      showToast(ecoRun.note);
+      return;
+    }
+    if (data.cancelled || (data.job && data.job.status === "cancelled")) {
+      ecoRun.stopped = true;
+      ecoRun.note = "已在安全检查点停止：写回前取消则原工程零修改；若停止请求到达时原子写回已在进行，则该次安全副本写回会完整收尾（不会撕裂工程）。";
+      if (data.check) state.check = data.check;
+      if (data.pinout) state.pinout = data.pinout;
+      renderWorkspace();
+      showToast("ECO 已中断（原子写回不可中途撕裂）");
+      return;
+    }
 
-  if (data.already_clean || !data.eco) {
-    if (data.check) state.check = data.check;
-    if (data.pinout) state.pinout = data.pinout;
+    if (data.already_clean || !data.eco) {
+      if (data.check) state.check = data.check;
+      if (data.pinout) state.pinout = data.pinout;
+      renderWorkspace();
+      ecoRun.done = true;
+      ecoRun.note = "当前工程已通过全部电气门禁，无需修复";
+      showToast(ecoRun.note);
+      return;
+    }
+
+    state.currentProject = data.eco.output_project_dir || state.currentProject;
+    if (data.fixed_ir) state.ir = data.fixed_ir;
+    if (data.recheck) state.check = data.recheck;
+    state.pinout = data.pinout || [];
     renderWorkspace();
-    showToast("当前工程已通过全部电气门禁，无需修复");
+
+    const isLive = data.eco.mode === "live_lceda_cli";
+    const isScriptOnly = data.eco.mode === "eco_script_only";
+    const isClean = data.eco.mode === "already_clean";
+    document.getElementById("cliViewer").textContent =
+      (isLive ? "// [LIVE] JLCEDA Pro SCH_Source* OK\n\n" : (isScriptOnly ? `// [ECO SCRIPT] ${data.eco.message}\n\n` : `// [ECO] ${data.eco.mode}\n\n`)) + (data.cli_js || "");
+    ecoRun.done = true;
+    ecoRun.phase = "复核 0E/0W";
+    if (isClean) {
+      ecoRun.note = "工程已通过全部电气门禁，无需修复";
+      showToast(ecoRun.note);
+    } else if (isScriptOnly) {
+      ecoRun.note = "已为只读 .epro2 工程生成可执行的嘉立创 ECO 修复脚本";
+      showDockTab("cli");
+      showToast(ecoRun.note);
+    } else {
+      const remain = data.recheck ? data.recheck.critical_count : 0;
+      ecoRun.note = (isLive ? "真机 JLCEDA Pro 写回完成" : "ECO 安全副本写回完成") + `，复核致命冲突 ${remain} 项`;
+      showToast(isLive ? "真机 JLCEDA Pro 写回完成，冲突归零" : "ECO 修复完成");
+    }
+    if (state.check.passed) runBuild(false, true);
+  } catch (e) {
+    if (e && e.name === "AbortError") {
+      ecoRun.stopped = true;
+      ecoRun.note = "请求已中断；服务端若正在原子写回会安全收尾，原工程不会被破坏。";
+    } else {
+      ecoRun.failed = true;
+      ecoRun.note = `网络或服务异常：${String(e)}`;
+      showToast(ecoRun.note);
+    }
+  } finally {
+    clearTimeout(hint1);
+    clearTimeout(hint2);
+    _pbStopTimer(ecoRun);
+    ecoRun.finalSec = _pbElapsed(ecoRun.t0);
+    ecoRun.active = false;
+    ecoRun.controller = null;
+    renderEcoBanner();
+    renderWorkspace();
+  }
+}
+
+function renderEcoBanner() {
+  const banner = document.getElementById("ecoRunBanner");
+  const fixBtn = document.getElementById("btnFix");
+  if (!banner) return;
+  if (ecoRun.active) {
+    setBannerState(banner, "");
+    banner.style.display = "flex";
+    const stopNote = ecoRun.stopRequested ? "已请求停止，等待安全检查点…" : "安全副本原子写回不可中途撕裂；停止请求在写回前/复核前生效";
+    banner.innerHTML = `<span class="pb-spinner" aria-hidden="true"></span><strong>正在执行 ECO… ${_pbElapsed(ecoRun.t0)}s</strong><span style="color:var(--text-2);">${escapeHtml(ecoRun.phase)}</span><span style="color:var(--text-3);font-size:10.5px;">${escapeHtml(stopNote)}</span><button class="btn btn-soft" style="height:24px;font-size:11px;padding:0 10px;" onclick="requestEcoStop()" ${ecoRun.stopRequested ? "disabled" : ""}>请求停止</button>`;
+    if (fixBtn) {
+      fixBtn.disabled = true;
+      fixBtn.style.display = "inline-flex";
+      fixBtn.innerHTML = `<span class="pb-spinner" aria-hidden="true"></span>正在执行 ECO… ${_pbElapsed(ecoRun.t0)}s`;
+    }
     return;
   }
-
-  state.currentProject = data.eco.output_project_dir || state.currentProject;
-  if (data.fixed_ir) state.ir = data.fixed_ir;
-  if (data.recheck) state.check = data.recheck;
-  state.pinout = data.pinout || [];
-  renderWorkspace();
-
-  const isLive = data.eco.mode === "live_lceda_cli";
-  const isScriptOnly = data.eco.mode === "eco_script_only";
-  const isClean = data.eco.mode === "already_clean";
-  document.getElementById("cliViewer").textContent =
-    (isLive ? "// [LIVE] JLCEDA Pro SCH_Source* OK\n\n" : (isScriptOnly ? `// [ECO SCRIPT] ${data.eco.message}\n\n` : `// [ECO] ${data.eco.mode}\n\n`)) + (data.cli_js || "");
-  if (isClean) {
-    showToast("工程已通过全部电气门禁，无需修复");
-  } else if (isScriptOnly) {
-    showDockTab("cli");
-    showToast("已为只读 .epro2 工程生成可执行的嘉立创 ECO 修复脚本");
-  } else {
-    showToast(isLive ? "真机 JLCEDA Pro 写回完成，冲突归零" : "ECO 修复完成");
+  if (ecoRun.done || ecoRun.failed || ecoRun.stopped) {
+    const cls = ecoRun.failed ? "failed" : (ecoRun.stopped ? "stopped" : "done");
+    const label = ecoRun.failed ? "ECO 失败" : (ecoRun.stopped ? "ECO 已中断" : "ECO 完成");
+    setBannerState(banner, cls);
+    banner.style.display = "flex";
+    banner.innerHTML = `<strong>${label} · ${ecoRun.finalSec || _pbElapsed(ecoRun.t0)}s</strong><span style="font-weight:500;">${escapeHtml(ecoRun.note || "")}</span><button class="btn btn-soft" style="height:24px;font-size:11px;padding:0 10px;" onclick="dismissEcoBanner()">关闭</button>`;
+    clearTimeout(banner._hideT);
+    banner._hideT = setTimeout(() => { banner.style.display = "none"; }, 8000);
+    return;
   }
-  if (state.check.passed) runBuild(false, true);
+  banner.style.display = "none";
+}
+
+function requestEcoStop() {
+  if (!ecoRun.active || ecoRun.stopRequested) return;
+  ecoRun.stopRequested = true;
+  requestJobCancel(ecoRun.jobId);
+  renderEcoBanner();
+  showToast("已请求停止：原子写回会安全收尾，不会撕裂工程");
+}
+
+function dismissEcoBanner() {
+  const banner = document.getElementById("ecoRunBanner");
+  if (banner) { clearTimeout(banner._hideT); banner.style.display = "none"; }
+  ecoRun.done = false;
+  ecoRun.failed = false;
+  ecoRun.stopped = false;
 }
 
 async function runBuild(doCompile, silent = false) {
@@ -2837,11 +3138,24 @@ function _appendChatBubble(role, innerHtml) {
 
 function sendChatPreset(text) {
   const inp = document.getElementById("agentGoalInput");
+  if (chatRun.active) {
+    chatRun.pendingMsg = text;
+    if (inp) inp.value = text;
+    showChatDecisionBar();
+    return;
+  }
   if (inp) inp.value = text;
   sendAgentChat();
 }
 
 function resetAgentChat() {
+  if (chatRun.active) {
+    stopAgentChat(true);
+  }
+  chatRun.queue = [];
+  chatRun.pendingMsg = "";
+  hideChatDecisionBar();
+  setChatStatusPill("", "");
   state.chatHistory = [];
   const stream = document.getElementById("agentChatStream");
   if (!stream) return;
@@ -2920,38 +3234,163 @@ async function downloadModifiedSchematicZip(ecoDir) {
   showToast("已下载修复后的原理图工程，解压即可在嘉立创 EDA 专业版中打开");
 }
 
-async function sendAgentChat() {
+function onChatInputChange() {
+  const inp = document.getElementById("agentGoalInput");
+  const val = (inp?.value || "").trim();
+  if (chatRun.active && val) {
+    chatRun.pendingMsg = val;
+    showChatDecisionBar();
+  } else if (!val) {
+    chatRun.pendingMsg = "";
+    hideChatDecisionBar();
+  }
+}
+
+function onChatActionClick() {
+  if (chatRun.active) {
+    stopAgentChat(false);
+    return;
+  }
+  sendAgentChat();
+}
+
+function _markBubbleInterrupted(bub, partialText) {
+  if (!bub) return;
+  const note = partialText
+    ? `<div style="color:var(--text-2);font-size:12px;margin-top:4px;">${escapeHtml(partialText)}</div>`
+    : `<div style="color:var(--text-2);font-size:12px;margin-top:4px;">生成已被中断，未写入原理图。已保留上下文供后续追问。</div>`;
+  bub.innerHTML = `<span class="pb-abort-tag">[已中断]</span>${note}`;
+}
+
+function stopAgentChat(silent = false) {
+  if (!chatRun.active) return;
+  const oldJob = chatRun.jobId;
+  const oldCtrl = chatRun.controller;
+  const oldBub = chatRun.bubble;
+  const elapsed = _pbElapsed(chatRun.t0);
+  chatRun.seq += 1;
+  chatRun.active = false;
+  chatRun.controller = null;
+  chatRun.jobId = null;
+  _pbStopTimer(chatRun);
+  if (oldJob) requestJobCancel(oldJob);
+  if (oldCtrl) { try { oldCtrl.abort(); } catch {} }
+  _markBubbleInterrupted(oldBub, `已在 ${elapsed}s 主动停止，服务端任务已请求取消。`);
+  setChatSendMode("send");
+  hideChatDecisionBar();
+  if (!silent) {
+    const qNote = chatRun.queue.length ? ` · 队列保留 ${chatRun.queue.length} 条` : "";
+    setChatStatusPill(`已中断 · ${elapsed}s${qNote}`, "stopped");
+    showToast("已中断当前回复并向服务端发送取消请求");
+  }
+}
+
+function chatInterruptAndSend() {
+  const inp = document.getElementById("agentGoalInput");
+  const nextMsg = ((inp?.value || "") || chatRun.pendingMsg || "").trim();
+  if (!nextMsg) { hideChatDecisionBar(); return; }
+  const prevUser = chatRun.lastUserMsg;
+  if (prevUser) {
+    state.chatHistory = [
+      ...(state.chatHistory || []),
+      { role: "user", content: prevUser.slice(0, 400) },
+      { role: "assistant", content: "[已中断] 用户在生成途中打断并补充了新指令。" },
+    ].slice(-6);
+  }
+  chatRun.pendingMsg = "";
+  if (inp) inp.value = "";
+  hideChatDecisionBar();
+  stopAgentChat(true);
+  sendAgentChat(nextMsg, { forceStart: true });
+}
+
+function chatQueueMessage() {
+  const inp = document.getElementById("agentGoalInput");
+  const nextMsg = ((inp?.value || "") || chatRun.pendingMsg || "").trim();
+  if (!nextMsg) { hideChatDecisionBar(); return; }
+  chatRun.queue.push(nextMsg);
+  chatRun.pendingMsg = "";
+  if (inp) inp.value = "";
+  hideChatDecisionBar();
+  updateChatLivePill();
+  showToast(`已加入队列（待续跑 ${chatRun.queue.length} 条）`);
+}
+
+function _renderChatPendingBubble(bub, phase, sec) {
+  if (!bub) return;
+  bub.innerHTML = `<div style="display:flex;align-items:center;gap:8px;color:var(--text-2);font-size:12.5px;"><span class="pb-spinner" aria-hidden="true"></span><span>${escapeHtml(phase)}… <strong>${escapeHtml(sec)}s</strong></span><span style="font-size:11px;color:var(--text-3);">点击右下角方形按钮可随时停止</span></div>`;
+}
+
+async function sendAgentChat(overrideMsg = null, opts = {}) {
   showDockTab("agent");
   const inp = document.getElementById("agentGoalInput");
-  const msg = (inp?.value || "").trim();
+  const msg = String(overrideMsg !== null ? overrideMsg : (inp?.value || "")).trim();
+  if (chatRun.active && !opts.forceStart) {
+    if (msg) {
+      chatRun.pendingMsg = msg;
+      showChatDecisionBar();
+    } else {
+      stopAgentChat(false);
+    }
+    return;
+  }
   if (!msg) { showToast("请输入你想解决的问题"); return; }
-  const btn = document.getElementById("btnSendChat");
   const pid = document.getElementById("chatProviderSelect")?.value || document.getElementById("aiProviderSelect")?.value || null;
 
   _appendChatBubble("user", escapeHtml(msg));
-  if (inp) inp.value = "";
-  const pendingBub = _appendChatBubble(
-    "assistant",
-    `<span style="color:var(--text-2);">正在结合当前原理图进行电气核查与处理，请稍候...</span>`
-  );
-  if (btn) btn.disabled = true;
+  if (inp && overrideMsg === null) inp.value = "";
+  hideChatDecisionBar();
+  const pendingBub = _appendChatBubble("assistant", "");
+  const runSeq = ++chatRun.seq;
+  const ctrl = new AbortController();
+  const jobId = newJobId("chat");
+  chatRun.active = true;
+  chatRun.controller = ctrl;
+  chatRun.jobId = jobId;
+  chatRun.bubble = pendingBub;
+  chatRun.lastUserMsg = msg;
+  chatRun.t0 = performance.now();
+  chatRun.phase = "思考中";
+  _renderChatPendingBubble(pendingBub, chatRun.phase, "0.0");
+  setChatSendMode("stop");
+  updateChatLivePill();
+  chatRun.timer = setInterval(() => {
+    if (chatRun.seq !== runSeq || !chatRun.active) return;
+    const sec = _pbElapsed(chatRun.t0);
+    _renderChatPendingBubble(pendingBub, chatRun.phase, sec);
+    updateChatLivePill();
+  }, 150);
 
+  let finishedCleanly = false;
+  let wasCancelled = false;
   try {
     const res = await fetch("/api/agent/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: ctrl.signal,
       body: JSON.stringify({
         project_path: state.currentProject,
         message: msg,
         provider_id: pid || null,
+        job_id: jobId,
         history: (state.chatHistory || []).slice(-6),
       }),
     });
     const data = await res.json();
+    if (chatRun.seq !== runSeq) return;
     if (!res.ok) {
       pendingBub.innerHTML = `<span style="color:var(--err);">${escapeHtml(data.detail || "处理失败，请稍后重试。")}</span>`;
+      setChatStatusPill(`失败 · ${_pbElapsed(chatRun.t0)}s`, "stopped");
       return;
     }
+    if (data.cancelled || (data.job && data.job.status === "cancelled")) {
+      wasCancelled = true;
+      const partial = String(data.user_reply || data.final_summary || "").replace(/^\[已中断\]\s*/, "");
+      _markBubbleInterrupted(pendingBub, partial);
+      setChatStatusPill(`已中断 · ${_pbElapsed(chatRun.t0)}s`, "stopped");
+      return;
+    }
+    finishedCleanly = true;
 
     state.chatHistory = [...(state.chatHistory || []), { role: "user", content: msg.slice(0, 400) }, { role: "assistant", content: String(data.user_reply || data.final_summary || "").slice(0, 600) }].slice(-6);
 
@@ -3015,30 +3454,192 @@ async function sendAgentChat() {
       state.codeFiles["src/user_app.cpp"] = arts.user_app_code;
       renderCodePills();
     }
+    setChatStatusPill(`完成 · ${_pbElapsed(chatRun.t0)}s`, "done");
     const stream = document.getElementById("agentChatStream");
     if (stream) stream.scrollTop = stream.scrollHeight;
   } catch (e) {
-    pendingBub.innerHTML = `<span style="color:var(--err);">网络或服务异常：${escapeHtml(String(e))}</span>`;
+    if (chatRun.seq !== runSeq) return;
+    if (e && e.name === "AbortError") {
+      wasCancelled = true;
+      _markBubbleInterrupted(pendingBub, `已在 ${_pbElapsed(chatRun.t0)}s 主动停止。`);
+      setChatStatusPill(`已中断 · ${_pbElapsed(chatRun.t0)}s`, "stopped");
+    } else {
+      pendingBub.innerHTML = `<span style="color:var(--err);">网络或服务异常：${escapeHtml(String(e))}</span>`;
+      setChatStatusPill(`异常 · ${_pbElapsed(chatRun.t0)}s`, "stopped");
+    }
   } finally {
-    if (btn) btn.disabled = false;
+    if (chatRun.seq === runSeq) {
+      _pbStopTimer(chatRun);
+      chatRun.active = false;
+      chatRun.controller = null;
+      chatRun.jobId = null;
+      setChatSendMode("send");
+      hideChatDecisionBar();
+      if (finishedCleanly && !wasCancelled && chatRun.queue.length > 0) {
+        const nextMsg = chatRun.queue.shift();
+        setChatStatusPill(`即将续跑…（余 ${chatRun.queue.length} 条）`, "queued");
+        setTimeout(() => sendAgentChat(nextMsg, { forceStart: true }), 120);
+      }
+    }
+  }
+}
+
+function stopAiAdvise() {
+  if (!aiRun.active) return;
+  const oldJob = aiRun.jobId;
+  const oldCtrl = aiRun.controller;
+  aiRun.seq += 1;
+  aiRun.finalSec = _pbElapsed(aiRun.t0);
+  aiRun.active = false;
+  aiRun.controller = null;
+  aiRun.jobId = null;
+  aiRun.stopped = true;
+  aiRun.done = false;
+  aiRun.failed = false;
+  aiRun.note = "评审已被主动停止，服务端任务已请求取消。";
+  _pbStopTimer(aiRun);
+  if (oldJob) requestJobCancel(oldJob);
+  if (oldCtrl) { try { oldCtrl.abort(); } catch {} }
+  const viewer = document.getElementById("aiViewer");
+  if (viewer) viewer.innerHTML = `<span class="pb-abort-tag">[已中断]</span><div style="color:var(--text-2);font-size:12.5px;">AI 评审已在 ${escapeHtml(aiRun.finalSec)}s 停止，可随时点击【重新评审】再次运行。</div>`;
+  const badge = document.getElementById("aiMetaBadge");
+  if (badge) badge.textContent = `STOPPED · ${aiRun.finalSec}s`;
+  renderAiRunBar();
+  showToast("已中断 AI 评审并发送取消请求");
+}
+
+function renderAiRunBar() {
+  const bar = document.getElementById("aiRunBar");
+  const rerunBtn = document.getElementById("btnRerunAi");
+  const topBtn = document.getElementById("btnAiAdvise");
+  if (!bar) return;
+  if (aiRun.active) {
+    const sec = _pbElapsed(aiRun.t0);
+    setBannerState(bar, "");
+    bar.style.display = "flex";
+    const steps = ["1/3 提取网表拓扑", "2/3 AI 深度语义审板", "3/3 Gate 1–4 核验"];
+    const stepHtml = steps.map((label, i) => {
+      const idx = i + 1;
+      const style = idx === aiRun.stepIdx ? "font-weight:700;color:var(--accent);" : (idx < aiRun.stepIdx ? "color:var(--ok);" : "color:var(--text-3);");
+      return `<span style="${style}">${escapeHtml(label)}</span>`;
+    }).join('<span style="color:var(--text-3);">→</span>');
+    bar.innerHTML = `<span class="pb-spinner" aria-hidden="true"></span><strong>运行中… ${escapeHtml(sec)}s</strong><span style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;flex-wrap:wrap;">${stepHtml}</span><button class="btn btn-stop" style="margin-left:auto;height:26px;font-size:11px;padding:0 12px;" onclick="stopAiAdvise()" title="停止评审"><span class="pb-stop-square" aria-hidden="true"></span>停止评审</button>`;
+    if (rerunBtn) {
+      rerunBtn.disabled = true;
+      rerunBtn.classList.remove("btn-stop");
+      rerunBtn.classList.add("btn-accent");
+      rerunBtn.onclick = runAiAdvise;
+      rerunBtn.innerHTML = '<span class="pb-spinner" aria-hidden="true"></span>评审中…';
+    }
+    if (topBtn) {
+      topBtn.innerHTML = `<span class="pb-spinner" aria-hidden="true"></span>评审中 ${escapeHtml(sec)}s`;
+    }
+    return;
+  }
+  if (rerunBtn) {
+    rerunBtn.disabled = false;
+    rerunBtn.classList.remove("btn-stop");
+    rerunBtn.classList.add("btn-accent");
+    rerunBtn.onclick = runAiAdvise;
+    rerunBtn.textContent = "重新评审";
+  }
+  if (topBtn) topBtn.textContent = "AI 评审";
+  if (aiRun.stopped) {
+    setBannerState(bar, "stopped");
+    bar.style.display = "flex";
+    bar.innerHTML = `<strong>已中断 · ${escapeHtml(aiRun.finalSec || "0.0")}s</strong><span>${escapeHtml(aiRun.note)}</span>`;
+  } else if (aiRun.failed) {
+    setBannerState(bar, "failed");
+    bar.style.display = "flex";
+    bar.innerHTML = `<strong>评审失败 · ${escapeHtml(aiRun.finalSec || "0.0")}s</strong><span>${escapeHtml(aiRun.note)}</span>`;
+  } else if (aiRun.done) {
+    setBannerState(bar, "done");
+    bar.style.display = "flex";
+    bar.innerHTML = `<strong>已完成 · ${escapeHtml(aiRun.finalSec || "0.0")}s</strong><span>${escapeHtml(aiRun.note)}</span>`;
+  } else {
+    bar.style.display = "none";
   }
 }
 
 async function runAiAdvise() {
   showDockTab("ai");
+  if (aiRun.active) return;
   const sel = document.getElementById("aiProviderSelect");
   const pid = sel ? sel.value : null;
-  document.getElementById("aiViewer").innerHTML = `<span style="color:var(--text-2);">正在调用 ${escapeHtml(pid || "模型")} 执行超越规则库的整板电路拓扑深审...</span>`;
-  const t0 = performance.now();
-  const res = await fetch("/api/agent/deep-audit", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ project_path: state.currentProject, provider_id: pid || null }),
-  });
-  const data = await res.json();
-  const sec = ((performance.now() - t0) / 1000).toFixed(1);
-  document.getElementById("aiMetaBadge").textContent = data.ok ? `${data.provider || "LLM"} · ${data.model || ""} · ${sec}s` : `ERROR · ${sec}s`;
-  document.getElementById("aiViewer").innerHTML = renderDeepAuditHtml(data);
+  const runSeq = ++aiRun.seq;
+  const ctrl = new AbortController();
+  const jobId = newJobId("audit");
+  aiRun.active = true;
+  aiRun.done = false;
+  aiRun.stopped = false;
+  aiRun.failed = false;
+  aiRun.controller = ctrl;
+  aiRun.jobId = jobId;
+  aiRun.t0 = performance.now();
+  aiRun.stepIdx = 1;
+  aiRun.note = "";
+  const viewer = document.getElementById("aiViewer");
+  const badge = document.getElementById("aiMetaBadge");
+  if (badge) badge.textContent = `RUNNING · ${pid || "auto"}`;
+  if (viewer) viewer.innerHTML = `<div style="display:flex;align-items:center;gap:8px;color:var(--text-2);"><span class="pb-spinner" aria-hidden="true"></span><span>正在调用 ${escapeHtml(pid || "默认模型")} 执行超越规则库的整板电路拓扑深审...</span></div>`;
+  renderAiRunBar();
+  const s1 = setTimeout(() => { if (aiRun.seq === runSeq && aiRun.active) { aiRun.stepIdx = 2; renderAiRunBar(); } }, 600);
+  const s2 = setTimeout(() => { if (aiRun.seq === runSeq && aiRun.active) { aiRun.stepIdx = 3; renderAiRunBar(); } }, 3500);
+  aiRun.timer = setInterval(() => { if (aiRun.seq === runSeq && aiRun.active) renderAiRunBar(); }, 150);
+  try {
+    const res = await fetch("/api/agent/deep-audit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: ctrl.signal,
+      body: JSON.stringify({ project_path: state.currentProject, provider_id: pid || null, job_id: jobId }),
+    });
+    const data = await res.json();
+    if (aiRun.seq !== runSeq) return;
+    const sec = _pbElapsed(aiRun.t0);
+    aiRun.finalSec = sec;
+    if (data.cancelled || (data.job && data.job.status === "cancelled")) {
+      aiRun.stopped = true;
+      aiRun.note = "服务端已在安全检查点停止本次深度审查。";
+      if (badge) badge.textContent = `STOPPED · ${sec}s`;
+      if (viewer) viewer.innerHTML = `<span class="pb-abort-tag">[已中断]</span><div style="color:var(--text-2);font-size:12.5px;">${escapeHtml(data.error || aiRun.note)}</div>`;
+      return;
+    }
+    if (!res.ok || !data.ok) {
+      aiRun.failed = true;
+      aiRun.note = data.detail || data.error || "深度电路审查失败";
+      if (badge) badge.textContent = `ERROR · ${sec}s`;
+      if (viewer) viewer.innerHTML = renderDeepAuditHtml(data.ok === false ? data : { ok: false, error: aiRun.note });
+      return;
+    }
+    aiRun.done = true;
+    aiRun.note = `发现 ${(data.findings || []).length} 项规则外建议，已过滤编造位号 ${data.hallucinations_filtered || 0} 处`;
+    if (badge) badge.textContent = `${data.provider || "LLM"} · ${data.model || ""} · ${sec}s`;
+    if (viewer) viewer.innerHTML = renderDeepAuditHtml(data);
+  } catch (e) {
+    if (aiRun.seq !== runSeq) return;
+    const sec = _pbElapsed(aiRun.t0);
+    aiRun.finalSec = sec;
+    if (e && e.name === "AbortError") {
+      aiRun.stopped = true;
+      aiRun.note = "AI 评审已被主动停止。";
+      if (badge) badge.textContent = `STOPPED · ${sec}s`;
+    } else {
+      aiRun.failed = true;
+      aiRun.note = `网络或服务异常：${String(e)}`;
+      if (badge) badge.textContent = `ERROR · ${sec}s`;
+      if (viewer) viewer.innerHTML = `<span style="color:var(--err);">${escapeHtml(aiRun.note)}</span>`;
+    }
+  } finally {
+    clearTimeout(s1);
+    clearTimeout(s2);
+    if (aiRun.seq === runSeq) {
+      _pbStopTimer(aiRun);
+      aiRun.active = false;
+      aiRun.controller = null;
+      aiRun.jobId = null;
+      renderAiRunBar();
+    }
+  }
 }
 
 async function runEvalBench() {

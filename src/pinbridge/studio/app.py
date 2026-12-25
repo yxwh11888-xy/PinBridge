@@ -5,6 +5,8 @@ import io
 import re
 import sys
 import tempfile
+import threading
+import time
 import zipfile
 from datetime import datetime
 from pathlib import Path
@@ -197,6 +199,7 @@ class ProjectReq(BaseModel):
     run_compile: bool = False
     prefer_live_cli: bool = False
     provider_id: str | None = None
+    job_id: str | None = None
 
 
 class SyncReq(BaseModel):
@@ -268,6 +271,7 @@ class AgentChatReq(BaseModel):
     prefer_live_cli: bool = False
     run_compile: bool = False
     history: list[dict[str, str]] | None = None
+    job_id: str | None = None
 
 
 class SynthDriversReq(BaseModel):
@@ -346,6 +350,127 @@ def _build_mcu_pinout_view(ir: Any, check: Any) -> list[dict[str, Any]]:
 _LATEST_AI_BY_PROJECT: dict[str, dict[str, Any]] = {}
 _LATEST_DEEP_AUDIT_BY_PROJECT: dict[str, dict[str, Any]] = {}
 _CHAT_HISTORY_BY_PROJECT: dict[str, list[dict[str, str]]] = {}
+
+# ---------------------------------------------------------------------------
+# Cooperative job cancellation registry (Studio Stop buttons / AbortController)
+# ---------------------------------------------------------------------------
+_JOB_LOCK = threading.Lock()
+_JOBS: dict[str, dict[str, Any]] = {}
+_JOBS_MAX = 64
+
+
+def _clean_job_id(raw: str | None) -> str:
+    return re.sub(r"[^A-Za-z0-9_-]", "", str(raw or ""))[:64]
+
+
+def _job_create(job_id: str | None, kind: str) -> dict[str, Any] | None:
+    """Register (or re-attach to) a client-generated job id so Stop can race ahead of the worker."""
+    jid = _clean_job_id(job_id)
+    if not jid:
+        return None
+    with _JOB_LOCK:
+        job = _JOBS.get(jid)
+        if job is not None and job["status"] == "running":
+            return job
+        if len(_JOBS) >= _JOBS_MAX:
+            stale = next((k for k, v in _JOBS.items() if v["status"] != "running"), next(iter(_JOBS)))
+            _JOBS.pop(stale, None)
+        job = {
+            "id": jid,
+            "kind": kind,
+            "status": "running",
+            "phase": "启动",
+            "cancel": threading.Event(),
+            "t0": time.monotonic(),
+            "elapsed_sec": 0.0,
+        }
+        _JOBS[jid] = job
+        return job
+
+
+def _job_phase(job: dict[str, Any] | None, phase: str) -> None:
+    if job is not None:
+        with _JOB_LOCK:
+            job["phase"] = phase
+
+
+def _job_cancelled(job: dict[str, Any] | None) -> bool:
+    return bool(job is not None and job["cancel"].is_set())
+
+
+def _job_should_cancel(job: dict[str, Any] | None):
+    if job is None:
+        return None
+    return job["cancel"].is_set
+
+
+def _job_finish(job: dict[str, Any] | None, status: str) -> None:
+    if job is not None:
+        with _JOB_LOCK:
+            job["status"] = status
+            job["elapsed_sec"] = round(time.monotonic() - job["t0"], 2)
+
+
+def _job_public(job: dict[str, Any]) -> dict[str, Any]:
+    with _JOB_LOCK:
+        elapsed = round(time.monotonic() - job["t0"], 2) if job["status"] == "running" else job["elapsed_sec"]
+        return {
+            "found": True,
+            "job_id": job["id"],
+            "kind": job["kind"],
+            "status": job["status"],
+            "phase": job["phase"],
+            "cancel_requested": job["cancel"].is_set(),
+            "elapsed_sec": elapsed,
+        }
+
+
+class JobCancelReq(BaseModel):
+    job_id: str
+
+
+@app.post("/api/jobs/cancel")
+def api_jobs_cancel(req: JobCancelReq) -> dict[str, Any]:
+    """Request cooperative cancellation of a running Studio job (chat / deep-audit / ECO).
+
+    Cancellation is honored at safe checkpoints (between LLM retries / SSE chunks / ReAct steps /
+    ECO phases). An in-flight atomic ECO write-back always finishes safely on its isolated copy.
+    """
+    jid = _clean_job_id(req.job_id)
+    with _JOB_LOCK:
+        job = _JOBS.get(jid)
+    if job is None:
+        raise HTTPException(status_code=404, detail=f"未知或已过期的任务 ID：{jid}")
+    job["cancel"].set()
+    return {"ok": True, **_job_public(job)}
+
+
+@app.get("/api/jobs/{job_id}")
+def api_job_status(job_id: str) -> dict[str, Any]:
+    jid = _clean_job_id(job_id)
+    with _JOB_LOCK:
+        job = _JOBS.get(jid)
+    if job is None:
+        raise HTTPException(status_code=404, detail=f"未知或已过期的任务 ID：{jid}")
+    return {"ok": True, **_job_public(job)}
+
+
+def _chat_cancelled_envelope(proj: Path, partial_reply: str = "") -> dict[str, Any]:
+    reply = "[已中断] 本次回复已被你停止，服务端任务已请求取消。"
+    if partial_reply:
+        reply += f"\n\n已完成的部分结论：\n{partial_reply}"
+    return {
+        "ok": False,
+        "cancelled": True,
+        "intent": "cancelled",
+        "mode": "cancelled",
+        "passed": False,
+        "final_project_path": str(proj).replace("\\", "/"),
+        "schematic_modified": False,
+        "user_reply": reply,
+        "artifacts": {},
+        "clean_steps": [],
+    }
 
 
 def _record_chat_turn(proj_key: str, user_msg: str, assistant_reply: str) -> None:
@@ -511,7 +636,21 @@ def api_analyze(req: ProjectReq) -> dict[str, Any]:
 
 @app.post("/api/fix")
 def api_fix(req: ProjectReq) -> dict[str, Any]:
+    job = _job_create(req.job_id, "eco")
+    try:
+        res = _api_fix_impl(req, job)
+    except Exception:
+        _job_finish(job, "failed")
+        raise
+    _job_finish(job, "cancelled" if res.get("cancelled") else ("completed" if (res.get("already_clean") or (res.get("eco") or {}).get("ok")) else "failed"))
+    if job is not None:
+        res["job"] = _job_public(job)
+    return res
+
+
+def _api_fix_impl(req: ProjectReq, job: dict[str, Any] | None) -> dict[str, Any]:
     proj = _resolve_project(req.project_path)
+    _job_phase(job, "校验 20 项硬规则")
     ir = _parse_cached(proj)
     check = check_hardware_conflicts(ir, registry=_CHIP_REGISTRY)
     if check.passed:
@@ -545,9 +684,21 @@ def api_fix(req: ProjectReq) -> dict[str, Any]:
             "pinout": _build_mcu_pinout_view(ir, check),
         }
     env = detect_environment(check_doctor=True)
+    if _job_cancelled(job):
+        return {
+            "cancelled": True,
+            "already_clean": False,
+            "eco": {"ok": False, "mode": "cancelled", "output_project_dir": str(proj).replace("\\", "/"), "message": "[已中断] 写回前被用户取消，原工程未做任何修改。"},
+            "cli_js": "",
+            "fixed_ir": ir.model_dump(),
+            "recheck": check.model_dump(),
+            "check": check.model_dump(),
+            "pinout": _build_mcu_pinout_view(ir, check),
+        }
     ts_tag = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:19]
     out_copy = get_project_root() / ".pinbridge_tmp" / f"{_safe_dir_slug(proj.name)}_eco_{ts_tag}"
     use_live = bool(req.prefer_live_cli and env.ok and env.editor_connected)
+    _job_phase(job, "写入嘉立创（安全副本）" if not use_live else "写入嘉立创（真机 CLI）")
     eco_res = apply_eco_to_project_copy(
         proj,
         check.eco_plan,
@@ -564,10 +715,12 @@ def api_fix(req: ProjectReq) -> dict[str, Any]:
             prefer_live_cli=False,
         )
     fixed_ir = parse_eprj3_project(eco_res["output_project_dir"], registry=_CHIP_REGISTRY)
+    _job_phase(job, "复核 0E/0W")
     recheck = check_hardware_conflicts(fixed_ir, registry=_CHIP_REGISTRY)
     cli_js = Path(eco_res["cli_script_path"]).read_text(encoding="utf-8")
     return {
         "already_clean": False,
+        "cancelled": False,
         "eco": eco_res,
         "cli_js": cli_js,
         "fixed_ir": fixed_ir.model_dump(),
@@ -949,6 +1102,19 @@ def api_download_eprj3_zip(req: ProjectReq) -> StreamingResponse:
 @app.post("/api/agent/chat")
 def api_agent_chat(req: AgentChatReq) -> dict[str, Any]:
     """Conversational hardware-software AI assistant with smart routing and plain-Chinese replies."""
+    job = _job_create(req.job_id, "chat")
+    try:
+        res = _api_agent_chat_impl(req, job)
+    except Exception:
+        _job_finish(job, "failed")
+        raise
+    _job_finish(job, "cancelled" if res.get("cancelled") else ("completed" if res.get("ok") else "failed"))
+    if job is not None:
+        res["job"] = _job_public(job)
+    return res
+
+
+def _api_agent_chat_impl(req: AgentChatReq, job: dict[str, Any] | None) -> dict[str, Any]:
     from pinbridge.agents.codesign_agent import (
         plan_and_apply_nl_eco,
         run_codesign_agent,
@@ -956,9 +1122,12 @@ def api_agent_chat(req: AgentChatReq) -> dict[str, Any]:
     )
 
     proj = _resolve_project(req.project_path)
+    should_cancel = _job_should_cancel(job)
     msg = (req.message or "").strip()
     if not msg:
         raise HTTPException(status_code=400, detail="请输入你的问题或改板需求。")
+    if _job_cancelled(job):
+        return _chat_cancelled_envelope(proj)
 
     # Route 1: Direct pin-remap / resistor-edit natural language ECO request
     is_pin_edit = bool(
@@ -966,13 +1135,17 @@ def api_agent_chat(req: AgentChatReq) -> dict[str, Any]:
         and not re.search(r"(全面体检|全部|固件|驱动|报告|会烧吗|为什么)", msg)
     )
     if is_pin_edit:
+        _job_phase(job, "自然语言改板规划")
         nl = plan_and_apply_nl_eco(
             proj,
             instruction=msg,
             provider_id=req.provider_id,
             apply_changes=True,
             prefer_live_cli=req.prefer_live_cli,
+            should_cancel=should_cancel,
         )
+        if nl.get("cancelled"):
+            return _chat_cancelled_envelope(proj)
         acc = nl.get("validated_actions") or []
         rej = nl.get("rejected_actions") or []
         eco_dir = (nl.get("eco_execution") or {}).get("output_project_dir")
@@ -1065,7 +1238,10 @@ def api_agent_chat(req: AgentChatReq) -> dict[str, Any]:
                 ],
             }
         out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{_safe_dir_slug(ir.project_name)}"
-        drv = synthesize_drivers_with_self_heal(ir, out_dir, user_requirement=msg, provider_id=req.provider_id)
+        _job_phase(job, "合成业务驱动")
+        drv = synthesize_drivers_with_self_heal(ir, out_dir, user_requirement=msg, provider_id=req.provider_id, should_cancel=should_cancel)
+        if drv.get("cancelled"):
+            return _chat_cancelled_envelope(proj)
         rnds = drv.get("rounds") or []
         audit_ok = bool((drv.get("audit") or {}).get("passed", False))
         used_macros = sorted({m for r in rnds for m in (r.get("macros_verified") or [])})
@@ -1206,7 +1382,10 @@ def api_agent_chat(req: AgentChatReq) -> dict[str, Any]:
     if is_deep_audit:
         from pinbridge.agents.codesign_agent import run_ai_deep_circuit_audit
 
-        da = run_ai_deep_circuit_audit(proj, provider_id=req.provider_id)
+        _job_phase(job, "AI 深度拓扑审查")
+        da = run_ai_deep_circuit_audit(proj, provider_id=req.provider_id, should_cancel=should_cancel)
+        if da.get("cancelled"):
+            return _chat_cancelled_envelope(proj)
         findings = da.get("findings") or []
         if da.get("ok") and findings:
             md_lines = []
@@ -1278,6 +1457,7 @@ def api_agent_chat(req: AgentChatReq) -> dict[str, Any]:
         and not re.search(r"(直接修好|自动修|帮我修好|写驱动|生成固件|写代码|导出报告)", msg)
     )
     if is_consult_only:
+        _job_phase(job, "网表真值诊断")
         ir = _parse_cached(proj)
         chk = check_hardware_conflicts(ir, registry=_CHIP_REGISTRY)
         cli_js = generate_cli_eco_js(chk.eco_plan) if chk.eco_plan else ""
@@ -1285,7 +1465,10 @@ def api_agent_chat(req: AgentChatReq) -> dict[str, Any]:
             ir_summary={"project": ir.project_name, "mcu": ir.mcu_chip, "peripherals": [p.model_dump() for p in ir.peripherals]},
             check_summary=chk.model_dump(),
             provider_id=req.provider_id,
+            should_cancel=should_cancel,
         )
+        if adv.get("cancelled"):
+            return _chat_cancelled_envelope(proj)
         reply_text = str(adv.get("advice") or "").strip()
         if not reply_text:
             if chk.conflicts:
@@ -1337,6 +1520,7 @@ def api_agent_chat(req: AgentChatReq) -> dict[str, Any]:
         }
 
     # Route 3: Full autonomous hardware-software co-design agent
+    _job_phase(job, "ReAct 多步闭环")
     res = run_codesign_agent(
         proj,
         user_goal=msg,
@@ -1344,7 +1528,22 @@ def api_agent_chat(req: AgentChatReq) -> dict[str, Any]:
         max_steps=7,
         prefer_live_cli=req.prefer_live_cli,
         run_compile=req.run_compile,
+        should_cancel=should_cancel,
     )
+    if res.get("cancelled"):
+        # Keep completed steps & partial artifacts visible, clearly labeled interrupted.
+        res["intent"] = "codesign_agent"
+        res["clean_steps"] = [
+            {
+                "step": st.get("step"),
+                "title": str(st.get("action") or ""),
+                "action": st.get("action"),
+                "guardrail_triggered": bool(st.get("guardrail_triggered")),
+                "summary": str((st.get("observation") or {}).get("summary") or ""),
+            }
+            for st in res.get("steps") or []
+        ]
+        return res
     # Build human-readable step summaries (no raw English JSON dumps!)
     action_cn = {
         "inspect_schematic": "解析原理图网表与外设清单",
@@ -1406,8 +1605,20 @@ def api_agent_deep_audit(req: ProjectReq) -> dict[str, Any]:
     """Run LLM semantic circuit topology audit BEYOND deterministic rules with netlist grounding verification."""
     from pinbridge.agents.codesign_agent import run_ai_deep_circuit_audit
 
+    job = _job_create(req.job_id, "deep_audit")
+    _job_phase(job, "提取网表拓扑")
     proj = _resolve_project(req.project_path)
-    da = run_ai_deep_circuit_audit(proj, provider_id=req.provider_id)
+    try:
+        _job_phase(job, "AI 深度语义审板")
+        da = run_ai_deep_circuit_audit(proj, provider_id=req.provider_id, should_cancel=_job_should_cancel(job))
+    except Exception:
+        _job_finish(job, "failed")
+        raise
+    _job_finish(job, "cancelled" if da.get("cancelled") else ("completed" if da.get("ok") else "failed"))
+    if job is not None:
+        da["job"] = _job_public(job)
+    if da.get("cancelled"):
+        return da
     _LATEST_DEEP_AUDIT_BY_PROJECT[str(proj)] = da
     if da.get("ok") and da.get("findings"):
         md_lines = [da.get("board_purpose") or ""] + [
