@@ -247,6 +247,16 @@ def call_llm_hardware_advisor(
     """Call configured LLM (test relay / 10 global+CN vendors / local Ollama) to produce
     human-readable engineering diagnosis & optimization advice on top of deterministic solver facts.
     """
+    if should_cancel is not None and should_cancel():
+        return {
+            "ok": False,
+            "cancelled": True,
+            "mode": "cancelled",
+            "provider_id": provider_id or "auto",
+            "vendor": provider_id or "auto",
+            "model": "",
+            "error": "用户已中断本次模型调用",
+        }
     cfg = load_providers_config()
     env_provider = os.getenv("PINBRIDGE_PROVIDER", "").strip()
     default_pid = str(cfg.get("default_provider") or "auto").strip()
@@ -563,6 +573,15 @@ def call_llm_raw_chat(
     cross-contamination of per-vendor benchmark results. Auto-selection only happens when
     ``provider_id is None`` and ``allow_fallback`` is True.
     """
+    if should_cancel is not None and should_cancel():
+        return {
+            "ok": False,
+            "cancelled": True,
+            "provider_id": provider_id or "auto",
+            "vendor": provider_id or "auto",
+            "model": "",
+            "error": "用户已中断本次模型调用",
+        }
     cfg = load_providers_config()
     explicit_provider = provider_id is not None
     env_provider = os.getenv("PINBRIDGE_PROVIDER", "").strip()

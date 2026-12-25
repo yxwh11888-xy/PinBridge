@@ -59,6 +59,31 @@ def test_llm_helpers_honor_pre_cancel() -> None:
     assert raw.get("ok") is False
 
 
+def test_llm_helpers_honor_pre_cancel_without_api_key(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.delenv("SILICONFLOW_API_KEY", raising=False)
+    monkeypatch.delenv("PINBRIDGE_PROVIDER", raising=False)
+    monkeypatch.delenv("PINBRIDGE_API_KEY", raising=False)
+    monkeypatch.setattr("pinbridge.agents.llm_client.get_project_root", lambda: tmp_path)
+
+    adv = call_llm_hardware_advisor(
+        ir_summary={"project": "demo"},
+        check_summary={"passed": True, "conflicts": []},
+        provider_id="siliconflow",
+        should_cancel=lambda: True,
+    )
+    assert adv.get("cancelled") is True
+    assert adv.get("mode") == "cancelled"
+    assert adv.get("ok") is False
+
+    raw = call_llm_raw_chat(
+        messages=[{"role": "user", "content": "hi"}],
+        provider_id="siliconflow",
+        should_cancel=lambda: True,
+    )
+    assert raw.get("cancelled") is True
+    assert raw.get("ok") is False
+
+
 def test_agents_honor_pre_cancel_without_modifying_project() -> None:
     nl = plan_and_apply_nl_eco(SAMPLE_BOARD, "把 U2 的 SDA 改接", should_cancel=lambda: True)
     assert nl.get("cancelled") is True
