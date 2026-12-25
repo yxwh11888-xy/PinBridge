@@ -786,6 +786,167 @@
       white-space: nowrap;
     }
     .chat-bound-pill strong { color: var(--text); font-weight: 700; }
+    #btnManageChatThreads.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .chat-mgr-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      flex-shrink: 0;
+      max-height: 248px;
+      overflow-y: auto;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: var(--card);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--shadow);
+    }
+    .chat-mgr-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid var(--border);
+    }
+    .chat-mgr-head-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .chat-mgr-sec-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--text-2);
+      padding: 2px 2px 0;
+    }
+    .chat-mgr-toggle {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 5px 8px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--card-sub);
+      color: var(--text-2);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: left;
+    }
+    .chat-mgr-toggle:hover { background: var(--card-hover); color: var(--text); }
+    .chat-mgr-list { display: flex; flex-direction: column; gap: 4px; }
+    .chat-mgr-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 9px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card-sub);
+      min-width: 0;
+    }
+    .chat-mgr-row.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .chat-mgr-row.archived {
+      border-style: dashed;
+      border-color: var(--border-strong);
+      opacity: 0.92;
+    }
+    .chat-mgr-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .chat-mgr-title {
+      border: none;
+      background: transparent;
+      padding: 0;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+      text-align: left;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+      flex: 0 1 auto;
+    }
+    .chat-mgr-title:hover { color: var(--accent); }
+    .chat-mgr-row.archived .chat-mgr-title { cursor: default; color: var(--text-2); }
+    .chat-mgr-row.archived .chat-mgr-title:hover { color: var(--text-2); }
+    .chat-mgr-pill {
+      flex-shrink: 0;
+      padding: 1px 6px;
+      border-radius: 99px;
+      font-size: 10px;
+      font-weight: 700;
+      background: var(--accent);
+      color: var(--accent-text);
+    }
+    .chat-mgr-meta {
+      flex-shrink: 0;
+      font-size: 10.5px;
+      color: var(--text-3);
+      white-space: nowrap;
+    }
+    .chat-mgr-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .chat-mgr-btn {
+      height: 22px;
+      padding: 0 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text-2);
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .chat-mgr-btn:hover { background: var(--card-hover); color: var(--text); border-color: var(--border-strong); }
+    .chat-mgr-btn.primary { background: var(--accent); color: var(--accent-text); border-color: transparent; }
+    .chat-mgr-btn.primary:hover { background: var(--accent-hover); color: var(--accent-text); }
+    .chat-mgr-btn.danger { color: var(--err); border-color: rgba(201,59,50,0.3); }
+    .chat-mgr-btn.danger:hover { background: var(--err-soft); color: var(--err); border-color: var(--err); }
+    .chat-mgr-btn.danger-solid { background: var(--err); color: #ffffff; border-color: transparent; }
+    .chat-mgr-btn.danger-solid:hover { filter: brightness(0.92); color: #ffffff; }
+    .chat-mgr-input {
+      flex: 1;
+      min-width: 120px;
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 7px;
+      border: 1px solid var(--accent);
+      background: var(--card);
+      color: var(--text);
+      font-size: 12px;
+      outline: none;
+    }
+    .chat-mgr-empty {
+      font-size: 11px;
+      color: var(--text-3);
+      padding: 4px 6px;
+    }
     .ai-diff-badge {
       display: inline-flex;
       align-items: center;
@@ -1615,8 +1776,10 @@
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 <select id="chatThreadSelect" class="inp" style="width:225px;height:26px;font-size:11px;" onchange="switchChatThread(this.value)" title="切换当前板卡的历史对话"></select>
                 <button class="btn btn-soft" id="btnNewChatThread" style="height:26px;padding:0 10px;font-size:11px;" onclick="createNewChatThread()" title="为当前板卡新建独立对话线程">+ 新建对话</button>
+                <button class="btn btn-soft" id="btnManageChatThreads" style="height:26px;padding:0 10px;font-size:11px;" onclick="toggleChatThreadManager()" title="重命名、归档或删除当前板卡的对话" aria-expanded="false" aria-controls="chatThreadManager">管理对话</button>
               </div>
             </div>
+            <div id="chatThreadManager" class="chat-mgr-panel" style="display:none;" role="region" aria-label="对话管理"></div>
             <div class="chat-stream" id="agentChatStream"></div>
             <div id="chatDecisionBar" class="pb-decision-bar" style="display:none;">
               <span style="font-weight:700;">回复进行中</span>
@@ -3435,6 +3598,12 @@ function sendChatPreset(text) {
 const CHAT_STORE_KEY = "pinbridge_chat_threads_v1";
 const MAX_CHAT_THREADS_PER_PROJ = 15;
 const MAX_CHAT_MSGS_PER_THREAD = 40;
+const chatManageState = {
+  open: false,
+  archivedExpanded: false,
+  editingId: "",
+  confirmDeleteId: "",
+};
 
 function _welcomeChatHtml(label) {
   const boardHint = label ? `当前已绑定板卡 <strong>${escapeHtml(label)}</strong>，` : "";
@@ -3481,6 +3650,8 @@ function _newChatThreadObj(projKey) {
     id: newJobId("th"),
     title: `新对话 ${hh}:${mm}`,
     updatedAt: Date.now(),
+    archived: false,
+    titleLocked: false,
     history: [],
     messages: [],
   };
@@ -3493,8 +3664,20 @@ function _getProjChatBucket(store, projKey) {
     store[key] = { activeId: t.id, threads: [t] };
   }
   const bucket = store[key];
-  if (!bucket.threads.some(t => t.id === bucket.activeId)) {
-    bucket.activeId = bucket.threads[0].id;
+  bucket.threads.forEach(t => {
+    if (typeof t.archived !== "boolean") t.archived = Boolean(t.archived);
+    if (typeof t.titleLocked !== "boolean") t.titleLocked = Boolean(t.titleLocked);
+    if (typeof t.title !== "string" || !t.title.trim()) t.title = "未命名对话";
+  });
+  let activeThreads = bucket.threads.filter(t => !t.archived);
+  if (activeThreads.length === 0) {
+    const fresh = _newChatThreadObj(key);
+    bucket.threads.unshift(fresh);
+    activeThreads = [fresh];
+    bucket.activeId = fresh.id;
+  }
+  if (!activeThreads.some(t => t.id === bucket.activeId)) {
+    bucket.activeId = activeThreads[0].id;
   }
   return bucket;
 }
@@ -3511,12 +3694,21 @@ function _syncChatHeader(projKey) {
   if (!sel) return;
   const store = _loadChatStore();
   const bucket = _getProjChatBucket(store, key);
-  sel.innerHTML = bucket.threads.map((t, i) => {
+  const activeThreads = bucket.threads.filter(t => !t.archived);
+  sel.innerHTML = "";
+  activeThreads.forEach((t) => {
     const cnt = (t.messages || []).filter(m => m.role === "user").length;
-    const tag = cnt > 0 ? ` (${cnt}轮)` : (i === 0 ? " (当前)" : "");
-    return `<option value="${escapeHtml(t.id)}" ${t.id === bucket.activeId ? "selected" : ""}>${escapeHtml(t.title + tag)}</option>`;
-  }).join("");
+    const tag = cnt > 0 ? ` (${cnt}轮)` : (t.id === bucket.activeId ? " (当前)" : "");
+    const opt = document.createElement("option");
+    opt.value = t.id;
+    opt.textContent = `${t.title}${tag}`;
+    if (t.id === bucket.activeId) opt.selected = true;
+    sel.appendChild(opt);
+  });
   syncCustomSelect("chatThreadSelect");
+  if (chatManageState.open && !chatManageState.editingId) {
+    renderChatThreadManager(key);
+  }
 }
 
 function _bindChatBubbleActions(bub, meta) {
@@ -3555,7 +3747,7 @@ function _recordThreadMessage(projKey, threadId, role, html, meta = null, userSn
     meta: safeMeta,
     ts: Date.now(),
   }].slice(-MAX_CHAT_MSGS_PER_THREAD);
-  if (role === "user" && userSnippet && thread.title.startsWith("新对话 ")) {
+  if (role === "user" && userSnippet && !thread.titleLocked && thread.title.startsWith("新对话 ")) {
     thread.title = userSnippet.replace(/\s+/g, " ").trim().slice(0, 16) || thread.title;
   }
   thread.updatedAt = Date.now();
@@ -3581,7 +3773,9 @@ function _loadChatForProject(projKey) {
   const store = _loadChatStore();
   const bucket = _getProjChatBucket(store, key);
   _saveChatStore(store);
-  const thread = bucket.threads.find(t => t.id === bucket.activeId) || bucket.threads[0];
+  chatManageState.editingId = "";
+  chatManageState.confirmDeleteId = "";
+  const thread = bucket.threads.find(t => t.id === bucket.activeId && !t.archived) || bucket.threads.find(t => !t.archived) || bucket.threads[0];
   state.chatThreadId = thread.id;
   state.chatHistory = Array.isArray(thread.history) ? thread.history.slice(-6) : [];
   _renderChatThreadStream(thread, key);
@@ -3616,6 +3810,8 @@ function _migrateChatThreadToProject(fromProj, toProj) {
     id: newJobId("th"),
     title: `${srcThread.title} (改版)`,
     updatedAt: Date.now(),
+    archived: false,
+    titleLocked: Boolean(srcThread.titleLocked),
     history: (srcThread.history || []).slice(-6),
     messages: (srcThread.messages || []).slice(-MAX_CHAT_MSGS_PER_THREAD),
   };
@@ -3630,6 +3826,8 @@ function createNewChatThread() {
   chatRun.pendingMsg = "";
   hideChatDecisionBar();
   setChatStatusPill("", "");
+  chatManageState.editingId = "";
+  chatManageState.confirmDeleteId = "";
   const key = _normalizeProjKey(state.currentProject) || "_default";
   const store = _loadChatStore();
   const bucket = _getProjChatBucket(store, key);
@@ -3651,10 +3849,12 @@ function switchChatThread(threadId) {
   chatRun.pendingMsg = "";
   hideChatDecisionBar();
   setChatStatusPill("", "");
+  chatManageState.editingId = "";
+  chatManageState.confirmDeleteId = "";
   const key = _normalizeProjKey(state.currentProject) || "_default";
   const store = _loadChatStore();
   const bucket = _getProjChatBucket(store, key);
-  const target = bucket.threads.find(t => t.id === threadId);
+  const target = bucket.threads.find(t => t.id === threadId && !t.archived);
   if (!target) return;
   bucket.activeId = target.id;
   _saveChatStore(store);
@@ -3685,6 +3885,318 @@ function resetAgentChat() {
   _syncChatHeader(key);
   showToast("已清空当前对话线程（不影响其他板卡或历史线程）");
 }
+
+function _formatChatTime(ts) {
+  if (!ts) return "";
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return "";
+  const now = new Date();
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  if (d.toDateString() === now.toDateString()) return `${hh}:${mm}`;
+  const mo = String(d.getMonth() + 1).padStart(2, "0");
+  const da = String(d.getDate()).padStart(2, "0");
+  return `${mo}-${da} ${hh}:${mm}`;
+}
+
+function _stopChatRunForThreadChange() {
+  if (chatRun.active) stopAgentChat(true);
+  chatRun.queue = [];
+  chatRun.pendingMsg = "";
+  hideChatDecisionBar();
+  setChatStatusPill("", "");
+}
+
+function _syncChatMgrBtnState() {
+  const btn = document.getElementById("btnManageChatThreads");
+  const panel = document.getElementById("chatThreadManager");
+  if (btn) {
+    btn.classList.toggle("active", chatManageState.open);
+    btn.setAttribute("aria-expanded", chatManageState.open ? "true" : "false");
+  }
+  if (panel) panel.style.display = chatManageState.open ? "flex" : "none";
+}
+
+function toggleChatThreadManager() {
+  chatManageState.open = !chatManageState.open;
+  if (!chatManageState.open) {
+    chatManageState.editingId = "";
+    chatManageState.confirmDeleteId = "";
+  }
+  _syncChatMgrBtnState();
+  if (chatManageState.open) renderChatThreadManager();
+}
+
+function closeChatThreadManager() {
+  chatManageState.open = false;
+  chatManageState.editingId = "";
+  chatManageState.confirmDeleteId = "";
+  _syncChatMgrBtnState();
+}
+
+function toggleChatArchivedSection() {
+  chatManageState.archivedExpanded = !chatManageState.archivedExpanded;
+  chatManageState.editingId = "";
+  chatManageState.confirmDeleteId = "";
+  renderChatThreadManager();
+}
+
+function startRenameChatThread(threadId) {
+  chatManageState.editingId = threadId;
+  chatManageState.confirmDeleteId = "";
+  renderChatThreadManager();
+  const inp = Array.from(document.querySelectorAll("[data-rename-input]")).find(el => el.dataset.renameInput === threadId);
+  if (inp) { inp.focus(); inp.select(); }
+}
+
+function cancelRenameChatThread() {
+  chatManageState.editingId = "";
+  renderChatThreadManager();
+}
+
+function saveRenameChatThread(threadId, rawTitle) {
+  const title = String(rawTitle || "").replace(/\s+/g, " ").trim().slice(0, 48);
+  if (!title) { showToast("对话名称不能为空"); return; }
+  const key = _normalizeProjKey(state.currentProject) || "_default";
+  const store = _loadChatStore();
+  const bucket = _getProjChatBucket(store, key);
+  const target = bucket.threads.find(t => t.id === threadId);
+  if (!target) return;
+  target.title = title;
+  target.titleLocked = true;
+  target.updatedAt = Date.now();
+  _saveChatStore(store);
+  chatManageState.editingId = "";
+  _syncChatHeader(key);
+  renderChatThreadManager(key);
+  showToast(`已重命名为「${title}」`);
+}
+
+function toggleArchiveChatThread(threadId, shouldArchive) {
+  const key = _normalizeProjKey(state.currentProject) || "_default";
+  const store = _loadChatStore();
+  const bucket = _getProjChatBucket(store, key);
+  const target = bucket.threads.find(t => t.id === threadId);
+  if (!target) return;
+  target.archived = Boolean(shouldArchive);
+  target.updatedAt = Date.now();
+  chatManageState.editingId = "";
+  chatManageState.confirmDeleteId = "";
+  let createdFresh = false;
+  let activeChanged = false;
+  if (target.archived && target.id === bucket.activeId) {
+    _stopChatRunForThreadChange();
+    let nextActive = bucket.threads.find(t => !t.archived);
+    if (!nextActive) {
+      nextActive = _newChatThreadObj(key);
+      bucket.threads.unshift(nextActive);
+      createdFresh = true;
+    }
+    bucket.activeId = nextActive.id;
+    state.chatThreadId = nextActive.id;
+    state.chatHistory = Array.isArray(nextActive.history) ? nextActive.history.slice(-6) : [];
+    activeChanged = true;
+  }
+  _saveChatStore(store);
+  if (activeChanged) {
+    const nextThread = bucket.threads.find(t => t.id === bucket.activeId);
+    _renderChatThreadStream(nextThread, key);
+  }
+  _syncChatHeader(key);
+  if (chatManageState.open) renderChatThreadManager(key);
+  if (target.archived) {
+    showToast(createdFresh ? `已归档「${target.title}」，并新建空白对话` : `已归档「${target.title}」`);
+  } else {
+    showToast(`已恢复「${target.title}」至进行中`);
+  }
+}
+
+function requestDeleteChatThread(threadId) {
+  chatManageState.editingId = "";
+  chatManageState.confirmDeleteId = threadId;
+  renderChatThreadManager();
+}
+
+function cancelDeleteChatThread() {
+  chatManageState.confirmDeleteId = "";
+  renderChatThreadManager();
+}
+
+function confirmDeleteChatThread(threadId) {
+  const key = _normalizeProjKey(state.currentProject) || "_default";
+  const store = _loadChatStore();
+  const bucket = _getProjChatBucket(store, key);
+  const target = bucket.threads.find(t => t.id === threadId);
+  if (!target) return;
+  const wasActive = target.id === bucket.activeId;
+  bucket.threads = bucket.threads.filter(t => t.id !== threadId);
+  chatManageState.editingId = "";
+  chatManageState.confirmDeleteId = "";
+  let createdFresh = false;
+  if (!bucket.threads.some(t => !t.archived)) {
+    const fresh = _newChatThreadObj(key);
+    bucket.threads.unshift(fresh);
+    bucket.activeId = fresh.id;
+    createdFresh = true;
+  } else if (wasActive) {
+    const nextActive = bucket.threads.find(t => !t.archived);
+    bucket.activeId = nextActive.id;
+  }
+  if (wasActive || createdFresh) {
+    _stopChatRunForThreadChange();
+    const cur = bucket.threads.find(t => t.id === bucket.activeId);
+    state.chatThreadId = cur.id;
+    state.chatHistory = Array.isArray(cur.history) ? cur.history.slice(-6) : [];
+    _saveChatStore(store);
+    _renderChatThreadStream(cur, key);
+  } else {
+    _saveChatStore(store);
+  }
+  _syncChatHeader(key);
+  if (chatManageState.open) renderChatThreadManager(key);
+  showToast(createdFresh ? `已删除「${target.title}」，并新建空白对话` : `已删除「${target.title}」`);
+}
+
+function _mkChatMgrBtn(label, cls, onClick, title) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = cls ? `chat-mgr-btn ${cls}` : "chat-mgr-btn";
+  b.textContent = label;
+  if (title) b.title = title;
+  b.addEventListener("click", (e) => { e.stopPropagation(); onClick(); });
+  return b;
+}
+
+function _buildChatMgrRow(t, isCurrent, isArchived) {
+  const row = document.createElement("div");
+  row.className = "chat-mgr-row" + (isCurrent ? " active" : "") + (isArchived ? " archived" : "");
+  row.setAttribute("data-thread-id", t.id);
+
+  const main = document.createElement("div");
+  main.className = "chat-mgr-main";
+  const actions = document.createElement("div");
+  actions.className = "chat-mgr-actions";
+
+  if (chatManageState.editingId === t.id) {
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.className = "chat-mgr-input";
+    inp.maxLength = 48;
+    inp.value = t.title;
+    inp.setAttribute("data-rename-input", t.id);
+    inp.setAttribute("aria-label", "重命名对话");
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); saveRenameChatThread(t.id, inp.value); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancelRenameChatThread(); }
+    });
+    main.appendChild(inp);
+    actions.appendChild(_mkChatMgrBtn("保存", "primary", () => saveRenameChatThread(t.id, inp.value)));
+    actions.appendChild(_mkChatMgrBtn("取消", "", cancelRenameChatThread));
+  } else {
+    const titleBtn = document.createElement("button");
+    titleBtn.type = "button";
+    titleBtn.className = "chat-mgr-title";
+    titleBtn.textContent = t.title;
+    titleBtn.title = isArchived ? t.title : `切换到「${t.title}」`;
+    if (!isArchived) {
+      titleBtn.addEventListener("click", () => switchChatThread(t.id));
+    } else {
+      titleBtn.disabled = true;
+    }
+    main.appendChild(titleBtn);
+    if (isCurrent && !isArchived) {
+      const pill = document.createElement("span");
+      pill.className = "chat-mgr-pill";
+      pill.textContent = "当前";
+      main.appendChild(pill);
+    }
+    const cnt = (t.messages || []).filter(m => m.role === "user").length;
+    const meta = document.createElement("span");
+    meta.className = "chat-mgr-meta";
+    const tsText = _formatChatTime(t.updatedAt);
+    meta.textContent = `${cnt > 0 ? cnt + "轮" : "空白"}${tsText ? " · " + tsText : ""}`;
+    main.appendChild(meta);
+
+    if (chatManageState.confirmDeleteId === t.id) {
+      actions.appendChild(_mkChatMgrBtn("确认删除", "danger-solid", () => confirmDeleteChatThread(t.id)));
+      actions.appendChild(_mkChatMgrBtn("取消", "", cancelDeleteChatThread));
+    } else {
+      actions.appendChild(_mkChatMgrBtn("重命名", "", () => startRenameChatThread(t.id), "重命名此对话"));
+      actions.appendChild(_mkChatMgrBtn(isArchived ? "恢复" : "归档", "", () => toggleArchiveChatThread(t.id, !isArchived), isArchived ? "恢复到进行中" : "归档此对话"));
+      actions.appendChild(_mkChatMgrBtn("删除", "danger", () => requestDeleteChatThread(t.id), "删除此对话"));
+    }
+  }
+  row.appendChild(main);
+  row.appendChild(actions);
+  return row;
+}
+
+function renderChatThreadManager(projKey) {
+  const panel = document.getElementById("chatThreadManager");
+  if (!panel) return;
+  _syncChatMgrBtnState();
+  const key = _normalizeProjKey(projKey || state.currentProject) || "_default";
+  const store = _loadChatStore();
+  const bucket = _getProjChatBucket(store, key);
+  const activeThreads = bucket.threads.filter(t => !t.archived);
+  const archivedThreads = bucket.threads.filter(t => t.archived);
+
+  panel.innerHTML = "";
+  const head = document.createElement("div");
+  head.className = "chat-mgr-head";
+  const headTitle = document.createElement("span");
+  headTitle.className = "chat-mgr-head-title";
+  headTitle.textContent = `对话管理 · ${_getProjectDisplayName(key)}`;
+  head.appendChild(headTitle);
+  head.appendChild(_mkChatMgrBtn("收起", "", closeChatThreadManager, "收起对话管理"));
+  panel.appendChild(head);
+
+  const activeHdr = document.createElement("div");
+  activeHdr.className = "chat-mgr-sec-hdr";
+  activeHdr.textContent = `进行中 (${activeThreads.length})`;
+  panel.appendChild(activeHdr);
+
+  const activeList = document.createElement("div");
+  activeList.className = "chat-mgr-list";
+  activeThreads.forEach(t => activeList.appendChild(_buildChatMgrRow(t, t.id === bucket.activeId, false)));
+  panel.appendChild(activeList);
+
+  const archToggle = document.createElement("button");
+  archToggle.type = "button";
+  archToggle.className = "chat-mgr-toggle";
+  archToggle.id = "btnToggleChatArchived";
+  archToggle.setAttribute("aria-expanded", chatManageState.archivedExpanded ? "true" : "false");
+  const archLabel = document.createElement("span");
+  archLabel.textContent = `已归档 (${archivedThreads.length})`;
+  const archArrow = document.createElement("span");
+  archArrow.textContent = chatManageState.archivedExpanded ? "收起 ▴" : "展开 ▾";
+  archToggle.appendChild(archLabel);
+  archToggle.appendChild(archArrow);
+  archToggle.addEventListener("click", (e) => { e.stopPropagation(); toggleChatArchivedSection(); });
+  panel.appendChild(archToggle);
+
+  if (chatManageState.archivedExpanded) {
+    const archList = document.createElement("div");
+    archList.className = "chat-mgr-list";
+    archList.id = "chatArchivedList";
+    if (archivedThreads.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "chat-mgr-empty";
+      empty.textContent = "暂无已归档对话";
+      archList.appendChild(empty);
+    } else {
+      archivedThreads.forEach(t => archList.appendChild(_buildChatMgrRow(t, false, true)));
+    }
+    panel.appendChild(archList);
+  }
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !chatManageState.open) return;
+  if (chatManageState.editingId) { cancelRenameChatThread(); return; }
+  if (chatManageState.confirmDeleteId) { cancelDeleteChatThread(); return; }
+  closeChatThreadManager();
+});
 
 function renderDeepAuditHtml(da) {
   if (!da || !da.ok) {

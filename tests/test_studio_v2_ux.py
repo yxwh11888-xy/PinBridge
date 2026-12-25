@@ -19,15 +19,29 @@ def test_studio_v2_html_contains_chat_isolation_and_threads() -> None:
         'id="chatBoundPill"',
         'id="chatThreadSelect"',
         'id="btnNewChatThread"',
+        'id="btnManageChatThreads"',
+        'id="chatThreadManager"',
         "+ 新建对话",
+        "管理对话",
         "当前对话绑定：",
+        "进行中 (",
+        "已归档 (",
         "pinbridge_chat_threads_v1",
         "createNewChatThread",
         "switchChatThread",
+        "toggleChatThreadManager",
+        "saveRenameChatThread",
+        "toggleArchiveChatThread",
+        "confirmDeleteChatThread",
+        "titleLocked",
         "_migrateChatThreadToProject",
         "_loadChatForProject",
     ):
         assert token in html, f"Missing chat isolation token: {token}"
+    assert "window.prompt(" not in html
+    assert "window.confirm(" not in html
+    assert "prompt(" not in html
+    assert "confirm(" not in html
 
 
 def test_studio_v2_html_contains_ai_review_history_and_diff() -> None:
