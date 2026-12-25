@@ -1020,6 +1020,19 @@ def api_flash_upload(req: FlashUploadReq) -> dict[str, Any]:
     """Gate-check -> generate firmware -> compile & upload to connected hardware (or dry-run)."""
     proj = _resolve_project(req.project_path)
     ir = _parse_cached(proj)
+    if not ir.mcu_chip:
+        return {
+            "ok": False,
+            "blocked": True,
+            "message": "当前工程为独立扩展板（无主控 MCU），无需生成或烧录固件。",
+        }
+    chip = _CHIP_REGISTRY.resolve(ir.mcu_chip)
+    if chip and chip.get("parse_only"):
+        return {
+            "ok": False,
+            "blocked": True,
+            "message": f"{chip.get('chip_id', ir.mcu_chip)} 当前仅支持解析/审板（parse-only），已禁止自动烧录。",
+        }
     check = check_hardware_conflicts(ir, registry=_CHIP_REGISTRY)
     if not check.passed:
         return {

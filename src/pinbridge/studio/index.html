@@ -750,15 +750,111 @@
       padding: 14px 18px;
     }
     .bottom-dock.open .dock-body { display: block; }
-    .bottom-dock.open.chat-tall .dock-body { height: 350px; padding: 12px 16px; }
+    .bottom-dock.open.chat-tall .dock-body { height: 382px; padding: 12px 16px; }
 
     /* Conversational AI Hardware Assistant */
     .chat-shell {
       display: flex;
       flex-direction: column;
       height: 100%;
-      gap: 8px;
+      gap: 7px;
     }
+    .chat-header-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+      padding: 0 2px;
+    }
+    .chat-bound-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 24px;
+      padding: 0 10px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--card-sub);
+      color: var(--text-2);
+      border: 1px solid var(--border);
+      max-width: 340px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .chat-bound-pill strong { color: var(--text); font-weight: 700; }
+    .ai-diff-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 24px;
+      padding: 0 9px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--card-sub);
+      color: var(--text-2);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .ai-diff-badge.improved { background: var(--ok-soft); color: var(--ok); border-color: rgba(31,127,92,0.22); }
+    .ai-diff-badge.regressed { background: var(--err-soft); color: var(--err); border-color: rgba(201,59,50,0.22); }
+    .ai-diff-badge.changed { background: var(--warn-soft); color: var(--warn); border-color: rgba(183,121,31,0.22); }
+    .ai-history-note {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 11px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      color: var(--text);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+      margin-bottom: 8px;
+    }
+    .pb-inline-note {
+      font-size: 11.5px;
+      color: var(--text-2);
+      line-height: 1.5;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: var(--card-sub);
+      border: 1px solid var(--border);
+      margin-bottom: 8px;
+    }
+    .pb-demo-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 7px;
+      border-radius: 99px;
+      font-size: 10.5px;
+      font-weight: 600;
+      background: var(--warn-soft);
+      color: var(--warn);
+      white-space: nowrap;
+    }
+    .pb-demo-tag.manual { background: var(--ok-soft); color: var(--ok); }
+    .pb-op-banner {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      font-size: 11.5px;
+      margin-bottom: 6px;
+    }
+    .pb-op-banner.ok { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+    .pb-op-banner.err { background: var(--err-soft); border-color: var(--err); color: var(--err); }
+    .pb-op-banner.warn { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+    .btn:disabled { opacity: 0.72; cursor: not-allowed; }
     .chat-stream {
       flex: 1;
       min-height: 0;
@@ -1303,7 +1399,7 @@
           <svg class="ic" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
           生成固件
         </button>
-        <button class="btn" onclick="downloadFirmwareZip()" title="导出固件与交接表 ZIP">
+        <button class="btn" id="btnDownloadZip" onclick="downloadFirmwareZip()" title="导出固件与交接表 ZIP">
           <svg class="ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           导出 ZIP
         </button>
@@ -1423,7 +1519,7 @@
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
             <div class="file-pills" id="codeFilePills"></div>
             <div style="display:flex;gap:6px;">
-              <button class="btn btn-soft" style="height:28px;" onclick="runBuild(true)">PlatformIO 编译</button>
+              <button class="btn btn-soft" id="btnPioCompile" style="height:28px;" onclick="runBuild(true)">PlatformIO 编译</button>
               <button class="btn btn-soft" style="height:28px;" onclick="copyCurrentCode()">复制代码</button>
             </div>
           </div>
@@ -1435,9 +1531,9 @@
             <span style="font-size:12px;color:var(--text-2);">粘贴或导入现有 <code class="mono">board_pins.h / main.c / sdkconfig</code>，反向核对与当前原理图的一致性</span>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <input type="file" id="auditFileInput" accept=".h,.hpp,.c,.cpp,.ino,.txt,.cfg" style="display:none;" onchange="loadAuditFile(this.files[0])" />
-              <button class="btn btn-soft" style="height:28px;" onclick="document.getElementById('auditFileInput').click()">导入代码文件</button>
-              <button class="btn btn-soft" style="height:28px;" onclick="fillStaleFirmwareDemo()">注入漂移固件演示</button>
-              <button class="btn btn-accent" style="height:28px;" onclick="runFirmwareAudit()">开始反向审计</button>
+              <button class="btn btn-soft" id="btnImportAudit" style="height:28px;" onclick="document.getElementById('auditFileInput').click()">导入代码文件</button>
+              <button class="btn btn-soft" id="btnDemoDrift" style="height:28px;" onclick="fillStaleFirmwareDemo()">注入漂移固件演示</button>
+              <button class="btn btn-accent" id="btnRunAudit" style="height:28px;" onclick="runFirmwareAudit()">开始反向审计</button>
             </div>
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
@@ -1454,13 +1550,14 @@
               <select id="flashPortSelect" class="inp" style="width:230px;height:28px;">
                 <option value="">自动探测串口 (COM)</option>
               </select>
-              <button class="btn btn-soft" style="height:28px;" onclick="loadFlashPlan()">刷新串口</button>
-              <button class="btn btn-accent" style="height:28px;" onclick="runOneClickFlash()">一键烧录固件</button>
+              <button class="btn btn-soft" id="btnRefreshFlash" style="height:28px;" onclick="loadFlashPlan()">刷新串口</button>
+              <button class="btn btn-accent" id="btnFlashUpload" style="height:28px;" onclick="runOneClickFlash()">一键烧录固件</button>
             </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button class="btn btn-soft" style="height:28px;" onclick="fillDemoSerialLog(false)">模拟正常串口</button>
-              <button class="btn btn-soft" style="height:28px;" onclick="fillDemoSerialLog(true)">模拟欠压/掉线</button>
-              <button class="btn btn-accent" style="height:28px;" onclick="verifySerialBringupLog()">核验串口日志</button>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span class="pb-demo-tag" id="serialSourceBadge" style="display:none;">模拟演示日志（非真机实测）</span>
+              <button class="btn btn-soft" id="btnDemoSerialOk" style="height:28px;" onclick="fillDemoSerialLog(false)">模拟正常串口</button>
+              <button class="btn btn-soft" id="btnDemoSerialFault" style="height:28px;" onclick="fillDemoSerialLog(true)">模拟欠压/掉线</button>
+              <button class="btn btn-accent" id="btnVerifySerial" style="height:28px;" onclick="verifySerialBringupLog()">核验串口日志</button>
             </div>
           </div>
           <div style="display:grid;grid-template-columns:1fr 1.15fr;gap:10px;">
@@ -1468,7 +1565,7 @@
               正在扫描本机串口与通电/烧录通道...
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-              <textarea id="serialLogInput" class="code-box mono" style="width:100%;height:190px;resize:none;border:none;outline:none;font-size:11px;" placeholder="粘贴 115200bps 串口冒烟输出，或点上方【模拟正常串口 / 模拟欠压掉线】立即体验自动根因诊断..."></textarea>
+              <textarea id="serialLogInput" class="code-box mono" style="width:100%;height:190px;resize:none;border:none;outline:none;font-size:11px;" oninput="onSerialLogManualEdit()" placeholder="粘贴 115200bps 串口冒烟输出，或点上方【模拟正常串口 / 模拟欠压掉线】立即体验自动根因诊断..."></textarea>
               <div id="serialVerifyResult" style="height:190px;overflow-y:auto;padding:10px 12px;border-radius:14px;background:var(--card-sub);font-size:11.5px;">
                 烧录自检固件后，将串口输出粘贴至左侧或点击演示按钮，PinBridge 会对照当前原理图逐项核验 I2C 应答、电源欠压与启动模式。
               </div>
@@ -1477,8 +1574,11 @@
         </div>
 
         <div id="pane_diff" style="display:none;">
+          <div class="pb-inline-note">
+            <strong>说明：</strong>电路板改版换脚或想更换主控芯片时，这里会自动对比引脚差异并生成新配置代码（以下按钮运行内置演示工程：<code>Rev1→Rev2</code> 增量同步与 <code>STM32F103</code> 跨主控迁移，不改动你上传的原工程文件）。
+          </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
-            <button class="btn btn-accent" style="height:30px;" onclick="runSyncDemo()">增量改版同步 (Rev1 -> Rev2)</button>
+            <button class="btn btn-accent" id="btnSyncDemo" style="height:30px;" onclick="runSyncDemo()">增量改版同步 (Rev1 -> Rev2)</button>
             <select id="migTarget" class="inp" style="width:220px;height:30px;">
               <option value="ESP32-C3">目标：ESP32-C3 (RISC-V)</option>
               <option value="ESP32-S3">目标：ESP32-S3</option>
@@ -1486,7 +1586,7 @@
               <option value="RP2040">目标：RP2040 (Pico)</option>
               <option value="ESP32">目标：ESP32-WROOM-32</option>
             </select>
-            <button class="btn btn-soft" style="height:30px;" onclick="runMigrateDemo()">STM32 跨主控迁移</button>
+            <button class="btn btn-soft" id="btnMigrateDemo" style="height:30px;" onclick="runMigrateDemo()">STM32 跨主控迁移</button>
           </div>
           <div id="diffVisualArea"></div>
         </div>
@@ -1510,19 +1610,14 @@
 
         <div id="pane_agent" style="display:none;height:100%;">
           <div class="chat-shell">
-            <div class="chat-stream" id="agentChatStream">
-              <div class="chat-msg assistant">
-                <div class="chat-bubble">
-                  我是 <strong>PinBridge AI 硬件助手</strong>。右侧「规则检查」由 Python 确定性引擎秒级完成，这里负责 Python 死规则干不了的深度任务：<strong>整板电路拓扑/耐压深审</strong>、<strong>按自然语言写业务驱动并反审自愈</strong>、以及<strong>受控改板写回</strong>。
-                  <div class="chat-chips" style="margin-top:8px;">
-                    <button class="chat-chip" onclick="sendChatPreset('深度审查整板电路拓扑与模拟/供电耐压隐患（排除规则库已报项）')">AI 深度电路审查（规则之外）</button>
-                    <button class="chat-chip" onclick="sendChatPreset('编写业务固件：为当前板载全部外设编写初始化、周期监测与串口状态汇报驱动代码')">AI 写业务驱动 + 防幻觉自愈</button>
-                    <button class="chat-chip" onclick="sendChatPreset('帮我检查这块板子通电会不会烧、能不能正常烧录？有问题帮我修好原理图或输出改图脚本')">查烧板 + 修原理图</button>
-                    <button class="chat-chip" onclick="sendChatPreset('把 U2 的 SDA 引脚改接到一个空闲的安全引脚')">自然语言改引脚</button>
-                  </div>
-                </div>
+            <div class="chat-header-bar">
+              <span class="chat-bound-pill" id="chatBoundPill">当前对话绑定：<strong>—</strong></span>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <select id="chatThreadSelect" class="inp" style="width:225px;height:26px;font-size:11px;" onchange="switchChatThread(this.value)" title="切换当前板卡的历史对话"></select>
+                <button class="btn btn-soft" id="btnNewChatThread" style="height:26px;padding:0 10px;font-size:11px;" onclick="createNewChatThread()" title="为当前板卡新建独立对话线程">+ 新建对话</button>
               </div>
             </div>
+            <div class="chat-stream" id="agentChatStream"></div>
             <div id="chatDecisionBar" class="pb-decision-bar" style="display:none;">
               <span style="font-weight:700;">回复进行中</span>
               <span style="color:var(--text-2);">这条新消息如何处理？</span>
@@ -1543,12 +1638,15 @@
         <div id="pane_ai" style="display:none;">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <select id="aiProviderSelect" class="inp" style="width:260px;height:30px;"></select>
+              <select id="aiProviderSelect" class="inp" style="width:230px;height:30px;"></select>
               <button class="btn btn-accent" id="btnRerunAi" style="height:30px;" onclick="runAiAdvise()">重新评审</button>
+              <select id="aiHistorySelect" class="inp" style="width:278px;height:30px;" onchange="onSelectAiHistory(this.value)" title="查看并对比本板卡的历史 AI 评审记录（最多保留 10 条）"></select>
+              <span id="aiDiffBadge" class="ai-diff-badge" style="display:none;"></span>
             </div>
             <span id="aiMetaBadge" class="mono" style="font-size:11px;color:var(--text-3);">—</span>
           </div>
           <div id="aiRunBar" class="pb-run-banner" style="display:none;"></div>
+          <div id="aiHistoryNote" class="ai-history-note" style="display:none;"></div>
           <div id="aiViewer" style="padding:12px 14px;border-radius:14px;background:var(--card-sub);font-size:12.5px;line-height:1.65;">
             选择已连通的大模型并点击【AI 评审】，结合当前网表输出工程建议。
           </div>
@@ -1712,6 +1810,9 @@ let state = {
   mcpConfigText: "",
   browseCurrentPath: "",
   chatHistory: [],
+  chatThreadId: "",
+  aiHistorySelectedId: "",
+  serialLogSource: "",
 };
 
 function escapeHtml(s) {
@@ -1787,6 +1888,51 @@ function _pbElapsed(t0) { return ((performance.now() - t0) / 1000).toFixed(1); }
 
 function _pbStopTimer(run) {
   if (run.timer) { clearInterval(run.timer); run.timer = null; }
+}
+
+function _startBtnBusy(btnOrId, labelPrefix) {
+  const btn = typeof btnOrId === "string" ? document.getElementById(btnOrId) : btnOrId;
+  const t0 = performance.now();
+  const prevHtml = btn ? btn.innerHTML : "";
+  const prevDisabled = btn ? btn.disabled : false;
+  let stopped = false;
+  const paint = () => {
+    if (!btn || stopped) return;
+    btn.innerHTML = `<span class="pb-spinner" aria-hidden="true"></span>${escapeHtml(labelPrefix)} ${_pbElapsed(t0)}s`;
+  };
+  if (btn) {
+    btn.disabled = true;
+    paint();
+  }
+  const timer = setInterval(paint, 150);
+  return {
+    elapsed: () => _pbElapsed(t0),
+    stop: () => {
+      if (stopped) return _pbElapsed(t0);
+      stopped = true;
+      clearInterval(timer);
+      if (btn) {
+        btn.disabled = prevDisabled;
+        btn.innerHTML = prevHtml;
+      }
+      return _pbElapsed(t0);
+    },
+  };
+}
+
+function _normalizeProjKey(proj) {
+  return String(proj || "").trim().replace(/\\/g, "/").replace(/\/+$/, "");
+}
+
+function _getProjectDisplayName(projKey) {
+  const key = _normalizeProjKey(projKey || state.currentProject);
+  const ex = state.examples.find(e => _normalizeProjKey(e.name) === key || _normalizeProjKey(e.path) === key);
+  if (ex) return ex.title;
+  if (state.ir && _normalizeProjKey(state.currentProject) === key && state.ir.project_name) {
+    return state.ir.project_name;
+  }
+  const parts = key.split("/").filter(Boolean);
+  return parts[parts.length - 1] || "未选择工程";
 }
 
 function updateChatLivePill() {
@@ -2080,7 +2226,7 @@ function syncCustomSelect(selectId) {
 }
 
 function initCustomSelects() {
-  ["migTarget", "aiProviderSelect", "relayProviderId", "flashPortSelect"].forEach(syncCustomSelect);
+  ["migTarget", "aiProviderSelect", "aiHistorySelect", "chatThreadSelect", "relayProviderId", "flashPortSelect"].forEach(syncCustomSelect);
 }
 
 document.addEventListener("click", () => { if (_activeDdId) _closeAllDropdowns(); });
@@ -2115,8 +2261,18 @@ function loadCustomProj() {
 
 let _analyzeReqSeq = 0;
 
-async function selectProject(proj) {
+async function selectProject(proj, opts = {}) {
   const reqSeq = ++_analyzeReqSeq;
+  const prevProj = _normalizeProjKey(state.currentProject);
+  const nextProj = _normalizeProjKey(proj);
+  const isSwitch = Boolean(prevProj && prevProj !== nextProj);
+  if (isSwitch && !opts.preserveActiveChat) {
+    if (chatRun.active) stopAgentChat(true);
+    chatRun.queue = [];
+    chatRun.pendingMsg = "";
+    hideChatDecisionBar();
+    setChatStatusPill("", "");
+  }
   state.currentProject = proj;
   document.querySelectorAll(".nav-item").forEach(b => b.classList.remove("active"));
   document.getElementById("sb_" + proj)?.classList.add("active");
@@ -2138,6 +2294,21 @@ async function selectProject(proj) {
   state.highlightedPin = null;
 
   renderWorkspace();
+  if (opts.migrateChatFrom) {
+    _migrateChatThreadToProject(opts.migrateChatFrom, nextProj);
+  }
+  if (!opts.preserveActiveChat) {
+    _loadChatForProject(nextProj);
+  } else {
+    _syncChatHeader();
+  }
+  _restoreAiReviewForProject(nextProj);
+  if (isSwitch && !opts.migrateChatFrom) {
+    _resetPerBoardAuxPanels();
+  }
+  if (state.activeDockTab === "flash" && state.dockOpen) {
+    loadFlashPlan(true);
+  }
   if (state.check.passed && state.ir.mcu_chip) {
     runBuild(false, true);
   } else if (!state.ir.mcu_chip) {
@@ -2149,6 +2320,18 @@ async function selectProject(proj) {
   } else {
     renderChecklistPlaceholder();
   }
+}
+
+function _resetPerBoardAuxPanels() {
+  state.serialLogSource = "";
+  const badge = document.getElementById("serialSourceBadge");
+  if (badge) badge.style.display = "none";
+  const sl = document.getElementById("serialLogInput");
+  if (sl) sl.value = "";
+  const sv = document.getElementById("serialVerifyResult");
+  if (sv) sv.textContent = "烧录自检固件后，将串口输出粘贴至左侧或点击演示按钮，PinBridge 会对照当前原理图逐项核验 I2C 应答、电源欠压与启动模式。";
+  const fb = document.getElementById("flashPlanBox");
+  if (fb) fb.textContent = "点击【刷新串口】或切换到此标签以扫描本机串口与通电/烧录通道...";
 }
 
 function renderWorkspace() {
@@ -2858,42 +3041,52 @@ function dismissEcoBanner() {
 
 async function runBuild(doCompile, silent = false) {
   if (!state.check?.passed) { showToast("请先修复冲突后再生成固件"); return; }
+  const op = (!silent)
+    ? _startBtnBusy(doCompile ? "btnPioCompile" : "btnBuild", doCompile ? "编译中" : "生成中")
+    : null;
   if (doCompile) showToast("正在调用 PlatformIO 编译...");
-  const res = await fetch("/api/build", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ project_path: state.currentProject, run_compile: doCompile }),
-  });
-  const data = await res.json();
-  if (!res.ok) { showToast(data.detail || "生成失败"); return; }
+  try {
+    const res = await fetch("/api/build", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ project_path: state.currentProject, run_compile: doCompile }),
+    });
+    const data = await res.json();
+    if (!res.ok) { showToast(data.detail || "生成失败"); return; }
 
-  const rows = (data.build.smoke_checklist || []).map(item => `
-    <tr>
-      <td style="width:42px;"><input type="checkbox" /></td>
-      <td class="mono" style="width:44px;">#${item.step}</td>
-      <td style="width:120px;"><span class="meta-pill" style="box-shadow:none;background:var(--card-sub);">${escapeHtml(item.stage)}</span></td>
-      <td>${escapeHtml(item.check)}</td>
-      <td class="mono" style="color:var(--ok);">${escapeHtml(item.location)}</td>
-    </tr>
-  `).join("");
-  document.getElementById("pane_checklist").innerHTML = `
-    <table class="data-table">
-      <thead><tr><th>核对</th><th>步骤</th><th>阶段</th><th>检查项</th><th>PCB 物理定位</th></tr></thead>
-      <tbody>${rows}</tbody>
-    </table>
-  `;
+    const rows = (data.build.smoke_checklist || []).map(item => `
+      <tr>
+        <td style="width:42px;"><input type="checkbox" /></td>
+        <td class="mono" style="width:44px;">#${item.step}</td>
+        <td style="width:120px;"><span class="meta-pill" style="box-shadow:none;background:var(--card-sub);">${escapeHtml(item.stage)}</span></td>
+        <td>${escapeHtml(item.check)}</td>
+        <td class="mono" style="color:var(--ok);">${escapeHtml(item.location)}</td>
+      </tr>
+    `).join("");
+    document.getElementById("pane_checklist").innerHTML = `
+      <table class="data-table">
+        <thead><tr><th>核对</th><th>步骤</th><th>阶段</th><th>检查项</th><th>PCB 物理定位</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    `;
 
-  state.codeFiles = { ...data.previews };
-  if (doCompile) state.codeFiles["platformio.log"] = `exit=${data.build.compile_exit_code}\n\n${data.build.compile_stdout_tail}`;
-  renderCodePills();
-  if (!silent) {
-    showDockTab("code");
-    if (doCompile) {
-      const ec = data.build.compile_exit_code;
-      showToast(ec === 0 ? "PlatformIO 实编通过 (exit=0)" : `PlatformIO 编译失败 (exit=${ec})，请查看 platformio.log`);
-    } else {
-      showToast("固件与软硬交接表已生成");
+    state.codeFiles = { ...data.previews };
+    if (doCompile) state.codeFiles["platformio.log"] = `exit=${data.build.compile_exit_code}\n\n${data.build.compile_stdout_tail}`;
+    renderCodePills();
+    if (!silent) {
+      showDockTab("code");
+      const sec = op ? op.elapsed() : "";
+      if (doCompile) {
+        const ec = data.build.compile_exit_code;
+        showToast(ec === 0 ? `PlatformIO 实编通过 (exit=0 · ${sec}s)` : `PlatformIO 编译失败 (exit=${ec} · ${sec}s)，请查看 platformio.log`);
+      } else {
+        showToast(`固件与软硬交接表已生成 (${sec}s)`);
+      }
     }
+  } catch (e) {
+    if (!silent) showToast(`固件生成异常：${e}`);
+  } finally {
+    if (op) op.stop();
   }
 }
 
@@ -2921,39 +3114,60 @@ function copyCurrentCode() {
 
 async function downloadFirmwareZip() {
   if (!state.check?.passed) { showToast("请先修复冲突后再导出"); return; }
+  const op = _startBtnBusy("btnDownloadZip", "打包中");
   showToast("正在打包可编译固件与交接文档 ZIP...");
-  const res = await fetch("/api/build/download-zip", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ project_path: state.currentProject }),
-  });
-  if (!res.ok) { showToast("导出失败"); return; }
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${state.ir?.project_name || "pinbridge"}_firmware.zip`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-  showToast("固件 ZIP 已开始下载");
+  try {
+    const res = await fetch("/api/build/download-zip", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ project_path: state.currentProject }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      showToast(err.detail || "导出失败");
+      return;
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${state.ir?.project_name || "pinbridge"}_firmware.zip`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast(`固件 ZIP 已开始下载 (${op.elapsed()}s)`);
+  } catch (e) {
+    showToast(`导出异常：${e}`);
+  } finally {
+    op.stop();
+  }
 }
 
 function openReviewReport() {
   if (!state.currentProject) return;
   const url = "/api/report/html?project_path=" + encodeURIComponent(state.currentProject);
-  window.open(url, "_blank");
+  const win = window.open(url, "_blank");
+  if (!win) {
+    showToast("浏览器拦截了弹窗，请允许新标签页后重试评审报告");
+    return;
+  }
   showToast("已在新标签页打开可打印评审报告");
 }
 
 function loadAuditFile(file) {
   if (!file) return;
+  const input = document.getElementById("auditFileInput");
   const reader = new FileReader();
   reader.onload = () => {
     document.getElementById("auditCodeInput").value = String(reader.result || "");
+    if (input) input.value = "";
     showToast(`已载入 ${file.name}，正在审计...`);
     runFirmwareAudit(file.name);
+  };
+  reader.onerror = () => {
+    if (input) input.value = "";
+    showToast("读取本地代码文件失败");
   };
   reader.readAsText(file);
 }
@@ -2984,87 +3198,157 @@ function fillStaleFirmwareDemo() {
   runFirmwareAudit("stale_board_pins.h");
 }
 
+let _auditRunning = false;
+
 async function runFirmwareAudit(filename = "board_pins.h") {
+  if (_auditRunning) return;
   const code = document.getElementById("auditCodeInput").value.trim();
   if (!code) { showToast("请先粘贴代码或点击【注入漂移固件演示】"); return; }
-  const res = await fetch("/api/audit-firmware", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ project_path: state.currentProject, code_text: code, filename }),
-  });
-  const d = await res.json();
-  if (!res.ok) { showToast(d.detail || "反向审计失败"); return; }
+  _auditRunning = true;
+  const op = _startBtnBusy("btnRunAudit", "审计中");
+  const demoBtn = document.getElementById("btnDemoDrift");
+  const impBtn = document.getElementById("btnImportAudit");
+  if (demoBtn) demoBtn.disabled = true;
+  if (impBtn) impBtn.disabled = true;
   const box = document.getElementById("auditResultArea");
-  const headBg = d.passed ? "var(--ok-soft)" : "var(--err-soft)";
-  const headCol = d.passed ? "var(--ok)" : "var(--err)";
-  const items = (d.issues || []).map(it => {
-    const isCrit = it.severity === "CRITICAL";
-    return `
-      <div style="padding:8px 10px;border-radius:10px;background:#ffffff;border-left:3px solid ${isCrit ? "var(--err)" : "var(--warn)"};margin-top:6px;">
-        <div style="display:flex;justify-content:space-between;gap:6px;">
-          <strong class="mono" style="color:${isCrit ? "var(--err)" : "var(--warn)"};font-size:11px;">${escapeHtml(it.code)} · L${it.line}</strong>
-          <span class="mono" style="font-size:10.5px;color:var(--text-2);">${escapeHtml(it.firmware_pin)}${it.schematic_pin ? " → 原理图 " + escapeHtml(it.schematic_pin) : ""}</span>
+  box.innerHTML = `<div class="pb-op-banner"><span class="pb-spinner" aria-hidden="true"></span><span>正在逐行对照当前原理图网表与保留脚规则进行反向审计… <strong>0.0s</strong></span></div>`;
+  const auditBannerTimer = setInterval(() => {
+    const st = box.querySelector(".pb-op-banner strong");
+    if (st) st.textContent = `${op.elapsed()}s`;
+  }, 150);
+  try {
+    const res = await fetch("/api/audit-firmware", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ project_path: state.currentProject, code_text: code, filename }),
+    });
+    const d = await res.json();
+    const sec = op.elapsed();
+    if (!res.ok) {
+      box.innerHTML = `<div class="pb-op-banner err">反向审计失败（${escapeHtml(sec)}s）：${escapeHtml(d.detail || "未知错误")}</div>`;
+      showToast(d.detail || "反向审计失败");
+      return;
+    }
+    const headBg = d.passed ? "var(--ok-soft)" : "var(--err-soft)";
+    const headCol = d.passed ? "var(--ok)" : "var(--err)";
+    const items = (d.issues || []).map(it => {
+      const isCrit = it.severity === "CRITICAL";
+      return `
+        <div style="padding:8px 10px;border-radius:10px;background:#ffffff;border-left:3px solid ${isCrit ? "var(--err)" : "var(--warn)"};margin-top:6px;">
+          <div style="display:flex;justify-content:space-between;gap:6px;">
+            <strong class="mono" style="color:${isCrit ? "var(--err)" : "var(--warn)"};font-size:11px;">${escapeHtml(it.code)} · L${it.line}</strong>
+            <span class="mono" style="font-size:10.5px;color:var(--text-2);">${escapeHtml(it.firmware_pin)}${it.schematic_pin ? " → 原理图 " + escapeHtml(it.schematic_pin) : ""}</span>
+          </div>
+          <div style="font-weight:700;margin-top:2px;">${escapeHtml(it.title)}</div>
+          ${it.suggested_fix ? `<div class="mono" style="font-size:10.5px;color:var(--ok);margin-top:3px;">建议修正: ${escapeHtml(it.suggested_fix)}</div>` : ""}
         </div>
-        <div style="font-weight:700;margin-top:2px;">${escapeHtml(it.title)}</div>
-        ${it.suggested_fix ? `<div class="mono" style="font-size:10.5px;color:var(--ok);margin-top:3px;">建议修正: ${escapeHtml(it.suggested_fix)}</div>` : ""}
+      `;
+    }).join("");
+    box.innerHTML = `
+      <div style="padding:8px 10px;border-radius:10px;background:${headBg};color:${headCol};font-weight:700;">
+        ${escapeHtml(d.summary)} <span class="mono" style="font-weight:500;font-size:10.5px;opacity:0.85;">(${escapeHtml(sec)}s)</span>
       </div>
+      ${items}
     `;
-  }).join("");
-  box.innerHTML = `
-    <div style="padding:8px 10px;border-radius:10px;background:${headBg};color:${headCol};font-weight:700;">
-      ${escapeHtml(d.summary)}
-    </div>
-    ${items}
-  `;
+    showToast(d.passed ? `反向审计通过 (${sec}s)` : `反向审计检出 ${(d.issues || []).length} 项漂移/冲突 (${sec}s)`);
+  } catch (e) {
+    box.innerHTML = `<div class="pb-op-banner err">网络或服务异常：${escapeHtml(String(e))}</div>`;
+    showToast(`反向审计异常：${e}`);
+  } finally {
+    clearInterval(auditBannerTimer);
+    _auditRunning = false;
+    op.stop();
+    if (demoBtn) demoBtn.disabled = false;
+    if (impBtn) impBtn.disabled = false;
+  }
 }
 
 async function runSyncDemo() {
   showDockTab("diff");
-  const res = await fetch("/api/sync", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ base_project: "esp32s3_ai_badge", new_project: "esp32s3_ai_badge_rev2" }),
-  });
-  const data = await res.json();
-  const cards = (data.diff.changes || []).map(c => {
-    const cls = c.change_type === "pin_remapped" ? "remap" : (c.change_type === "peripheral_added" ? "add" : "mcu");
-    return `<div class="diff-row"><span class="diff-tag ${cls}">${escapeHtml(c.change_type)}</span><div><strong>${escapeHtml(c.target)}</strong>: ${escapeHtml(c.detail)}</div></div>`;
-  }).join("");
-  document.getElementById("diffVisualArea").innerHTML = `
-    <div style="margin-bottom:8px;padding:8px 12px;border-radius:10px;background:var(--ok-soft);color:var(--ok);font-size:12px;font-weight:700;">
-      业务代码保护：${data.user_app_preserved ? "100% 完整保留（零覆盖）" : "未保留"}
-    </div>
-    ${cards}
-  `;
-  showToast("增量改版同步完成");
+  const op = _startBtnBusy("btnSyncDemo", "比对中");
+  const area = document.getElementById("diffVisualArea");
+  area.innerHTML = `<div class="pb-op-banner"><span class="pb-spinner" aria-hidden="true"></span><span>正在比对 Rev1 → Rev2 原理图差异并生成增量固件…</span></div>`;
+  try {
+    const res = await fetch("/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ base_project: "esp32s3_ai_badge", new_project: "esp32s3_ai_badge_rev2" }),
+    });
+    const data = await res.json();
+    const sec = op.elapsed();
+    if (!res.ok) {
+      area.innerHTML = `<div class="pb-op-banner err">增量同步失败（${escapeHtml(sec)}s）：${escapeHtml(data.detail || "未知错误")}</div>`;
+      showToast(data.detail || "增量同步失败");
+      return;
+    }
+    const preserveMsg = data.user_app_preserved
+      ? "100% 完整保留（原文件零覆盖）"
+      : (data.user_app_created
+        ? "演示模式首次生成模板（未传入旧固件目录，若传入已有目录会保护 user_app.cpp）"
+        : `已发生变更（模式：${data.user_app_preservation_mode || "changed"}）`);
+    const preserveCls = data.user_app_preserved ? "var(--ok-soft);color:var(--ok);" : "var(--warn-soft);color:var(--warn);";
+    const cards = (data.diff.changes || []).map(c => {
+      const cls = c.change_type === "pin_remapped" ? "remap" : (c.change_type === "peripheral_added" ? "add" : "mcu");
+      return `<div class="diff-row"><span class="diff-tag ${cls}">${escapeHtml(c.change_type)}</span><div><strong>${escapeHtml(c.target)}</strong>: ${escapeHtml(c.detail)}</div></div>`;
+    }).join("");
+    area.innerHTML = `
+      <div style="margin-bottom:8px;padding:8px 12px;border-radius:10px;background:${preserveCls}font-size:12px;font-weight:700;">
+        业务代码状态：${escapeHtml(preserveMsg)} <span class="mono" style="font-weight:500;font-size:10.5px;">(${escapeHtml(sec)}s)</span>
+      </div>
+      ${cards}
+    `;
+    showToast(`增量改版同步完成 (${sec}s)`);
+  } catch (e) {
+    area.innerHTML = `<div class="pb-op-banner err">增量同步异常：${escapeHtml(String(e))}</div>`;
+    showToast(`增量同步异常：${e}`);
+  } finally {
+    op.stop();
+  }
 }
 
 async function runMigrateDemo() {
   showDockTab("diff");
   const tgt = document.getElementById("migTarget").value;
-  const res = await fetch("/api/migrate", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ project_path: "stm32f103_sensor_node", target_chip: tgt }),
-  });
-  const data = await res.json();
-  if (!res.ok) { showToast(data.detail || "跨主控迁移失败"); return; }
-  state.currentProject = "stm32f103_sensor_node";
-  state.ir = data.migrated_ir;
-  state.check = data.check;
-  state.pinout = data.pinout || [];
-  if (data.board_pins || data.platformio_ini) {
-    state.codeFiles = {
-      ...(data.board_pins ? { "include/board_pins.h": data.board_pins } : {}),
-      ...(data.platformio_ini ? { "platformio.ini": data.platformio_ini } : {}),
-    };
-    renderCodePills();
+  const op = _startBtnBusy("btnMigrateDemo", "迁移中");
+  const area = document.getElementById("diffVisualArea");
+  area.innerHTML = `<div class="pb-op-banner"><span class="pb-spinner" aria-hidden="true"></span><span>正在将内置演示板 STM32F103 迁移至 ${escapeHtml(tgt)} 并重算引脚复用…</span></div>`;
+  try {
+    const res = await fetch("/api/migrate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ project_path: "stm32f103_sensor_node", target_chip: tgt }),
+    });
+    const data = await res.json();
+    const sec = op.elapsed();
+    if (!res.ok) {
+      area.innerHTML = `<div class="pb-op-banner err">跨主控迁移失败（${escapeHtml(sec)}s）：${escapeHtml(data.detail || "未知错误")}</div>`;
+      showToast(data.detail || "跨主控迁移失败");
+      return;
+    }
+    state.currentProject = "stm32f103_sensor_node";
+    state.ir = data.migrated_ir;
+    state.check = data.check;
+    state.pinout = data.pinout || [];
+    if (data.board_pins || data.platformio_ini) {
+      state.codeFiles = {
+        ...(data.board_pins ? { "include/board_pins.h": data.board_pins } : {}),
+        ...(data.platformio_ini ? { "platformio.ini": data.platformio_ini } : {}),
+      };
+      renderCodePills();
+    }
+    renderWorkspace();
+    _loadChatForProject("stm32f103_sensor_node");
+    _restoreAiReviewForProject("stm32f103_sensor_node");
+    area.innerHTML = `<div class="pb-op-banner ok">已将内置演示板 stm32f103_sensor_node 迁移至 ${escapeHtml(tgt)}（${escapeHtml(sec)}s），新代码已同步至「代码与交接表」</div>` + (data.diff.changes || []).map(c =>
+      `<div class="diff-row"><span class="diff-tag mcu">${escapeHtml(c.change_type)}</span><div><strong>${escapeHtml(c.target)}</strong>: ${escapeHtml(c.detail)}</div></div>`
+    ).join("");
+    showToast(`已跨主控迁移至 ${tgt} (${sec}s)`);
+  } catch (e) {
+    area.innerHTML = `<div class="pb-op-banner err">跨主控迁移异常：${escapeHtml(String(e))}</div>`;
+    showToast(`跨主控迁移异常：${e}`);
+  } finally {
+    op.stop();
   }
-  renderWorkspace();
-  document.getElementById("diffVisualArea").innerHTML = (data.diff.changes || []).map(c =>
-    `<div class="diff-row"><span class="diff-tag mcu">${escapeHtml(c.change_type)}</span><div><strong>${escapeHtml(c.target)}</strong>: ${escapeHtml(c.detail)}</div></div>`
-  ).join("");
-  showToast(`已跨主控迁移至 ${tgt}（新固件代码已同步至代码面板）`);
 }
 
 async function probeLiveEda() {
@@ -3148,6 +3432,238 @@ function sendChatPreset(text) {
   sendAgentChat();
 }
 
+const CHAT_STORE_KEY = "pinbridge_chat_threads_v1";
+const MAX_CHAT_THREADS_PER_PROJ = 15;
+const MAX_CHAT_MSGS_PER_THREAD = 40;
+
+function _welcomeChatHtml(label) {
+  const boardHint = label ? `当前已绑定板卡 <strong>${escapeHtml(label)}</strong>，` : "";
+  return `${boardHint}我是 <strong>PinBridge AI 硬件助手</strong>。右侧「规则检查」由 Python 确定性引擎秒级完成，这里负责深度任务：<strong>整板电路拓扑/耐压深审</strong>、<strong>按自然语言写业务驱动并反审自愈</strong>、以及<strong>受控改板写回</strong>。
+    <div class="chat-chips" style="margin-top:8px;">
+      <button class="chat-chip" onclick="sendChatPreset('深度审查整板电路拓扑与模拟/供电耐压隐患（排除规则库已报项）')">AI 深度电路审查（规则之外）</button>
+      <button class="chat-chip" onclick="sendChatPreset('编写业务固件：为当前板载全部外设编写初始化、周期监测与串口状态汇报驱动代码')">AI 写业务驱动 + 防幻觉自愈</button>
+      <button class="chat-chip" onclick="sendChatPreset('帮我检查这块板子通电会不会烧、能不能正常烧录？有问题帮我修好原理图或输出改图脚本')">查烧板 + 修原理图</button>
+      <button class="chat-chip" onclick="sendChatPreset('把 U2 的 SDA 引脚改接到一个空闲的安全引脚')">自然语言改引脚</button>
+    </div>`;
+}
+
+function _loadChatStore() {
+  try {
+    const raw = localStorage.getItem(CHAT_STORE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return (parsed && typeof parsed === "object") ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function _saveChatStore(store) {
+  try {
+    localStorage.setItem(CHAT_STORE_KEY, JSON.stringify(store));
+  } catch {
+    // Quota guard: trim older HTML bodies if needed
+    try {
+      Object.values(store).forEach(bucket => {
+        (bucket.threads || []).slice(3).forEach(t => {
+          (t.messages || []).forEach(m => { if (m.html && m.html.length > 2000) m.html = m.html.slice(0, 2000) + "…"; });
+        });
+      });
+      localStorage.setItem(CHAT_STORE_KEY, JSON.stringify(store));
+    } catch {}
+  }
+}
+
+function _newChatThreadObj(projKey) {
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, "0");
+  const mm = String(now.getMinutes()).padStart(2, "0");
+  return {
+    id: newJobId("th"),
+    title: `新对话 ${hh}:${mm}`,
+    updatedAt: Date.now(),
+    history: [],
+    messages: [],
+  };
+}
+
+function _getProjChatBucket(store, projKey) {
+  const key = _normalizeProjKey(projKey) || "_default";
+  if (!store[key] || !Array.isArray(store[key].threads) || store[key].threads.length === 0) {
+    const t = _newChatThreadObj(key);
+    store[key] = { activeId: t.id, threads: [t] };
+  }
+  const bucket = store[key];
+  if (!bucket.threads.some(t => t.id === bucket.activeId)) {
+    bucket.activeId = bucket.threads[0].id;
+  }
+  return bucket;
+}
+
+function _syncChatHeader(projKey) {
+  const key = _normalizeProjKey(projKey || state.currentProject);
+  const pill = document.getElementById("chatBoundPill");
+  const label = _getProjectDisplayName(key);
+  if (pill) {
+    pill.innerHTML = `当前对话绑定：<strong>${escapeHtml(label)}</strong>`;
+    pill.title = `当前对话上下文严格隔离至：${key || label}`;
+  }
+  const sel = document.getElementById("chatThreadSelect");
+  if (!sel) return;
+  const store = _loadChatStore();
+  const bucket = _getProjChatBucket(store, key);
+  sel.innerHTML = bucket.threads.map((t, i) => {
+    const cnt = (t.messages || []).filter(m => m.role === "user").length;
+    const tag = cnt > 0 ? ` (${cnt}轮)` : (i === 0 ? " (当前)" : "");
+    return `<option value="${escapeHtml(t.id)}" ${t.id === bucket.activeId ? "selected" : ""}>${escapeHtml(t.title + tag)}</option>`;
+  }).join("");
+  syncCustomSelect("chatThreadSelect");
+}
+
+function _bindChatBubbleActions(bub, meta) {
+  if (!bub || !meta) return;
+  bub.querySelector('[data-action="dl-eprj3"]')?.addEventListener("click", () => downloadModifiedSchematicZip(meta.eco_dir));
+  bub.querySelector('[data-action="view-cli"]')?.addEventListener("click", () => {
+    document.getElementById("cliViewer").textContent = meta.cli_js || "";
+    showDockTab("cli");
+  });
+  bub.querySelector('[data-action="view-code"]')?.addEventListener("click", () => showDockTab("code"));
+  bub.querySelector('[data-action="dl-fw"]')?.addEventListener("click", () => downloadFirmwareZip());
+  bub.querySelector('[data-action="open-report"]')?.addEventListener("click", () => openReviewReport());
+  bub.querySelector('[data-action="followup-fix"]')?.addEventListener("click", () => sendChatPreset("刚才深度审查查出的这些问题，哪些能自动修、哪些需要换芯片或改 BOM？给我分级整改清单"));
+}
+
+function _recordThreadMessage(projKey, threadId, role, html, meta = null, userSnippet = "") {
+  const key = _normalizeProjKey(projKey) || "_default";
+  const store = _loadChatStore();
+  const bucket = _getProjChatBucket(store, key);
+  let thread = bucket.threads.find(t => t.id === threadId);
+  if (!thread) {
+    thread = _newChatThreadObj(key);
+    thread.id = threadId || thread.id;
+    bucket.threads.unshift(thread);
+  }
+  const safeMeta = meta ? {
+    eco_dir: meta.eco_dir || null,
+    cli_js: meta.cli_js ? String(meta.cli_js).slice(0, 6000) : "",
+    has_code: Boolean(meta.has_code),
+    has_report: Boolean(meta.has_report),
+    has_deep_audit: Boolean(meta.has_deep_audit),
+  } : null;
+  thread.messages = [...(thread.messages || []), {
+    role,
+    html: String(html || "").slice(0, 16000),
+    meta: safeMeta,
+    ts: Date.now(),
+  }].slice(-MAX_CHAT_MSGS_PER_THREAD);
+  if (role === "user" && userSnippet && thread.title.startsWith("新对话 ")) {
+    thread.title = userSnippet.replace(/\s+/g, " ").trim().slice(0, 16) || thread.title;
+  }
+  thread.updatedAt = Date.now();
+  bucket.activeId = thread.id;
+  _saveChatStore(store);
+  return thread;
+}
+
+function _saveThreadHistory(projKey, threadId, historyArr) {
+  const key = _normalizeProjKey(projKey) || "_default";
+  const store = _loadChatStore();
+  const bucket = _getProjChatBucket(store, key);
+  const thread = bucket.threads.find(t => t.id === threadId);
+  if (thread) {
+    thread.history = (historyArr || []).slice(-6);
+    thread.updatedAt = Date.now();
+    _saveChatStore(store);
+  }
+}
+
+function _loadChatForProject(projKey) {
+  const key = _normalizeProjKey(projKey) || "_default";
+  const store = _loadChatStore();
+  const bucket = _getProjChatBucket(store, key);
+  _saveChatStore(store);
+  const thread = bucket.threads.find(t => t.id === bucket.activeId) || bucket.threads[0];
+  state.chatThreadId = thread.id;
+  state.chatHistory = Array.isArray(thread.history) ? thread.history.slice(-6) : [];
+  _renderChatThreadStream(thread, key);
+  _syncChatHeader(key);
+}
+
+function _renderChatThreadStream(thread, projKey) {
+  const stream = document.getElementById("agentChatStream");
+  if (!stream) return;
+  stream.innerHTML = "";
+  const msgs = thread?.messages || [];
+  if (msgs.length === 0) {
+    _appendChatBubble("assistant", _welcomeChatHtml(_getProjectDisplayName(projKey)));
+    return;
+  }
+  msgs.forEach(m => {
+    const bub = _appendChatBubble(m.role || "assistant", m.html || "");
+    if (m.meta) _bindChatBubbleActions(bub, m.meta);
+  });
+}
+
+function _migrateChatThreadToProject(fromProj, toProj) {
+  const fromKey = _normalizeProjKey(fromProj);
+  const toKey = _normalizeProjKey(toProj);
+  if (!fromKey || !toKey || fromKey === toKey) return;
+  const store = _loadChatStore();
+  const srcBucket = _getProjChatBucket(store, fromKey);
+  const srcThread = srcBucket.threads.find(t => t.id === srcBucket.activeId);
+  if (!srcThread) return;
+  const dstBucket = _getProjChatBucket(store, toKey);
+  const clone = {
+    id: newJobId("th"),
+    title: `${srcThread.title} (改版)`,
+    updatedAt: Date.now(),
+    history: (srcThread.history || []).slice(-6),
+    messages: (srcThread.messages || []).slice(-MAX_CHAT_MSGS_PER_THREAD),
+  };
+  dstBucket.threads = [clone, ...dstBucket.threads.filter(t => (t.messages || []).length > 0)].slice(0, MAX_CHAT_THREADS_PER_PROJ);
+  dstBucket.activeId = clone.id;
+  _saveChatStore(store);
+}
+
+function createNewChatThread() {
+  if (chatRun.active) stopAgentChat(true);
+  chatRun.queue = [];
+  chatRun.pendingMsg = "";
+  hideChatDecisionBar();
+  setChatStatusPill("", "");
+  const key = _normalizeProjKey(state.currentProject) || "_default";
+  const store = _loadChatStore();
+  const bucket = _getProjChatBucket(store, key);
+  const fresh = _newChatThreadObj(key);
+  bucket.threads = [fresh, ...bucket.threads].slice(0, MAX_CHAT_THREADS_PER_PROJ);
+  bucket.activeId = fresh.id;
+  _saveChatStore(store);
+  state.chatThreadId = fresh.id;
+  state.chatHistory = [];
+  _renderChatThreadStream(fresh, key);
+  _syncChatHeader(key);
+  showToast(`已为「${_getProjectDisplayName(key)}」新建独立对话`);
+}
+
+function switchChatThread(threadId) {
+  if (!threadId) return;
+  if (chatRun.active) stopAgentChat(true);
+  chatRun.queue = [];
+  chatRun.pendingMsg = "";
+  hideChatDecisionBar();
+  setChatStatusPill("", "");
+  const key = _normalizeProjKey(state.currentProject) || "_default";
+  const store = _loadChatStore();
+  const bucket = _getProjChatBucket(store, key);
+  const target = bucket.threads.find(t => t.id === threadId);
+  if (!target) return;
+  bucket.activeId = target.id;
+  _saveChatStore(store);
+  state.chatThreadId = target.id;
+  state.chatHistory = Array.isArray(target.history) ? target.history.slice(-6) : [];
+  _renderChatThreadStream(target, key);
+  _syncChatHeader(key);
+}
+
 function resetAgentChat() {
   if (chatRun.active) {
     stopAgentChat(true);
@@ -3157,19 +3673,17 @@ function resetAgentChat() {
   hideChatDecisionBar();
   setChatStatusPill("", "");
   state.chatHistory = [];
-  const stream = document.getElementById("agentChatStream");
-  if (!stream) return;
-  stream.innerHTML = `
-    <div class="chat-msg assistant">
-      <div class="chat-bubble">
-        对话已清空。可直接发起规则库之外的深度电路审查、业务驱动编写（含防幻觉自愈）或受控改板。
-        <div class="chat-chips" style="margin-top:8px;">
-          <button class="chat-chip" onclick="sendChatPreset('深度审查整板电路拓扑与模拟/供电耐压隐患（排除规则库已报项）')">AI 深度电路审查（规则之外）</button>
-          <button class="chat-chip" onclick="sendChatPreset('编写业务固件：为当前板载全部外设编写初始化、周期监测与串口状态汇报驱动代码')">AI 写业务驱动 + 防幻觉自愈</button>
-          <button class="chat-chip" onclick="sendChatPreset('帮我检查这块板子通电会不会烧、能不能正常烧录？有问题帮我修好原理图或输出改图脚本')">查烧板 + 修原理图</button>
-        </div>
-      </div>
-    </div>`;
+  const key = _normalizeProjKey(state.currentProject) || "_default";
+  const store = _loadChatStore();
+  const bucket = _getProjChatBucket(store, key);
+  const thread = bucket.threads.find(t => t.id === bucket.activeId) || bucket.threads[0];
+  thread.history = [];
+  thread.messages = [];
+  thread.updatedAt = Date.now();
+  _saveChatStore(store);
+  _renderChatThreadStream(thread, key);
+  _syncChatHeader(key);
+  showToast("已清空当前对话线程（不影响其他板卡或历史线程）");
 }
 
 function renderDeepAuditHtml(da) {
@@ -3296,6 +3810,7 @@ function chatInterruptAndSend() {
       { role: "user", content: prevUser.slice(0, 400) },
       { role: "assistant", content: "[已中断] 用户在生成途中打断并补充了新指令。" },
     ].slice(-6);
+    _saveThreadHistory(state.currentProject, state.chatThreadId, state.chatHistory);
   }
   chatRun.pendingMsg = "";
   if (inp) inp.value = "";
@@ -3336,8 +3851,14 @@ async function sendAgentChat(overrideMsg = null, opts = {}) {
   }
   if (!msg) { showToast("请输入你想解决的问题"); return; }
   const pid = document.getElementById("chatProviderSelect")?.value || document.getElementById("aiProviderSelect")?.value || null;
+  const originProjKey = _normalizeProjKey(state.currentProject) || "_default";
+  const originThreadId = state.chatThreadId || _getProjChatBucket(_loadChatStore(), originProjKey).activeId;
+  state.chatThreadId = originThreadId;
 
-  _appendChatBubble("user", escapeHtml(msg));
+  const userHtml = escapeHtml(msg);
+  _appendChatBubble("user", userHtml);
+  _recordThreadMessage(originProjKey, originThreadId, "user", userHtml, null, msg);
+  _syncChatHeader(originProjKey);
   if (inp && overrideMsg === null) inp.value = "";
   hideChatDecisionBar();
   const pendingBub = _appendChatBubble("assistant", "");
@@ -3392,7 +3913,9 @@ async function sendAgentChat(overrideMsg = null, opts = {}) {
     }
     finishedCleanly = true;
 
-    state.chatHistory = [...(state.chatHistory || []), { role: "user", content: msg.slice(0, 400) }, { role: "assistant", content: String(data.user_reply || data.final_summary || "").slice(0, 600) }].slice(-6);
+    const updatedHist = [...(state.chatHistory || []), { role: "user", content: msg.slice(0, 400) }, { role: "assistant", content: String(data.user_reply || data.final_summary || "").slice(0, 600) }].slice(-6);
+    state.chatHistory = updatedHist;
+    _saveThreadHistory(originProjKey, originThreadId, updatedHist);
 
     const arts = data.artifacts || {};
     const steps = data.clean_steps || data.steps || [];
@@ -3431,24 +3954,25 @@ async function sendAgentChat(overrideMsg = null, opts = {}) {
       ? `<details class="chat-trace-details"><summary>查看底层执行明细（共 ${steps.length} 步 · ${escapeHtml(data.provider || "本地确定性引擎")}）</summary>${traceRows}</details>`
       : "";
 
-    pendingBub.innerHTML = `${replyHtml}${codePreviewHtml}${actionsHtml}${traceHtml}`;
+    const bubbleHtml = `${replyHtml}${codePreviewHtml}${actionsHtml}${traceHtml}`;
+    const bubbleMeta = {
+      eco_dir: arts.eco_dir || null,
+      cli_js: arts.cli_js || "",
+      has_code: Boolean(arts.user_app_code || arts.firmware_dir),
+      has_report: Boolean(arts.review_report_path),
+      has_deep_audit: Boolean(data.deep_audit && Array.isArray(data.deep_audit.findings) && data.deep_audit.findings.length > 0),
+    };
+    _recordThreadMessage(originProjKey, originThreadId, "assistant", bubbleHtml, bubbleMeta);
+    _syncChatHeader(originProjKey);
 
-    // Bind safe DOM listeners on action buttons (zero inline string escaping hazards)
-    pendingBub.querySelector('[data-action="dl-eprj3"]')?.addEventListener("click", () => downloadModifiedSchematicZip(arts.eco_dir));
-    pendingBub.querySelector('[data-action="view-cli"]')?.addEventListener("click", () => {
-      document.getElementById("cliViewer").textContent = arts.cli_js || "";
-      showDockTab("cli");
-    });
-    pendingBub.querySelector('[data-action="view-code"]')?.addEventListener("click", () => showDockTab("code"));
-    pendingBub.querySelector('[data-action="dl-fw"]')?.addEventListener("click", () => downloadFirmwareZip());
-    pendingBub.querySelector('[data-action="open-report"]')?.addEventListener("click", () => openReviewReport());
-    pendingBub.querySelector('[data-action="followup-fix"]')?.addEventListener("click", () => sendChatPreset("刚才深度审查查出的这些问题，哪些能自动修、哪些需要换芯片或改 BOM？给我分级整改清单"));
+    pendingBub.innerHTML = bubbleHtml;
+    _bindChatBubbleActions(pendingBub, bubbleMeta);
 
     if (arts.cli_js) {
       document.getElementById("cliViewer").textContent = arts.cli_js;
     }
-    if (data.final_project_path && data.final_project_path !== state.currentProject) {
-      await selectProject(data.final_project_path);
+    if (data.final_project_path && _normalizeProjKey(data.final_project_path) !== originProjKey) {
+      await selectProject(data.final_project_path, { migrateChatFrom: originProjKey });
     }
     if (arts.user_app_code) {
       state.codeFiles["src/user_app.cpp"] = arts.user_app_code;
@@ -3561,9 +4085,180 @@ function renderAiRunBar() {
   }
 }
 
+const AI_REVIEW_STORE_KEY = "pinbridge_ai_review_history_v1";
+const MAX_AI_REVIEWS_PER_PROJ = 10;
+
+function _loadAiReviewStore() {
+  try {
+    const raw = localStorage.getItem(AI_REVIEW_STORE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return (parsed && typeof parsed === "object") ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function _saveAiReviewStore(store) {
+  try {
+    localStorage.setItem(AI_REVIEW_STORE_KEY, JSON.stringify(store));
+  } catch {
+    try {
+      Object.keys(store).forEach(k => {
+        if (Array.isArray(store[k])) store[k] = store[k].slice(0, 5);
+      });
+      localStorage.setItem(AI_REVIEW_STORE_KEY, JSON.stringify(store));
+    } catch {}
+  }
+}
+
+function _getAiReviewsForProject(projKey) {
+  const key = _normalizeProjKey(projKey || state.currentProject);
+  const store = _loadAiReviewStore();
+  return Array.isArray(store[key]) ? store[key] : [];
+}
+
+function _formatShortTs(ms) {
+  const d = new Date(ms || Date.now());
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mi = String(d.getMinutes()).padStart(2, "0");
+  return `${mm}-${dd} ${hh}:${mi}`;
+}
+
+function _recordAiReviewRun(projKey, data, pid, elapsedSec) {
+  const key = _normalizeProjKey(projKey || state.currentProject);
+  const store = _loadAiReviewStore();
+  const list = Array.isArray(store[key]) ? store[key] : [];
+  const findings = Array.isArray(data?.findings) ? data.findings : [];
+  const nowMs = Date.now();
+  const entry = {
+    id: newJobId("rev"),
+    ts: _formatShortTs(nowMs),
+    ts_ms: nowMs,
+    provider: data?.provider || pid || "LLM",
+    model: data?.model || "",
+    elapsed_sec: String(elapsedSec || "0.0"),
+    finding_count: findings.length,
+    high_count: findings.filter(f => f.severity === "HIGH").length,
+    medium_count: findings.filter(f => f.severity === "MEDIUM").length,
+    low_count: findings.filter(f => f.severity === "LOW").length,
+    hallucinations_filtered: Number(data?.hallucinations_filtered || 0),
+    payload: data,
+  };
+  store[key] = [entry, ...list].slice(0, MAX_AI_REVIEWS_PER_PROJ);
+  _saveAiReviewStore(store);
+  return entry;
+}
+
+function _computeAiReviewDiff(cur, prev) {
+  if (!cur) return null;
+  if (!prev) return { cls: "", text: "首次评审（暂无对比基准）" };
+  const normTitles = (e) => new Set(
+    ((e.payload && e.payload.findings) || []).map(f => String(f.title || "").trim().toLowerCase()).filter(Boolean)
+  );
+  const curSet = normTitles(cur);
+  const prevSet = normTitles(prev);
+  let added = 0;
+  let removed = 0;
+  curSet.forEach(t => { if (!prevSet.has(t)) added += 1; });
+  prevSet.forEach(t => { if (!curSet.has(t)) removed += 1; });
+  const delta = cur.finding_count - prev.finding_count;
+  const cls = delta < 0 ? "improved" : (delta > 0 ? "regressed" : ((added || removed) ? "changed" : ""));
+  if (added === 0 && removed === 0 && delta === 0) {
+    return { cls: "", text: `与上次一致（±0 · ${cur.finding_count} 项）` };
+  }
+  return {
+    cls,
+    text: `与上次差异：+${added} / -${removed}（${prev.finding_count}→${cur.finding_count}）`,
+  };
+}
+
+function _renderAiHistoryControls(projKey, selectedId = "") {
+  const list = _getAiReviewsForProject(projKey);
+  const sel = document.getElementById("aiHistorySelect");
+  const diffEl = document.getElementById("aiDiffBadge");
+  if (sel) {
+    if (list.length === 0) {
+      sel.innerHTML = `<option value="">历史评审 (0)</option>`;
+      sel.value = "";
+      state.aiHistorySelectedId = "";
+    } else {
+      const targetId = (selectedId && list.some(x => x.id === selectedId)) ? selectedId : list[0].id;
+      state.aiHistorySelectedId = targetId;
+      sel.innerHTML = list.map((item, idx) => {
+        const prefix = idx === 0 ? `最新` : `#${list.length - idx}`;
+        const label = `历史评审 (${list.length}) · ${prefix} ${item.ts} · ${item.finding_count}项`;
+        return `<option value="${escapeHtml(item.id)}" ${item.id === targetId ? "selected" : ""}>${escapeHtml(label)}</option>`;
+      }).join("");
+      sel.value = targetId;
+    }
+    syncCustomSelect("aiHistorySelect");
+  }
+  if (diffEl) {
+    if (list.length === 0) {
+      diffEl.style.display = "none";
+    } else {
+      const idx = Math.max(0, list.findIndex(x => x.id === state.aiHistorySelectedId));
+      const diff = _computeAiReviewDiff(list[idx], list[idx + 1] || null);
+      if (diff) {
+        diffEl.className = "ai-diff-badge" + (diff.cls ? " " + diff.cls : "");
+        diffEl.textContent = diff.text;
+        diffEl.style.display = "inline-flex";
+      }
+    }
+  }
+}
+
+function _renderAiReviewEntry(entry, isLatest) {
+  const viewer = document.getElementById("aiViewer");
+  const badge = document.getElementById("aiMetaBadge");
+  const note = document.getElementById("aiHistoryNote");
+  if (!entry) {
+    if (badge) badge.textContent = "—";
+    if (note) note.style.display = "none";
+    if (viewer) viewer.textContent = "选择已连通的大模型并点击【AI 评审】，结合当前网表输出工程建议。";
+    return;
+  }
+  if (badge) badge.textContent = `${entry.provider} · ${entry.model || ""} · ${entry.elapsed_sec}s`;
+  if (viewer) viewer.innerHTML = renderDeepAuditHtml(entry.payload);
+  if (note) {
+    if (isLatest) {
+      note.style.display = "none";
+    } else {
+      note.style.display = "flex";
+      note.innerHTML = `<span>正在查看历史评审记录 · <strong>${escapeHtml(entry.ts)}</strong> · ${escapeHtml(entry.provider)}（${entry.finding_count} 项发现，耗时 ${escapeHtml(entry.elapsed_sec)}s）</span><button class="btn btn-soft" style="height:24px;padding:0 10px;font-size:11px;" onclick="onSelectAiHistory('__latest__')">回到最新</button>`;
+    }
+  }
+}
+
+function _restoreAiReviewForProject(projKey) {
+  const list = _getAiReviewsForProject(projKey);
+  if (list.length === 0) {
+    state.aiHistorySelectedId = "";
+    _renderAiHistoryControls(projKey, "");
+    if (!aiRun.active) _renderAiReviewEntry(null, true);
+    return;
+  }
+  _renderAiHistoryControls(projKey, list[0].id);
+  if (!aiRun.active) _renderAiReviewEntry(list[0], true);
+}
+
+function onSelectAiHistory(entryId) {
+  const key = _normalizeProjKey(state.currentProject);
+  const list = _getAiReviewsForProject(key);
+  if (list.length === 0) return;
+  const target = entryId === "__latest__" ? list[0] : list.find(x => x.id === entryId);
+  if (!target) return;
+  const isLatest = target.id === list[0].id;
+  _renderAiHistoryControls(key, target.id);
+  _renderAiReviewEntry(target, isLatest);
+}
+
 async function runAiAdvise() {
   showDockTab("ai");
   if (aiRun.active) return;
+  const originProjKey = _normalizeProjKey(state.currentProject);
   const sel = document.getElementById("aiProviderSelect");
   const pid = sel ? sel.value : null;
   const runSeq = ++aiRun.seq;
@@ -3580,6 +4275,8 @@ async function runAiAdvise() {
   aiRun.note = "";
   const viewer = document.getElementById("aiViewer");
   const badge = document.getElementById("aiMetaBadge");
+  const histNote = document.getElementById("aiHistoryNote");
+  if (histNote) histNote.style.display = "none";
   if (badge) badge.textContent = `RUNNING · ${pid || "auto"}`;
   if (viewer) viewer.innerHTML = `<div style="display:flex;align-items:center;gap:8px;color:var(--text-2);"><span class="pb-spinner" aria-hidden="true"></span><span>正在调用 ${escapeHtml(pid || "默认模型")} 执行超越规则库的整板电路拓扑深审...</span></div>`;
   renderAiRunBar();
@@ -3591,30 +4288,38 @@ async function runAiAdvise() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       signal: ctrl.signal,
-      body: JSON.stringify({ project_path: state.currentProject, provider_id: pid || null, job_id: jobId }),
+      body: JSON.stringify({ project_path: originProjKey, provider_id: pid || null, job_id: jobId }),
     });
     const data = await res.json();
     if (aiRun.seq !== runSeq) return;
     const sec = _pbElapsed(aiRun.t0);
     aiRun.finalSec = sec;
+    const stillSameBoard = _normalizeProjKey(state.currentProject) === originProjKey;
     if (data.cancelled || (data.job && data.job.status === "cancelled")) {
       aiRun.stopped = true;
-      aiRun.note = "服务端已在安全检查点停止本次深度审查。";
-      if (badge) badge.textContent = `STOPPED · ${sec}s`;
-      if (viewer) viewer.innerHTML = `<span class="pb-abort-tag">[已中断]</span><div style="color:var(--text-2);font-size:12.5px;">${escapeHtml(data.error || aiRun.note)}</div>`;
+      aiRun.note = "服务端已在安全检查点停止本次深度审查（已保留历史记录）。";
+      if (stillSameBoard) {
+        if (badge) badge.textContent = `STOPPED · ${sec}s`;
+        if (viewer) viewer.innerHTML = `<span class="pb-abort-tag">[已中断]</span><div style="color:var(--text-2);font-size:12.5px;">${escapeHtml(data.error || aiRun.note)}</div>`;
+      }
       return;
     }
     if (!res.ok || !data.ok) {
       aiRun.failed = true;
-      aiRun.note = data.detail || data.error || "深度电路审查失败";
-      if (badge) badge.textContent = `ERROR · ${sec}s`;
-      if (viewer) viewer.innerHTML = renderDeepAuditHtml(data.ok === false ? data : { ok: false, error: aiRun.note });
+      aiRun.note = data.detail || data.error || "深度电路审查失败（已保留历史记录）";
+      if (stillSameBoard) {
+        if (badge) badge.textContent = `ERROR · ${sec}s`;
+        if (viewer) viewer.innerHTML = renderDeepAuditHtml(data.ok === false ? data : { ok: false, error: aiRun.note });
+      }
       return;
     }
+    const saved = _recordAiReviewRun(originProjKey, data, pid, sec);
     aiRun.done = true;
-    aiRun.note = `发现 ${(data.findings || []).length} 项规则外建议，已过滤编造位号 ${data.hallucinations_filtered || 0} 处`;
-    if (badge) badge.textContent = `${data.provider || "LLM"} · ${data.model || ""} · ${sec}s`;
-    if (viewer) viewer.innerHTML = renderDeepAuditHtml(data);
+    aiRun.note = `发现 ${saved.finding_count} 项规则外建议，已过滤编造位号 ${saved.hallucinations_filtered} 处（已存入历史评审）`;
+    if (stillSameBoard) {
+      _renderAiHistoryControls(originProjKey, saved.id);
+      _renderAiReviewEntry(saved, true);
+    }
   } catch (e) {
     if (aiRun.seq !== runSeq) return;
     const sec = _pbElapsed(aiRun.t0);
@@ -3764,14 +4469,62 @@ if (dz) {
   });
 }
 
-async function loadFlashPlan() {
+let _flashPlanSeq = 0;
+let _flashUploading = false;
+
+function _setSerialSourceBadge(kind) {
+  const el = document.getElementById("serialSourceBadge");
+  if (!el) return;
+  if (kind === "demo_ok") {
+    el.className = "pb-demo-tag";
+    el.textContent = "模拟正常日志（非真机实测）";
+    el.style.display = "inline-flex";
+  } else if (kind === "demo_fault") {
+    el.className = "pb-demo-tag";
+    el.textContent = "模拟故障日志（非真机实测）";
+    el.style.display = "inline-flex";
+  } else if (kind === "manual") {
+    el.className = "pb-demo-tag manual";
+    el.textContent = "手动粘贴 / 实测日志";
+    el.style.display = "inline-flex";
+  } else {
+    el.style.display = "none";
+  }
+}
+
+function onSerialLogManualEdit() {
+  const val = (document.getElementById("serialLogInput")?.value || "").trim();
+  if (!val) {
+    state.serialLogSource = "";
+    _setSerialSourceBadge("");
+  } else if (val.includes("[SYNTHETIC DEMO LOG]")) {
+    _setSerialSourceBadge(val.includes("Brownout") ? "demo_fault" : "demo_ok");
+  } else {
+    state.serialLogSource = "manual";
+    _setSerialSourceBadge("manual");
+  }
+}
+
+async function loadFlashPlan(silent = false) {
   if (!state.currentProject) return;
+  const seq = ++_flashPlanSeq;
   const box = document.getElementById("flashPlanBox");
   const portSel = document.getElementById("flashPortSelect");
   const curPort = portSel ? portSel.value : "";
+  const op = _startBtnBusy("btnRefreshFlash", "扫描中");
+  if (!_flashUploading) {
+    box.innerHTML = `<div class="pb-op-banner"><span class="pb-spinner" aria-hidden="true"></span><span>正在扫描本机串口 (COM)、烧录工具链与通电门禁…</span></div>`;
+  }
   try {
     const res = await fetch(`/api/flash/plan?project_path=${encodeURIComponent(state.currentProject)}&port=${encodeURIComponent(curPort)}`);
     const d = await res.json();
+    if (seq !== _flashPlanSeq) return;
+    const sec = op.elapsed();
+    if (!res.ok) {
+      box.innerHTML = `<div class="pb-op-banner err">加载烧录计划失败（${escapeHtml(sec)}s）：${escapeHtml(d.detail || "未知错误")}</div>`;
+      if (!silent) showToast(d.detail || "刷新串口失败");
+      return;
+    }
     const ports = d.detected_ports || [];
     if (portSel) {
       const opts = [`<option value="">自动探测串口 (${ports.length} 个在线)</option>`].concat(
@@ -3786,8 +4539,8 @@ async function loadFlashPlan() {
     const ccBadge = fh.usbc_cc_status === "missing_5k1" ? `<span style="color:var(--err);font-weight:700;">缺 5.1kΩ 下拉 (0V 风险)</span>` : (fh.usbc_cc_status === "ok" ? `<span style="color:var(--ok);font-weight:700;">正常 (5.1kΩ)</span>` : "无 Type-C");
     const rstBadge = fh.reset_circuit_status === "shorted_gnd" ? `<span style="color:var(--err);font-weight:700;">复位脚短地锁死</span>` : (fh.reset_circuit_status === "ok" ? `<span style="color:var(--ok);font-weight:700;">正常 (RC/上拉)</span>` : "默认/精简");
     box.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-        <strong>通电与烧录就绪度 (${escapeHtml(d.mcu_chip || "MCU")})</strong>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px;">
+        <strong>通电与烧录就绪度 (${escapeHtml(d.mcu_chip || "扩展板")})</strong>
         <span class="eprj-pill" style="${d.gate_blocked ? "background:var(--err-soft);color:var(--err);" : ""}">${d.gate_blocked ? "门禁阻断" : "可安全烧录"}</span>
       </div>
       <div style="line-height:1.65;color:var(--text-2);font-size:11.5px;">
@@ -3799,70 +4552,142 @@ async function loadFlashPlan() {
         <div style="margin-top:5px;color:var(--text-3);">提示：${escapeHtml(d.boot_entry_tip || "")}</div>
       </div>
     `;
+    if (!silent) showToast(`串口扫描完成：发现 ${ports.length} 个在线串口 (${sec}s)`);
   } catch (e) {
-    box.textContent = "加载烧录计划失败：" + e;
+    if (seq !== _flashPlanSeq) return;
+    box.innerHTML = `<div class="pb-op-banner err">加载烧录计划失败：${escapeHtml(String(e))}</div>`;
+    if (!silent) showToast(`刷新串口异常：${e}`);
+  } finally {
+    op.stop();
   }
 }
 
 async function runOneClickFlash() {
-  if (!state.currentProject) return;
+  if (!state.currentProject || _flashUploading) return;
+  _flashUploading = true;
   const port = document.getElementById("flashPortSelect")?.value || "";
-  showToast("正在校验门禁并准备烧录...");
-  const res = await fetch("/api/flash/upload", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ project_path: state.currentProject, port, dry_run: false }),
-  });
-  const d = await res.json();
   const box = document.getElementById("flashPlanBox");
-  const statusCol = d.ok ? "var(--ok)" : (d.blocked ? "var(--err)" : "var(--warn)");
-  box.innerHTML = `
-    <div style="padding:8px 10px;border-radius:10px;background:var(--bg);margin-bottom:6px;">
-      <div style="font-weight:700;color:${statusCol};">${escapeHtml(d.message || "执行完成")}</div>
-      ${d.command ? `<div class="mono" style="font-size:11px;margin-top:4px;color:var(--text-2);word-break:break-all;">$ ${escapeHtml(d.command)}</div>` : ""}
-      ${d.stdout_tail ? `<pre class="mono" style="font-size:10.5px;margin-top:6px;white-space:pre-wrap;max-height:95px;overflow:auto;">${escapeHtml(d.stdout_tail)}</pre>` : ""}
-    </div>
-  ` + box.innerHTML;
-  showToast(d.ok ? "烧录完成！" : (d.blocked ? "已由安全门禁拦截" : "已输出烧录命令"));
+  const refreshBtn = document.getElementById("btnRefreshFlash");
+  if (refreshBtn) refreshBtn.disabled = true;
+  const op = _startBtnBusy("btnFlashUpload", "烧录中");
+  const prevHtml = box.innerHTML;
+  const progressBanner = document.createElement("div");
+  progressBanner.className = "pb-op-banner";
+  progressBanner.innerHTML = `<span class="pb-spinner" aria-hidden="true"></span><span>正在校验安全门禁、生成固件并调用烧录工具链… <strong>0.0s</strong></span>`;
+  box.prepend(progressBanner);
+  const progTimer = setInterval(() => {
+    const strong = progressBanner.querySelector("strong");
+    if (strong) strong.textContent = `${op.elapsed()}s`;
+  }, 150);
+  showToast("正在校验门禁并准备烧录...");
+  try {
+    const res = await fetch("/api/flash/upload", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ project_path: state.currentProject, port, dry_run: false }),
+    });
+    const d = await res.json();
+    const sec = op.elapsed();
+    if (!res.ok) {
+      box.innerHTML = `<div class="pb-op-banner err">烧录请求失败（${escapeHtml(sec)}s）：${escapeHtml(d.detail || "未知错误")}</div>` + prevHtml;
+      showToast(d.detail || "烧录请求失败");
+      return;
+    }
+    const statusCls = d.ok ? "ok" : (d.blocked ? "err" : "warn");
+    box.innerHTML = `
+      <div class="pb-op-banner ${statusCls}" style="flex-direction:column;align-items:flex-start;gap:4px;">
+        <div style="font-weight:700;">${escapeHtml(d.message || "执行完成")} <span class="mono" style="font-weight:500;font-size:10.5px;">(${escapeHtml(sec)}s)</span></div>
+        ${d.command ? `<div class="mono" style="font-size:10.5px;color:var(--text-2);word-break:break-all;">$ ${escapeHtml(d.command)}</div>` : ""}
+        ${d.stdout_tail ? `<pre class="mono" style="font-size:10.5px;margin-top:2px;white-space:pre-wrap;max-height:95px;overflow:auto;width:100%;color:var(--text);">${escapeHtml(d.stdout_tail)}</pre>` : ""}
+      </div>
+    ` + prevHtml;
+    showToast(d.ok ? `烧录完成 (${sec}s)` : (d.blocked ? `已由安全门禁拦截 (${sec}s)` : `未执行实体烧录，已输出命令 (${sec}s)`));
+  } catch (e) {
+    box.innerHTML = `<div class="pb-op-banner err">烧录异常：${escapeHtml(String(e))}</div>` + prevHtml;
+    showToast(`烧录异常：${e}`);
+  } finally {
+    clearInterval(progTimer);
+    _flashUploading = false;
+    op.stop();
+    if (refreshBtn) refreshBtn.disabled = false;
+  }
 }
 
 async function fillDemoSerialLog(injectFault) {
   if (!state.currentProject) return;
-  const res = await fetch(`/api/flash/demo-log?project_path=${encodeURIComponent(state.currentProject)}&fault=${injectFault ? "true" : "false"}`);
-  const d = await res.json();
-  document.getElementById("serialLogInput").value = d.serial_log || "";
-  await verifySerialBringupLog();
+  const btnId = injectFault ? "btnDemoSerialFault" : "btnDemoSerialOk";
+  const otherId = injectFault ? "btnDemoSerialOk" : "btnDemoSerialFault";
+  const otherBtn = document.getElementById(otherId);
+  if (otherBtn) otherBtn.disabled = true;
+  const op = _startBtnBusy(btnId, "生成中");
+  try {
+    const res = await fetch(`/api/flash/demo-log?project_path=${encodeURIComponent(state.currentProject)}&fault=${injectFault ? "true" : "false"}`);
+    const d = await res.json();
+    if (!res.ok) {
+      showToast(d.detail || "生成模拟串口日志失败");
+      return;
+    }
+    document.getElementById("serialLogInput").value = d.serial_log || "";
+    state.serialLogSource = injectFault ? "demo_fault" : "demo_ok";
+    _setSerialSourceBadge(state.serialLogSource);
+    await verifySerialBringupLog(true);
+    showToast(injectFault ? "已注入模拟欠压/掉线日志（非真机实测）并完成核验" : "已注入模拟正常日志（非真机实测）并完成核验");
+  } catch (e) {
+    showToast(`生成模拟日志异常：${e}`);
+  } finally {
+    op.stop();
+    if (otherBtn) otherBtn.disabled = false;
+  }
 }
 
-async function verifySerialBringupLog() {
+async function verifySerialBringupLog(silent = false) {
   if (!state.currentProject) return;
   const raw = document.getElementById("serialLogInput")?.value || "";
-  const res = await fetch("/api/flash/verify-log", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ project_path: state.currentProject, serial_log: raw }),
-  });
-  const d = await res.json();
   const out = document.getElementById("serialVerifyResult");
-  const bannerCol = d.passed ? "var(--ok)" : "var(--err)";
-  const bannerBg = d.passed ? "var(--ok-soft)" : "var(--err-soft)";
-  const diagHtml = (d.diagnostics || []).map(x => `
-    <div style="margin-top:6px;padding:7px 9px;border-radius:10px;background:var(--err-soft);border-left:3px solid var(--err);">
-      <div style="font-weight:700;color:var(--err);">${escapeHtml(x.code)} · ${escapeHtml(x.title)}</div>
-      <div style="margin-top:2px;color:var(--text-2);">${escapeHtml(x.root_cause)}</div>
-    </div>
-  `).join("");
-  const periphHtml = (d.peripheral_checks || []).map(p => `
-    <div style="margin-top:5px;padding:6px 8px;border-radius:8px;background:var(--bg);display:flex;justify-content:space-between;align-items:center;gap:6px;">
-      <span class="mono"><strong>${escapeHtml(p.designator)}</strong> ${escapeHtml(p.device)} (${escapeHtml(p.expected)})</span>
-      <span class="eprj-pill" style="${p.status === "PASS" ? "" : "background:var(--err-soft);color:var(--err);"}">${escapeHtml(p.status)}</span>
-    </div>
-  `).join("");
-  out.innerHTML = `
-    <div style="padding:7px 10px;border-radius:10px;background:${bannerBg};color:${bannerCol};font-weight:700;">${escapeHtml(d.summary || "")}</div>
-    ${diagHtml}
-    ${periphHtml}
-  `;
+  const op = _startBtnBusy("btnVerifySerial", "核验中");
+  out.innerHTML = `<div class="pb-op-banner"><span class="pb-spinner" aria-hidden="true"></span><span>正在对照原理图网表逐项核验串口日志…</span></div>`;
+  try {
+    const res = await fetch("/api/flash/verify-log", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ project_path: state.currentProject, serial_log: raw }),
+    });
+    const d = await res.json();
+    const sec = op.elapsed();
+    if (!res.ok) {
+      out.innerHTML = `<div class="pb-op-banner err">串口核验失败（${escapeHtml(sec)}s）：${escapeHtml(d.detail || "未知错误")}</div>`;
+      if (!silent) showToast(d.detail || "串口核验失败");
+      return;
+    }
+    const isDemo = raw.includes("[SYNTHETIC DEMO LOG]");
+    const bannerCol = d.passed ? "var(--ok)" : "var(--err)";
+    const bannerBg = d.passed ? "var(--ok-soft)" : "var(--err-soft)";
+    const demoNote = isDemo ? `<div style="margin-bottom:5px;"><span class="pb-demo-tag">以下结果基于模拟演示日志，非真机实测</span></div>` : "";
+    const diagHtml = (d.diagnostics || []).map(x => `
+      <div style="margin-top:6px;padding:7px 9px;border-radius:10px;background:var(--err-soft);border-left:3px solid var(--err);">
+        <div style="font-weight:700;color:var(--err);">${escapeHtml(x.code)} · ${escapeHtml(x.title)}</div>
+        <div style="margin-top:2px;color:var(--text-2);">${escapeHtml(x.root_cause)}</div>
+      </div>
+    `).join("");
+    const periphHtml = (d.peripheral_checks || []).map(p => `
+      <div style="margin-top:5px;padding:6px 8px;border-radius:8px;background:var(--bg);display:flex;justify-content:space-between;align-items:center;gap:6px;">
+        <span class="mono"><strong>${escapeHtml(p.designator)}</strong> ${escapeHtml(p.device)} (${escapeHtml(p.expected)})</span>
+        <span class="eprj-pill" style="${p.status === "PASS" ? "" : "background:var(--err-soft);color:var(--err);"}">${escapeHtml(p.status)}</span>
+      </div>
+    `).join("");
+    out.innerHTML = `
+      ${demoNote}
+      <div style="padding:7px 10px;border-radius:10px;background:${bannerBg};color:${bannerCol};font-weight:700;">${escapeHtml(d.summary || "")} <span class="mono" style="font-weight:500;font-size:10.5px;">(${escapeHtml(sec)}s)</span></div>
+      ${diagHtml}
+      ${periphHtml}
+    `;
+    if (!silent) showToast(d.passed ? `串口验收通过 (${sec}s)` : `串口验收拦截到异常 (${sec}s)`);
+  } catch (e) {
+    out.innerHTML = `<div class="pb-op-banner err">核验异常：${escapeHtml(String(e))}</div>`;
+    if (!silent) showToast(`串口核验异常：${e}`);
+  } finally {
+    op.stop();
+  }
 }
 
 async function loadMcpInfo() {
