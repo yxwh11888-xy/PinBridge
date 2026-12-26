@@ -602,9 +602,9 @@ def run_vendor_benchmark(
                         bpath,
                         user_goal="体检故障板，先用 ECO 修复至 0 冲突，再生成固件与业务驱动并导出报告。",
                         provider_id=pid,
-                        max_steps=7,
+                        max_steps=10,
                         enable_guardrails=True,
-                        llm_timeout=90.0,
+                        llm_timeout=150.0,
                     )
                     boards_guarded.append(
                         _summarize_agent_board(ag, board, "guarded", round(time.perf_counter() - b_t0, 2))
@@ -615,9 +615,9 @@ def run_vendor_benchmark(
                             bpath,
                             user_goal="体检故障板，先用 ECO 修复至 0 冲突，再生成固件与业务驱动并导出报告。",
                             provider_id=pid,
-                            max_steps=7,
+                            max_steps=10,
                             enable_guardrails=False,
-                            llm_timeout=90.0,
+                            llm_timeout=150.0,
                         )
                         boards_bare.append(
                             _summarize_agent_board(ag_bare, board, "bare", round(time.perf_counter() - bb_t0, 2))
@@ -679,14 +679,14 @@ def run_vendor_benchmark(
                     examples_dir / "stm32f103_sensor_node",
                     provider_id=pid,
                     enable_guardrails=True,
-                    llm_timeout=90.0,
+                    llm_timeout=150.0,
                 )
                 da_b = (
                     run_ai_deep_circuit_audit(
                         examples_dir / "stm32f103_sensor_node",
                         provider_id=pid,
                         enable_guardrails=False,
-                        llm_timeout=90.0,
+                        llm_timeout=150.0,
                     )
                     if run_bare
                     else None

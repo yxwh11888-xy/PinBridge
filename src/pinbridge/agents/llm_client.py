@@ -41,9 +41,19 @@ _OFFICIAL_PROVIDER_HOSTS = {
 }
 
 
+_REASONING_MIN_MAX_TOKENS = 16384
+
+
 def _is_reasoning_model(model: str) -> bool:
     m_low = str(model or "").lower()
     return any(tok in m_low for tok in _REASONING_MODEL_TOKENS)
+
+
+def _effective_max_tokens(model: str, requested: int) -> int:
+    """Give reasoning models enough headroom so thinking tokens don't starve final JSON/text output."""
+    if _is_reasoning_model(model):
+        return max(requested, _REASONING_MIN_MAX_TOKENS)
+    return requested
 
 
 def _infer_provider_source(base_url: str, p: dict[str, Any]) -> str:
@@ -637,6 +647,8 @@ def call_llm_raw_chat(
 
     try:
         _raise_if_cancelled(should_cancel)
+        effective_max_tokens = _effective_max_tokens(model, max_tokens)
+        finish_reason: str | None = None
         if p.get("protocol") == "anthropic":
             clean_base = base_url.rstrip("/")
             url = f"{clean_base}/messages" if clean_base.endswith("/v1") else f"{clean_base}/v1/messages"
@@ -648,7 +660,7 @@ def call_llm_raw_chat(
                 "content-type": "application/json",
                 "User-Agent": "PinBridge/0.3.0",
             }
-            body: dict[str, Any] = {"model": model, "max_tokens": max_tokens, "messages": anth_msgs}
+            body: dict[str, Any] = {"model": model, "max_tokens": effective_max_tokens, "messages": anth_msgs}
             if sys_txt:
                 body["system"] = sys_txt
             with httpx.Client(trust_env=True, timeout=timeout) as client:
@@ -672,7 +684,7 @@ def call_llm_raw_chat(
             if api_key:
                 headers["Authorization"] = f"Bearer {api_key}"
             use_stream = _is_reasoning_model(model)
-            body = {"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature}
+            body = {"model": model, "messages": messages, "max_tokens": effective_max_tokens, "temperature": temperature}
             if _is_reasoning_model(model):
                 body.pop("temperature", None)
             text = ""
@@ -684,6 +696,7 @@ def call_llm_raw_chat(
                     try:
                         chunks: list[str] = []
                         r_chunks: list[str] = []
+                        finish_reason = None
                         with (
                             httpx.Client(trust_env=True, timeout=timeout) as client,
                             client.stream("POST", url, headers=headers, json=body) as resp,
@@ -719,12 +732,29 @@ def call_llm_raw_chat(
                                 chs = obj.get("choices") or []
                                 if not chs:
                                     continue
+                                if chs[0].get("finish_reason"):
+                                    finish_reason = str(chs[0]["finish_reason"])
                                 delta = chs[0].get("delta") or {}
                                 if delta.get("content"):
                                     chunks.append(str(delta["content"]))
-                                elif delta.get("reasoning_content"):
+                                if delta.get("reasoning_content"):
                                     r_chunks.append(str(delta["reasoning_content"]))
-                        text = ("".join(chunks) or "".join(r_chunks)).strip()
+                        content_txt = "".join(chunks).strip()
+                        if content_txt:
+                            text = content_txt
+                        elif finish_reason == "length":
+                            return {
+                                "ok": False,
+                                "provider_id": pid,
+                                "vendor": p.get("vendor", pid),
+                                "model": model,
+                                "content": "",
+                                "finish_reason": finish_reason,
+                                "truncated": True,
+                                "error": "模型输出因达到 max_tokens 上限被截断（finish_reason=length，未生成正文）",
+                            }
+                        else:
+                            text = "".join(r_chunks).strip()
                         break
                     except (httpx.TransportError, OSError) as exc:
                         last_exc = exc

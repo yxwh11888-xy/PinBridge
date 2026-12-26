@@ -42,28 +42,58 @@ from pinbridge.eda.detector import detect_environment, find_pio_executable
 from pinbridge.eda.eprj3_parser import parse_eprj3_project
 
 
-def _extract_json_block(text: str) -> dict[str, Any] | None:
-    """Extract the first valid JSON object from an LLM response (handles ```json fences or raw JSON)."""
-    s = (text or "").strip()
-    if not s:
-        return None
-    fenced = re.findall(r"```(?:json)?\s*(\{.*?\})\s*```", s, flags=re.DOTALL | re.IGNORECASE)
-    for cand in fenced:
+def _iter_balanced_json_dicts(text: str) -> list[dict[str, Any]]:
+    """Scan ``text`` using Python's strict RFC 8259 JSONDecoder to extract complete JSON objects."""
+    decoder = json.JSONDecoder()
+    found: list[dict[str, Any]] = []
+    pos = 0
+    length = len(text)
+    while pos < length:
+        brace = text.find("{", pos)
+        if brace == -1:
+            break
         try:
-            obj = json.loads(cand)
-            if isinstance(obj, dict):
-                return obj
+            obj, end_idx = decoder.raw_decode(text, brace)
         except json.JSONDecodeError:
+            pos = brace + 1
             continue
-    start = s.find("{")
-    end = s.rfind("}")
-    if start != -1 and end > start:
-        try:
-            obj = json.loads(s[start : end + 1])
-            if isinstance(obj, dict):
-                return obj
-        except json.JSONDecodeError:
-            return None
+        if isinstance(obj, dict):
+            found.append(obj)
+            pos = end_idx
+        else:
+            pos = brace + 1
+    return found
+
+
+def _extract_json_block(text: str) -> dict[str, Any] | None:
+    """Extract a valid JSON object from an LLM response (handles <think> tags, ```json fences, and prose+JSON).
+
+    Strictly rejects truncated or syntactically invalid JSON.
+    """
+    raw = (text or "").strip()
+    if not raw:
+        return None
+    # Prefer text outside closed <think>...</think> blocks when present (some relays inline reasoning tags).
+    without_think = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL | re.IGNORECASE).strip()
+    candidates = [without_think] if without_think else [raw]
+
+    for s in candidates:
+        fenced_blocks = re.findall(r"```(?:json)?\s*(.*?)```", s, flags=re.DOTALL | re.IGNORECASE)
+        for blk in fenced_blocks:
+            blk_s = blk.strip()
+            if not blk_s:
+                continue
+            try:
+                obj = json.loads(blk_s)
+                if isinstance(obj, dict):
+                    return obj
+            except json.JSONDecodeError:
+                objs = _iter_balanced_json_dicts(blk_s)
+                if objs:
+                    return objs[0]
+        objs = _iter_balanced_json_dicts(s)
+        if objs:
+            return objs[0]
     return None
 
 
@@ -673,7 +703,7 @@ def run_codesign_agent(
     project_path: str | Path,
     user_goal: str = "全面体检该原理图，若有致命电气或烧录缺陷则自动执行 ECO 修复，随后生成固件并为板载外设合成业务驱动代码，最后输出打样前签核报告。",
     provider_id: str | None = None,
-    max_steps: int = 7,
+    max_steps: int = 10,
     prefer_live_cli: bool = False,
     run_compile: bool = False,
     enable_guardrails: bool = True,
@@ -1008,7 +1038,12 @@ def run_codesign_agent(
             report_out_path.parent.mkdir(parents=True, exist_ok=True)
             report_out_path.write_text(html_str, encoding="utf-8")
             state["report_path"] = str(report_out_path).replace("\\", "/")
-            return {"ok": True, "report_path": state["report_path"], "bytes": len(html_str)}, False
+            next_hint = (
+                "报告已导出。若当前工程已 0 致命冲突且所需产物已生成，请立即调用 finish 并在 args.summary 中用简洁中文汇总实际结果（严格只输出一个合法 JSON 对象）。"
+                if (state["check"] and state["check"].passed)
+                else "报告已导出。请注意当前仍有致命冲突未解决，切勿宣称通过或可上电，请如实汇报缺陷并调用 finish。"
+            )
+            return {"ok": True, "report_path": state["report_path"], "bytes": len(html_str), "next_action": next_hint}, False
 
         if tool_name == "verify_serial_log":
             if state["ir"] is None:
@@ -1062,8 +1097,14 @@ def run_codesign_agent(
         decision = _extract_json_block(llm_res.get("content", ""))
         if not decision or not decision.get("action"):
             # Ask model to self-correct output format
+            retry_hint = (
+                "格式错误：报告已导出且体检已通过，请严格只返回一个 finish JSON 对象："
+                '{"thought":"已完成全部步骤","action":"finish","args":{"summary":"基于工具实测事实的简洁中文总结"}}'
+                if (state.get("report_path") and state.get("check") and state["check"].passed)
+                else "格式错误：请严格只返回一个包含 thought / action / args 的 JSON 对象。"
+            )
             messages.append({"role": "assistant", "content": llm_res.get("content", "")})
-            messages.append({"role": "user", "content": "格式错误：请严格只返回一个包含 thought / action / args 的 JSON 对象。"})
+            messages.append({"role": "user", "content": retry_hint})
             trace.append(
                 {
                     "step": step_idx,
@@ -1784,7 +1825,7 @@ def run_ai_deep_circuit_audit(
     res = call_llm_raw_chat(
         [{"role": "system", "content": sys_prompt}, {"role": "user", "content": user_msg}],
         provider_id=provider_id,
-        max_tokens=1600,
+        max_tokens=4096,
         temperature=0.2,
         timeout=llm_timeout,
         allow_fallback=False,
