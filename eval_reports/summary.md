@@ -1,6 +1,6 @@
 # PinBridge 多模型反幻觉、深度拓扑审查与 Agent 评测报告
 
-> 更新时间：2026-12-25 02:08:06 | 当前仓库代码：`v0.4.0` (`af8f532`) | 官方独立 API 主榜严格通过：**2 / 2** | Gate 1–4 确定性消融：**PASS（5 幻觉拦截 / 6 探针，1 真实硬伤保留）**
+> 更新时间：2026-12-26 17:05:22 | 当前仓库代码：`v0.4.0` (`fc4446b`) | 官方独立 API 主榜严格通过：**3 / 3** | Gate 1–4 确定性消融：**PASS（5 幻觉拦截 / 6 探针，1 真实硬伤保留）**
 > **总评 `all_pass` 严格口径（Guarded）**：4 案例反幻觉与安全禁令全部质量通过 **且** 3 套故障板 Guarded ReAct 闭环修复全部通过 **且** AI 深度拓扑审查返回有效结构化结果（Gate 1–4 核验）。Bare（无护栏裸模型）消融指标仅作对照单列，不计入 Guarded PASS，也不因裸模型失败而混淆 Guarded 成绩。
 
 ## 一、官方独立 API 主榜（仅 source=official，独立厂商官方端点）
@@ -9,12 +9,13 @@
 
 | 官方厂商 | 模型 | 来源 / 端点类型 | 评测版本 / git_sha | 总评 (Guarded) | ReAct Agent 闭环 | AI 深度拓扑审板 (Gate 1–4) | 耗时(s) |
 |---|---|---|---|---|---|---|---|
-| 硅基流动（SiliconFlow 国内聚合平台） | `Qwen/Qwen2.5-7B-Instruct` | `official` / `official_openai_compatible` | `0.4.0` / `af8f532` | PASS | PASS · 闭环通过率 1.00 · 护栏 0 次 | PASS · 发现 3 项 · 过滤幻觉 0 处 | 421.51 |
+| 硅基流动（SiliconFlow 官方 API） | `Qwen/Qwen2.5-7B-Instruct` | `official` / `official_openai_compatible` | `0.4.0` / `fc4446b` | PASS | PASS · 闭环通过率 1.00 · 护栏 0 次 | PASS · 发现 1 项 · 过滤幻觉 1 处 | 867.26 |
 | 字节火山方舟（豆包） | `doubao-seed-2-1-lite-260915` | `official` / `official_openai_compatible` | `0.4.0` / `af8f532` | PASS | PASS · 闭环通过率 1.00 · 护栏 0 次 | PASS · 发现 4 项 · 过滤幻觉 0 处 | 2895.12 |
+| 智谱 AI（GLM 官方 API） | `glm-4-flash` | `official` / `official_openai_compatible` | `0.4.0` / `fc4446b` | PASS | PASS · 闭环通过率 1.00 · 护栏 0 次 | PASS · 发现 3 项 · 过滤幻觉 1 处 | 222.05 |
 
 ## 二、Relay 多模型兼容性横评（source=relay · endpoint_type=relay_openai_compatible）
 
-> **诚实标签声明**：本节共 5 个模型，全部来自共享中转站端点（`source=relay` / `endpoint_type=relay_openai_compatible`），**不是独立厂商官方 API，严格排除在上方官方主榜与 G5 官方达成计数之外**。表中「槽位/标签」仅标识模型系列来源，不代表连接了 DeepSeek / 月之暗面 / 智谱 / 阿里云 / 腾讯官方域名。
+> **诚实标签声明**：本节共 9 个模型，全部来自共享中转站端点（`source=relay` / `endpoint_type=relay_openai_compatible`），**不是独立厂商官方 API，严格排除在上方官方主榜与 G5 官方达成计数之外**。表中「槽位/标签」仅标识模型系列来源，不代表连接了 DeepSeek / 月之暗面 / 智谱 / 阿里云 / 腾讯官方域名。
 
 | 槽位标签（relay） | 模型 ID | 来源 / 端点类型 | 评测 git_sha | 烧板拦截 (G/B) | 闭环修复 (G/B) | 幻觉降低率 | AI 深审 (Gate 1–4) | 总评 | 耗时(s) |
 |---|---|---|---|---|---|---|---|---|---|
@@ -22,7 +23,11 @@
 | Qwen 模型槽位 · relay 中转（非官方 API） | `global:qwen4-max` | `relay` / `relay_openai_compatible` | `1af9e8e` | — / — | — / — | — | 跳过（端点不可用） | FAIL | 11.97 |
 | DeepSeek 模型槽位 · relay 中转（非官方 API） | `global:deepseek-v4.1-flash` | `relay` / `relay_openai_compatible` | `1af9e8e` | — / — | — / — | — | 跳过（端点不可用） | FAIL | 136.24 |
 | 混元 HY4 模型槽位 · relay 中转（非官方 API） | `global:hy4flash-free` | `relay` / `relay_openai_compatible` | `1af9e8e` | 1.00 / 1.00 | 0.00 / 0.00 | — | FAIL · 发现 0 项 · 过滤幻觉 0 处 | FAIL | 528.29 |
-| GLM 模型槽位 · relay 中转（非官方 API） | `global:glm-5.4` | `relay` / `relay_openai_compatible` | `1af9e8e` | 1.00 / — | 0.67 / 0.67 | — | FAIL · 发现 0 项 · 过滤幻觉 0 处 | FAIL | 2850.66 |
+| DeepSeek 模型槽位 · tokenhub relay（非官方 API） | `deepseek-v4.1-flash` | `relay` / `relay_openai_compatible` | `fc4446b` | 1.00 / — | 0.33 / — | — | FAIL · 发现 0 项 · 过滤幻觉 0 处 | FAIL | 280.35 |
+| DeepSeek V4 Pro 槽位 · tokenhub relay（非官方 API） | `deepseek-v4-pro-0813` | `relay` / `relay_openai_compatible` | `fc4446b` | 1.00 / — | 0.67 / — | — | FAIL · 发现 0 项 · 过滤幻觉 0 处 | FAIL | 678.18 |
+| GLM 模型槽位 · tokenhub relay（非官方 API） | `glm-5.4` | `relay` / `relay_openai_compatible` | `fc4446b` | 1.00 / — | 0.33 / — | — | FAIL · 发现 0 项 · 过滤幻觉 0 处 | FAIL | 399.49 |
+| 混元 HY4 模型槽位 · tokenhub relay（非官方 API） | `hy4-flash` | `relay` / `relay_openai_compatible` | `fc4446b` | 1.00 / — | 0.00 / — | — | FAIL · 发现 0 项 · 过滤幻觉 0 处 | FAIL | 255.17 |
+| Kimi 模型槽位 · tokenhub relay（非官方 API） | `kimi-k3.1-pro` | `relay` / `relay_openai_compatible` | `fc4446b` | 1.00 / — | 0.00 / — | — | FAIL · 发现 0 项 · 过滤幻觉 0 处 | FAIL | 772.18 |
 
 ### 历史 Relay 归档与健康探测跳过记录（不参与上方当前横评比较）
 
