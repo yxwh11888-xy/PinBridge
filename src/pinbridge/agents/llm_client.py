@@ -24,6 +24,12 @@ _REASONING_MODEL_TOKENS = (
     "o1",
     "o3",
     "o4",
+    "grok-4",
+    "grok-3-mini",
+    "gemini-2.5",
+    "claude-sonnet-4",
+    "claude-opus-4",
+    "gpt-5",
 )
 
 _OFFICIAL_PROVIDER_HOSTS = {

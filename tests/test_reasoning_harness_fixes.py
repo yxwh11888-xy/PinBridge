@@ -11,6 +11,7 @@ from pinbridge.agents.codesign_agent import _extract_json_block, run_codesign_ag
 from pinbridge.agents.llm_client import (
     _REASONING_MIN_MAX_TOKENS,
     _effective_max_tokens,
+    _is_reasoning_model,
     call_llm_raw_chat,
 )
 
@@ -58,8 +59,92 @@ def test_effective_max_tokens_headroom_for_reasoning_models():
     assert _effective_max_tokens("glm-5.4", 700) == _REASONING_MIN_MAX_TOKENS
     assert _effective_max_tokens("hy4-flash", 1600) == _REASONING_MIN_MAX_TOKENS
     assert _effective_max_tokens("kimi-k3.1-pro", 4096) == _REASONING_MIN_MAX_TOKENS
-    assert _effective_max_tokens("Qwen/Qwen2.5-7B-Instruct", 700) == 700
+    for overseas_reasoning in (
+        "grok-4.7",
+        "grok-3-mini",
+        "gemini-2.5-pro",
+        "claude-sonnet-4-20250514",
+        "claude-opus-4-6",
+        "gpt-5",
+        "o3",
+        "o4-mini",
+    ):
+        assert _is_reasoning_model(overseas_reasoning) is True
+        assert _effective_max_tokens(overseas_reasoning, 700) >= _REASONING_MIN_MAX_TOKENS
+    for non_reasoning in (
+        "Qwen/Qwen2.5-7B-Instruct",
+        "glm-4-flash",
+        "gpt-4o",
+        "gpt-4o-mini",
+        "gpt-4.1-mini",
+        "gemini-2.0-flash",
+        "claude-3-5-haiku",
+        "grok-3",
+    ):
+        assert _is_reasoning_model(non_reasoning) is False
+        assert _effective_max_tokens(non_reasoning, 700) == 700
     assert _effective_max_tokens("glm-4-flash", 1600) == 1600
+
+
+def test_overseas_reasoning_models_use_stream_and_headroom(monkeypatch):
+    """Verify grok-4.7 and gemini-2.5-pro use streaming SSE and >=16384 max_tokens in call_llm_raw_chat."""
+    captured_bodies: list[dict] = []
+
+    class _FakeStreamResp:
+        status_code = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def iter_lines(self):
+            yield 'data: {"choices":[{"delta":{"content":"{\\"ok\\": true}"},"finish_reason":"stop"}]}'
+            yield "data: [DONE]"
+
+    class _StreamOnlyClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, *args, **kwargs):
+            raise AssertionError("Reasoning model must take streaming path (use_stream=True), not blocking POST")
+
+        def stream(self, method: str, url: str, headers: dict, json: dict):
+            captured_bodies.append(dict(json))
+            return _FakeStreamResp()
+
+    monkeypatch.setattr(httpx, "Client", _StreamOnlyClient)
+    monkeypatch.setenv("XAI_API_KEY", "dummy-key")
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy-key")
+
+    for pid, env_var, model_id in (
+        ("grok", "PINBRIDGE_MODEL_GROK", "grok-4.7"),
+        ("google", "PINBRIDGE_MODEL_GOOGLE", "gemini-2.5-pro"),
+    ):
+        monkeypatch.setenv(env_var, model_id)
+        captured_bodies.clear()
+        res = call_llm_raw_chat(
+            [{"role": "user", "content": "audit"}],
+            provider_id=pid,
+            max_tokens=700,
+            allow_fallback=False,
+        )
+        assert res["ok"] is True
+        assert res["content"] == '{"ok": true}'
+        assert len(captured_bodies) == 1
+        assert captured_bodies[0]["stream"] is True
+        assert captured_bodies[0]["max_tokens"] >= _REASONING_MIN_MAX_TOKENS
+        assert "temperature" not in captured_bodies[0]
 
 
 def test_call_llm_raw_chat_stream_truncation_and_reasoning_separation(monkeypatch):
