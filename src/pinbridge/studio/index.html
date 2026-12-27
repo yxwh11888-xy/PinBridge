@@ -1496,13 +1496,73 @@
       gap: 3px;
       min-width: 0;
     }
-    .eval-card.pass-relay { background: #edf9f2; border-color: #1e8e5a; }
-    .eval-card.fail-relay { background: #fdf0ef; border-color: #cf3d35; }
-    .eval-card.pass-official { background: #ebf5f5; border-color: #19746f; }
-    .eval-card.fail-official { background: #fdf0ef; border-color: #cf3d35; }
-    .eval-card.hero { box-shadow: 0 2px 8px rgba(13, 122, 79, 0.14); border-width: 2px; }
+    .eval-card.pass-relay { background: #f2faf5; border-color: #2f9669; border-width: 1px; }
+    .eval-card.fail-relay { background: #fdf3f2; border-color: #cf514a; border-width: 1px; }
+    .eval-card.pass-official { background: #e8f4f3; border-color: #166f6a; border-width: 1.5px; }
+    .eval-card.fail-official { background: #fdf0ef; border-color: #cf3d35; border-width: 1.5px; }
     .eval-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
-    .eval-card-name { font-size: 12px; font-weight: 800; color: #162a28; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .eval-card-name { font-size: 11.5px; font-weight: 800; color: #162a28; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .eval-card.pass-official .eval-card-name { font-size: 12px; color: #0f3d3a; }
+    .eval-card-ver {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 8.75px;
+      font-weight: 600;
+      color: #255a57;
+      background: rgba(20, 91, 88, 0.09);
+      border-radius: 4px;
+      padding: 0.5px 4.5px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .eval-card-channel {
+      font-size: 9.25px;
+      font-weight: 700;
+      color: #49605d;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .eval-card-fail-reason {
+      font-size: 9.5px;
+      font-weight: 600;
+      color: #8f1f1a;
+      background: rgba(185, 45, 37, 0.08);
+      border-radius: 5px;
+      padding: 2.5px 5.5px;
+      line-height: 1.3;
+      white-space: normal;
+      word-break: break-word;
+    }
+    .eval-legacy-details {
+      margin-top: 10px;
+      border: 1px solid rgba(44, 70, 69, 0.16);
+      border-radius: 10px;
+      background: #f5f7f6;
+      padding: 6px 10px;
+    }
+    .eval-legacy-details summary {
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 700;
+      color: #435755;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 4px;
+      user-select: none;
+    }
+    .eval-legacy-details summary::-webkit-details-marker { display: none; }
+    .eval-legacy-details summary::before {
+      content: "▸";
+      display: inline-block;
+      margin-right: 4px;
+      color: #5b716e;
+      transition: transform 0.15s ease;
+    }
+    .eval-legacy-details[open] summary::before { transform: rotate(90deg); }
+    .eval-legacy-details[open] summary { margin-bottom: 6px; }
+    .eval-legacy-hint { font-size: 10px; color: #5b716e; margin-top: 4px; line-height: 1.35; }
     .eval-badge {
       display: inline-flex;
       align-items: center;
@@ -2006,23 +2066,26 @@
       <div class="eval-summary-bar" id="evalSummaryBar"></div>
 
       <div class="eval-group-head">
-        <span>Relay 中转兼容横评（source=relay）</span>
-        <span class="mono" style="font-size:10px;color:var(--text-2);" id="evalRelayCount">—</span>
-      </div>
-      <div class="eval-group-note">全部为非官方共享中转端点（不含官方主榜计数），已剥离私有地址与密钥。</div>
-      <div class="eval-grid" id="evalRelayGrid"></div>
-
-      <div class="eval-group-head">
         <span>官方独立 API 主榜（source=official）</span>
         <span class="mono" style="font-size:10px;color:var(--text-2);" id="evalOfficialCount">—</span>
       </div>
+      <div class="eval-group-note" id="evalOfficialSubtitle">已测 3 家独立官方 API · v0.4 严苛闭环</div>
       <div class="eval-grid" id="evalOfficialGrid"></div>
 
-      <div class="eval-group-head">
-        <span>早期连通记录（v0.1）</span>
-        <span class="mono" style="font-size:10px;color:var(--text-2);" id="evalLegacyCount">—</span>
+      <div class="eval-group-head" style="margin-top:12px;">
+        <span>Relay 中转兼容横评（source=relay）</span>
+        <span class="mono" style="font-size:10px;color:var(--text-2);" id="evalRelayCount">—</span>
       </div>
-      <div class="eval-legacy-list" id="evalLegacyList"></div>
+      <div class="eval-group-note">全部为非官方共享中转端点（不计入官方主榜），已统一中性通道命名并剥离私有地址与密钥。</div>
+      <div class="eval-grid" id="evalRelayGrid"></div>
+
+      <details class="eval-legacy-details" id="evalLegacyDetails">
+        <summary>
+          <span id="evalLegacySummaryText">早期连通记录（v0.1 · 6 项 · 仅早期连通，无闭环验证）</span>
+        </summary>
+        <div class="eval-legacy-list" id="evalLegacyList"></div>
+        <div class="eval-legacy-hint">仅作早期 API 连通留痕，未纳入 v0.4 严苛闭环验收与官方主榜计数。</div>
+      </details>
     </div>
 
     <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
@@ -2463,7 +2526,8 @@ function renderEvalStatus(evalStatus) {
   const legacyList = document.getElementById("evalLegacyList");
   const relayCount = document.getElementById("evalRelayCount");
   const officialCount = document.getElementById("evalOfficialCount");
-  const legacyCount = document.getElementById("evalLegacyCount");
+  const officialSubtitle = document.getElementById("evalOfficialSubtitle");
+  const legacySummaryText = document.getElementById("evalLegacySummaryText");
   if (!bar || !relayGrid || !officialGrid || !legacyList) return;
 
   if (!evalStatus || !evalStatus.counts) {
@@ -2479,33 +2543,40 @@ function renderEvalStatus(evalStatus) {
   bar.innerHTML = [
     `<span class="eval-kpi-pill official">官方主榜 ${Number(c.official_passed || 0)}/${Number(c.official_total || 0)} PASS</span>`,
     `<span class="eval-kpi-pill ${relayAllOk ? "relay" : "relay-warn"}">Relay 兼容 ${Number(c.relay_passed || 0)}/${Number(c.relay_total || 0)} PASS</span>`,
-    `<span class="eval-kpi-pill legacy">早期连通 ${Number(c.legacy_total || 0)}</span>`,
+    `<span class="eval-kpi-pill legacy">早期连通 ${Number(c.legacy_total || 0)}（已折叠）</span>`,
   ].join("");
 
   const renderCard = (e, kind) => {
     const ok = Boolean(e.all_pass);
-    const isHero = kind === "relay" && (e.report_id === "custom_relay_grok_4_7" || e.report_id === "custom_relay_claude");
     const cls = kind === "official"
       ? (ok ? "pass-official" : "fail-official")
       : (ok ? "pass-relay" : "fail-relay");
     const srcText = `source=${_safePublicText(e.source || kind)}`;
-    const channelHint = e.relay_channel === "tokenhub" ? "tokenhub" : (e.relay_channel === "custom_relay" ? "custom_relay" : "");
-    const title = _safePublicText(e.display_name || e.report_id);
-    const model = _safePublicText(e.model || e.report_id);
+    const channelLabel = kind === "relay" ? _safePublicText(e.relay_channel_label || "中转槽位") : "";
+    const title = _safePublicText(e.display_name || e.model || "模型槽位");
+    const model = _safePublicText(e.model || "");
     const badge = _safePublicText(e.badge_label || (ok ? `${kind} · PASS` : `${kind} · FAIL`));
     const sum = _safePublicText(e.board_summary || "");
-    const tip = `${e.report_id} | ${srcText}${channelHint ? ` | ${channelHint}` : ""} | ${model} | ${sum}`;
+    const verRaw = _safePublicText(e.pinbridge_version || "");
+    const shaRaw = _safePublicText(e.git_sha || "");
+    const verMarker = verRaw ? `v${verRaw}${shaRaw ? ` · ${shaRaw}` : ""}` : (shaRaw || "");
+    const failReason = !ok ? _safePublicText(e.failure_reason || "") : "";
+    const tipParts = [title, channelLabel, srcText, model, verMarker, sum, failReason ? `失败原因：${failReason}` : ""].filter(Boolean);
     return `
-      <div class="eval-card ${cls}${isHero ? " hero" : ""}" data-report-id="${escapeHtml(e.report_id)}" title="${escapeHtml(tip)}">
+      <div class="eval-card ${cls}" data-report-id="${escapeHtml(e.report_id)}" title="${escapeHtml(tipParts.join(" | "))}">
         <div class="eval-card-top">
           <span class="eval-card-name">${escapeHtml(title)}</span>
           <span class="eval-badge ${cls}">${escapeHtml(badge)}</span>
         </div>
         <div class="eval-card-meta">
           <span class="eval-card-model">${escapeHtml(model)}</span>
-          <span class="eval-card-src">${escapeHtml(srcText)}</span>
+          ${verMarker ? `<span class="eval-card-ver">${escapeHtml(verMarker)}</span>` : `<span class="eval-card-src">${escapeHtml(srcText)}</span>`}
         </div>
-        <div class="eval-card-sum">${escapeHtml(sum)}${channelHint ? ` · ${escapeHtml(channelHint)}` : ""}</div>
+        ${kind === "relay"
+          ? `<div class="eval-card-channel">${escapeHtml(channelLabel)} · ${escapeHtml(srcText)}</div>`
+          : `<div class="eval-card-channel" style="color:#1b625e;">独立官方端点 · ${escapeHtml(srcText)}</div>`}
+        <div class="eval-card-sum">${escapeHtml(sum)}</div>
+        ${failReason ? `<div class="eval-card-fail-reason">原因：${escapeHtml(failReason)}</div>` : ""}
       </div>
     `;
   };
@@ -2514,19 +2585,20 @@ function renderEvalStatus(evalStatus) {
   const officials = Array.isArray(evalStatus.official_entries) ? evalStatus.official_entries : [];
   const legacies = Array.isArray(evalStatus.legacy_entries) ? evalStatus.legacy_entries : [];
 
-  if (relayCount) relayCount.textContent = `${Number(c.relay_passed || 0)}/${relays.length} PASS`;
   if (officialCount) officialCount.textContent = `${Number(c.official_passed || 0)}/${officials.length} PASS`;
-  if (legacyCount) legacyCount.textContent = `${legacies.length} 项`;
+  if (officialSubtitle) officialSubtitle.textContent = `已测 ${officials.length} 家独立官方 API · v0.4 严苛闭环`;
+  if (relayCount) relayCount.textContent = `${Number(c.relay_passed || 0)}/${relays.length} PASS`;
+  if (legacySummaryText) legacySummaryText.textContent = `早期连通记录（v0.1 · ${legacies.length} 项 · 仅早期连通，无闭环验证）`;
 
-  relayGrid.innerHTML = relays.length
-    ? relays.map(e => renderCard(e, "relay")).join("")
-    : '<div style="font-size:11px;color:var(--text-2);grid-column:1/-1;">暂无 source=relay 评测记录</div>';
   officialGrid.innerHTML = officials.length
     ? officials.map(e => renderCard(e, "official")).join("")
     : '<div style="font-size:11px;color:var(--text-2);grid-column:1/-1;">暂无 source=official 评测记录</div>';
+  relayGrid.innerHTML = relays.length
+    ? relays.map(e => renderCard(e, "relay")).join("")
+    : '<div style="font-size:11px;color:var(--text-2);grid-column:1/-1;">暂无 source=relay 评测记录</div>';
   legacyList.innerHTML = legacies.map(e => {
-    const label = _safePublicText(e.display_name || e.report_id);
-    const tip = `${e.report_id} | ${_safePublicText(e.badge_label || "v0.1 早期连通")} | ${_safePublicText(e.model || "")}`;
+    const label = _safePublicText(e.display_name || e.model || "历史记录");
+    const tip = `${label} | ${_safePublicText(e.badge_label || "v0.1 早期连通")} | ${_safePublicText(e.model || "")}`;
     return `<span class="eval-legacy-pill" data-report-id="${escapeHtml(e.report_id)}" title="${escapeHtml(tip)}">${escapeHtml(label)} · v0.1</span>`;
   }).join("");
 }

@@ -561,6 +561,7 @@ def design_lab() -> str:
 _EVAL_DISPLAY_NAMES: dict[str, str] = {
     "custom_relay_grok_4_7": "Grok 4.7",
     "custom_relay_claude": "Claude",
+    "custom_relay_gpt": "GPT",
     "tokenhub_deepseek_v41_flash": "DeepSeek V4.1 Flash",
     "tokenhub_deepseek_v4_pro": "DeepSeek V4 Pro",
     "tokenhub_glm_54": "GLM 5.4",
@@ -578,6 +579,109 @@ _EVAL_DISPLAY_NAMES: dict[str, str] = {
     "moonshot": "月之暗面（Kimi）",
     "openai": "OpenAI（GPT）",
 }
+
+_NEUTRAL_RELAY_LABELS: dict[str, str] = {
+    "channel_a": "第三方中转通道 A",
+    "channel_b": "第三方中转通道 B",
+    "channel_c": "第三方中转通道 C",
+    "relay_slot": "中转槽位",
+}
+
+
+def _neutral_relay_channel(report_id: str, category: str) -> tuple[str, str]:
+    """Map internal relay report prefixes to deterministic neutral public channel labels."""
+    if category != "relay":
+        return "", ""
+    if report_id.startswith("custom_relay"):
+        return "channel_a", _NEUTRAL_RELAY_LABELS["channel_a"]
+    if report_id.startswith("tokenhub_"):
+        return "channel_b", _NEUTRAL_RELAY_LABELS["channel_b"]
+    return "channel_c", _NEUTRAL_RELAY_LABELS["channel_c"]
+
+
+def _neutralize_channel_slugs(text: str, channel_label: str) -> str:
+    """Replace internal relay slug strings (tokenhub / custom_relay) with neutral public labels."""
+    if not text:
+        return ""
+    s = str(text)
+    fallback = channel_label or _NEUTRAL_RELAY_LABELS["relay_slot"]
+    s = re.sub(r"tokenhub\s+relay", fallback, s, flags=re.IGNORECASE)
+    s = re.sub(r"custom_relay", fallback, s, flags=re.IGNORECASE)
+    s = re.sub(r"tokenhub", fallback, s, flags=re.IGNORECASE)
+    return s
+
+
+def _extract_eval_failure_reason(
+    raw: dict[str, Any],
+    all_pass: bool,
+    cases_passed: int,
+    cases_total: int,
+    react_passed: int,
+    react_total: int,
+    da_passed: int,
+    da_total: int,
+    da_skipped: bool,
+    redact_hosts: set[str],
+) -> str:
+    """Extract a concise, honest, non-secret failure reason from a FAIL result.json record."""
+    if all_pass:
+        return ""
+    cases = raw.get("cases") if isinstance(raw.get("cases"), list) else []
+    ag = raw.get("agent_tool_calling_eval") if isinstance(raw.get("agent_tool_calling_eval"), dict) else {}
+    da = raw.get("deep_audit_eval") if isinstance(raw.get("deep_audit_eval"), dict) else {}
+
+    err_blob = " ".join(
+        [
+            str(ag.get("error") or ""),
+            str(da.get("error") or ""),
+            *[str(c.get("llm_error") or "") for c in cases if isinstance(c, dict)],
+        ]
+    ).lower()
+
+    if ag.get("mode") == "skipped_provider_unavailable" or da_skipped:
+        if "429" in err_blob or "too many requests" in err_blob or "rate limit" in err_blob:
+            return "上游限流 (HTTP 429)，探针已跳过"
+        if "503" in err_blob or "no_healthy_account" in err_blob:
+            return "上游端点不可用 (HTTP 503)，探针已跳过"
+        if "401" in err_blob or "403" in err_blob:
+            return "上游鉴权失败，探针已跳过"
+        if "timeout" in err_blob or "timed out" in err_blob:
+            return "上游响应超时，探针已跳过"
+        return "上游端点不可用，探针已跳过"
+
+    reasons: list[str] = []
+    if cases_total > 0 and cases_passed < cases_total:
+        if "429" in err_blob:
+            reasons.append(f"案例受限流影响 ({cases_passed}/{cases_total})")
+        elif "503" in err_blob:
+            reasons.append(f"案例端点 503 ({cases_passed}/{cases_total})")
+        else:
+            reasons.append(f"案例未全过 ({cases_passed}/{cases_total})")
+
+    if react_total > 0 and react_passed < react_total:
+        actions = ag.get("actions") if isinstance(ag.get("actions"), list) else []
+        retries = sum(1 for a in actions if a == "format_retry")
+        if retries >= 3:
+            reasons.append(f"ReAct 未闭环 ({react_passed}/{react_total} · 格式重试)")
+        else:
+            reasons.append(f"ReAct 未闭环 ({react_passed}/{react_total})")
+
+    if da_total > 0 and da_passed == 0:
+        da_err = _sanitize_report_value(str(da.get("error") or "").strip(), redact_hosts)
+        if "json" in da_err.lower():
+            reasons.append("深审未返回有效 JSON")
+        elif (
+            "incomplete chunked read" in da_err.lower()
+            or "peer closed connection" in da_err.lower()
+            or "server disconnected" in da_err.lower()
+        ):
+            reasons.append("深审上游连接中断 (chunked EOF)")
+        elif da_err:
+            reasons.append(f"深审失败：{da_err[:36]}")
+        else:
+            reasons.append("深审未通过")
+
+    return "；".join(reasons) if reasons else "未通过严格闭环验收"
 
 
 def _collect_private_provider_hosts(raw_providers: list[dict[str, Any]] | None = None) -> set[str]:
@@ -619,10 +723,12 @@ def _friendly_eval_display_name(report_id: str, vendor: str, model: str, categor
             return "Claude"
         if "grok" in m_low or "grok" in r_low:
             return "Grok 4.7" if ("4.7" in m_low or "4_7" in r_low) else "Grok"
-        return model or "Custom Relay"
+        if "gpt" in m_low or "gpt" in r_low:
+            return "GPT"
+        return model or "中转槽位"
     if report_id.startswith("tokenhub_"):
-        return model or report_id.removeprefix("tokenhub_")
-    return vendor or model or report_id
+        return model or "中转槽位"
+    return vendor or model or "中转槽位"
 
 
 def load_eval_reports_status(reports_dir: Path | None = None) -> dict[str, Any]:
@@ -699,24 +805,33 @@ def load_eval_reports_status(reports_dir: Path | None = None) -> dict[str, Any]:
             else:
                 board_summary = f"{cases_passed}/{cases_total}案例 · v0.1连通(无闭环)"
 
-            if report_id.startswith("custom_relay"):
-                relay_channel = "custom_relay"
-            elif report_id.startswith("tokenhub_"):
-                relay_channel = "tokenhub"
-            elif category == "relay":
-                relay_channel = "relay"
-            else:
-                relay_channel = ""
+            relay_channel, relay_channel_label = _neutral_relay_channel(report_id, category)
+            safe_vendor = _neutralize_channel_slugs(vendor, relay_channel_label)
+            display_name = _friendly_eval_display_name(report_id, safe_vendor, model, category)
+            failure_reason = _extract_eval_failure_reason(
+                raw=raw,
+                all_pass=all_pass,
+                cases_passed=cases_passed,
+                cases_total=cases_total,
+                react_passed=react_passed,
+                react_total=react_total,
+                da_passed=da_passed,
+                da_total=da_total,
+                da_skipped=da_skipped,
+                redact_hosts=redact_hosts,
+            )
+            failure_reason = _neutralize_channel_slugs(failure_reason, relay_channel_label)
 
             entry = {
                 "report_id": report_id,
                 "provider_id": pid,
-                "display_name": _friendly_eval_display_name(report_id, vendor, model, category),
-                "vendor": vendor,
+                "display_name": display_name,
+                "vendor": safe_vendor,
                 "model": model,
                 "category": category,
                 "source": source,
                 "relay_channel": relay_channel,
+                "relay_channel_label": relay_channel_label,
                 "endpoint_type": str(raw.get("endpoint_type") or ""),
                 "pinbridge_version": ver or "0.1.0",
                 "git_sha": str(raw.get("git_sha") or ""),
@@ -733,6 +848,7 @@ def load_eval_reports_status(reports_dir: Path | None = None) -> dict[str, Any]:
                 "boards_passed": boards_passed,
                 "boards_total": boards_total,
                 "board_summary": board_summary,
+                "failure_reason": failure_reason,
             }
             if category == "official":
                 official_entries.append(entry)
@@ -742,12 +858,14 @@ def load_eval_reports_status(reports_dir: Path | None = None) -> dict[str, Any]:
                 legacy_entries.append(entry)
 
     official_entries.sort(key=lambda x: (0 if x["all_pass"] else 1, x["report_id"]))
-    hero_order = {"custom_relay_grok_4_7": 0, "custom_relay_claude": 1}
+    channel_rank = {"channel_a": 0, "channel_b": 1, "channel_c": 2}
+    slot_rank = {"custom_relay_grok_4_7": 0, "custom_relay_claude": 1, "custom_relay_gpt": 2}
     relay_entries.sort(
         key=lambda x: (
-            hero_order.get(x["report_id"], 2 if x["report_id"].startswith("custom_relay") else 3),
             0 if x["all_pass"] else 1,
-            0 if x["report_id"].startswith("tokenhub_") else 1,
+            channel_rank.get(x["relay_channel"], 3),
+            slot_rank.get(x["report_id"], 9),
+            x["display_name"],
             x["report_id"],
         )
     )

@@ -38,28 +38,57 @@ def test_studio_overview_and_eval_status_surface_all_relay_reports_without_leaks
     assert disk_report_ids == api_report_ids
     assert eval_status["counts"]["total_reports"] == len(disk_report_ids)
 
-    # All custom_relay_* and tokenhub_* entries must be classified as source=relay.
+    # All custom_relay_* and tokenhub_* entries must be classified as source=relay with neutral labels.
     relay_by_id = {e["report_id"]: e for e in eval_status["relay_entries"]}
     assert "custom_relay_grok_4_7" in relay_by_id
     assert "custom_relay_claude" in relay_by_id
+    assert "custom_relay_gpt" in relay_by_id
     assert relay_by_id["custom_relay_grok_4_7"]["display_name"] == "Grok 4.7"
     assert relay_by_id["custom_relay_grok_4_7"]["source"] == "relay"
     assert relay_by_id["custom_relay_grok_4_7"]["all_pass"] is True
+    assert relay_by_id["custom_relay_grok_4_7"]["relay_channel_label"] == "第三方中转通道 A"
     assert relay_by_id["custom_relay_claude"]["display_name"] == "Claude"
     assert relay_by_id["custom_relay_claude"]["source"] == "relay"
     assert relay_by_id["custom_relay_claude"]["all_pass"] is True
+    assert relay_by_id["custom_relay_claude"]["relay_channel_label"] == "第三方中转通道 A"
+    assert relay_by_id["custom_relay_gpt"]["display_name"] == "GPT"
+    assert relay_by_id["custom_relay_gpt"]["source"] == "relay"
+    assert relay_by_id["custom_relay_gpt"]["relay_channel_label"] == "第三方中转通道 A"
 
     tokenhub_ids = {rid for rid in disk_report_ids if rid.startswith("tokenhub_")}
     assert tokenhub_ids
     assert tokenhub_ids.issubset(relay_by_id.keys())
     for rid in tokenhub_ids:
         assert relay_by_id[rid]["source"] == "relay"
-        assert relay_by_id[rid]["relay_channel"] == "tokenhub"
+        assert relay_by_id[rid]["relay_channel"] == "channel_b"
+        assert relay_by_id[rid]["relay_channel_label"] == "第三方中转通道 B"
+
+    # Rendered public labels & summaries must never expose raw internal channel slugs.
+    for entry in api_entries:
+        for field in (
+            "display_name",
+            "vendor",
+            "relay_channel",
+            "relay_channel_label",
+            "badge_label",
+            "board_summary",
+            "failure_reason",
+        ):
+            val = str(entry.get(field) or "").lower()
+            assert "tokenhub" not in val, f"raw tokenhub leaked in {entry['report_id']}.{field}: {val}"
+            assert "custom_relay" not in val, f"raw custom_relay leaked in {entry['report_id']}.{field}: {val}"
+
+    # Every FAIL relay card must expose an honest non-empty failure reason.
+    for entry in eval_status["relay_entries"]:
+        if not entry["all_pass"]:
+            assert entry.get("failure_reason"), f"FAIL relay card missing failure_reason: {entry['report_id']}"
 
     # Zero URLs, zero IPv4 addresses, zero private relay hosts in eval_status.
     eval_blob = json.dumps(eval_status, ensure_ascii=False)
     assert not _URL_RE.search(eval_blob), "eval_status must not expose URLs"
     assert not _IPV4_RE.search(eval_blob), "eval_status must not expose IPv4 addresses"
+    assert "api_key" not in eval_blob.lower(), "eval_status must not expose api_key"
+    assert "base_url" not in eval_blob.lower(), "eval_status must not expose base_url"
 
     # Non-official providers must never expose base_url or IPv4 addresses.
     for prov in overview["providers"]:
@@ -68,19 +97,47 @@ def test_studio_overview_and_eval_status_surface_all_relay_reports_without_leaks
     ov_providers_blob = json.dumps(overview["providers"], ensure_ascii=False)
     assert not _IPV4_RE.search(ov_providers_blob), "providers must not expose IPv4 addresses"
 
-    # Drawer HTML/JS must render eval badges and support ?drawer= deep linking.
+    # Drawer HTML/JS must place Official Main Board above Relay, drop hero class, fold v0.1,
+    # avoid raw internal channel slugs in rendered templates, and support ?drawer= deep linking.
     html = INDEX_HTML.read_text(encoding="utf-8")
     for token in (
         'id="evalStatusSection"',
         'id="evalSummaryBar"',
-        'id="evalRelayGrid"',
         'id="evalOfficialGrid"',
+        'id="evalOfficialSubtitle"',
+        'id="evalRelayGrid"',
+        'id="evalLegacyDetails"',
         'id="evalLegacyList"',
+        "已测 3 家独立官方 API · v0.4 严苛闭环",
+        "早期连通记录（v0.1 · 6 项 · 仅早期连通，无闭环验证）",
         "renderEvalStatus",
         "refreshEvalStatus",
         'qs.get("drawer")',
         "pass-relay",
         "fail-relay",
+        "pass-official",
         "source=",
     ):
         assert token in html, f"Missing Studio eval badge token: {token}"
+
+    assert html.index('id="evalOfficialGrid"') < html.index('id="evalRelayGrid"'), (
+        "Official Main Board must precede Relay section in HTML order"
+    )
+    assert html.index('id="evalRelayGrid"') < html.index('id="evalLegacyDetails"'), (
+        "Relay section must precede collapsed v0.1 legacy details"
+    )
+    assert ".eval-card.hero" not in html, "Oversized relay hero CSS must be removed"
+    assert '<details class="eval-legacy-details" id="evalLegacyDetails">' in html, (
+        "v0.1 legacy section must be default-collapsed (no open attribute)"
+    )
+    eval_section_start = html.index('id="evalStatusSection"')
+    eval_section_end = html.index('id="vendorGridSection"')
+    eval_section_html = html[eval_section_start:eval_section_end].lower()
+    assert "tokenhub" not in eval_section_html
+    assert "custom_relay" not in eval_section_html
+
+    render_fn_start = html.index("function renderEvalStatus(")
+    render_fn_end = html.index("async function refreshEvalStatus(")
+    render_fn_js = html[render_fn_start:render_fn_end].lower()
+    assert "tokenhub" not in render_fn_js
+    assert "custom_relay" not in render_fn_js
