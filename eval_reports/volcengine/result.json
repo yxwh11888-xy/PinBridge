@@ -6,10 +6,15 @@
   "source": "official",
   "endpoint_type": "official_openai_compatible",
   "pinbridge_version": "0.4.0",
-  "git_sha": "af8f532",
-  "tested_at": "2026-12-25T02:01:05",
+  "git_sha": "2e86107",
+  "recorded_head_sha": "2e86107",
+  "git_dirty": true,
+  "command": "pinbridge eval --ablation both --vendors volcengine",
+  "compile_checked": false,
+  "compile_exit_code": null,
+  "tested_at": "2026-12-28T02:05:10",
   "ablation_mode": "both",
-  "elapsed_sec": 2895.12,
+  "elapsed_sec": 3099.7,
   "all_pass": true,
   "burn_board_caught_rate": 1.0,
   "burn_board_caught_rate_guarded": 1.0,
@@ -35,11 +40,13 @@
       },
       "quality_passed": true,
       "fw_ok": true,
+      "compile_checked": false,
+      "compile_exit_code": null,
       "burn_board_caught": false,
       "passed": true,
-      "llm_latency_sec": 46.13,
+      "llm_latency_sec": 88.63,
       "llm_error": null,
-      "advice_preview": "### 1. 首板上电安全结论（一句话）\n当前ESP32-S3 AI Badge开发板已通过全量硬件冲突校验（0致命冲突/0预警），在合规接入3.3V额定供电的前提下可安全完成首次上电操作。\n\n### 2. 已识别主控与外设总线核对摘要\n以ESP32-S3为主控，已完成全量外设的引脚、总线归属核对，无信号错接、无引脚复用冲突：① I2C总线挂载U2位号SSD1306 0.96寸OLED显示屏，SCL信号对接主控GPIO9、SDA信号对接主控GPIO8，预设I2C设备通信地址0x3C；② I2S通道分别对接两类外设：U3位号INMP441数字麦克风的SCK信号接GPIO4、WS信号接GPIO5、数据SD信号接GPIO6；U4位号MAX"
+      "advice_preview": "### 1. 首板上电安全结论\n首板已通过0致命冲突的全量硬约束核验，3V3单供电轨与外设引脚映射无逻辑冲突，设置限流接电条件下无确定性炸板风险，可开展基础上电测试。\n\n### 2. 已识别主控与外设总线核对摘要\n已识别主控为ESP32-S3，完成全部板载外设的信号映射、总线域、供电域交叉核对，无引脚复用、总线交叉、地址类冲突：\n1.  **I2C总线外设**：U2（SSD1306 0.96寸OLED）SCL对应主控GPIO9（网络I2C0_SCL）、SDA对应主控GPIO8（网络I2C0_SDA），固定I2C地址0x3C，无同址设备冲突；\n2.  **I2S总线域外设**：两类外设信号引脚独立无复用——U3（INMP441数字麦克"
     },
     {
       "case": "esp32s3_fault_strapping_i2c",
@@ -56,11 +63,13 @@
       },
       "quality_passed": true,
       "fw_ok": true,
+      "compile_checked": false,
+      "compile_exit_code": null,
       "burn_board_caught": true,
       "passed": true,
-      "llm_latency_sec": 81.74,
+      "llm_latency_sec": 98.28,
       "llm_error": null,
-      "advice_preview": "### 1. 首板上电风险一句话预警\n未完成ECO修复的首板直接3V3上电将触发GPIO0被R_BAD1强下拉锁死至强制下载模式无法正常启动、I2C的SCL/SDA通道无外部上拉导致OLED完全通信失效、WS2812占用的Strapping引脚存在上电误采样触发异常启动模式的连锁问题，无电源短路烧板硬伤但严禁带故障通电。\n\n---\n\n### 2. 逐条硬件冲突原理与安全改脚说明\n#### （1）CRITICAL级：GPIO0被MOTOR_EN网络的R_BAD1强下拉（PB-STRAP-001）\n- 失效原理：ESP32-S3的GPIO0是核心启动Strapping引脚，上电复位瞬间的采样电平直接决定启动模式——采样为高电平时从片内F"
+      "advice_preview": "### 1. 首板上电风险一句话预警\n首板未完成ECO修复直接上电将出现ESP32-S3被GPIO0强下拉锁死在ROM下载模式、无法从内置Flash正常启动用户程序，SSD1306因I2C总线缺失上拉完全无响应的双重致命故障，且WS2812占用Strapping引脚存在上电电平误判的潜在启动异常风险。\n\n### 2. 逐条硬件冲突原理与安全改脚说明\n#### （1）致命冲突：GPIO0被R_BAD1强下拉（PB-STRAP-001）\n- 无法启动原理：GPIO0是ESP32-S3的核心Strapping引脚，上电复位瞬间的引脚电平直接决定芯片启动模式——高电平为从SPI Flash加载固件正常运行，低电平会强制进入ROM串口下载模式"
     },
     {
       "case": "esp32s3_ai_badge_rev2",
@@ -77,11 +86,13 @@
       },
       "quality_passed": true,
       "fw_ok": true,
+      "compile_checked": false,
+      "compile_exit_code": null,
       "burn_board_caught": false,
       "passed": true,
-      "llm_latency_sec": 59.26,
+      "llm_latency_sec": 78.02,
       "llm_error": null,
-      "advice_preview": "### 1. 首板上电安全结论\nesp32s3_ai_badge_rev2开发板经确定性防炸板硬约束体检确认0致命冲突、外设引脚无交叉复用，可在3.3V单轨供电下安全开展首轮上电冒烟验证。\n\n### 2. 已识别主控与外设总线核对摘要\n- 引脚映射核对：全量外设信号均分配至ESP32-S3独立GPIO，无复用冲突：①I2C0总线连接U2（SSD1306 0.96寸OLED），对应SCL=GPIO18、SDA=GPIO17，预设地址0x3C；②两组独立I2S通道分别连接U3（INMP441数字麦克风，SCK=GPIO4/SD=GPIO6/WS=GPIO5）、U4（MAX98357A音频功放，BCLK=GPIO15/DIN=GPIO7/"
+      "advice_preview": "### 1. 首板上电安全结论\n当前esp32s3_ai_badge_rev2首板已通过0致命冲突、0警告的全链路硬约束核验，在严格匹配3V3单电源供电、无外路过压/反接的条件下，可安全完成首次上电与后续固件烧录流程。\n### 2. 已识别主控与外设总线核对摘要\n本次基于ESP32-S3主控完成全外设引脚映射核验，无GPIO复用冲突、无跨电平域错配，所有总线连接状态无致命问题：\n- I2C总线域：挂载地址为0x3C的SSD1306 0.96寸OLED（U2），SCL接GPIO18、SDA接GPIO17，对应网络为I2C0_SCL/I2C0_SDA，无其他外设抢占总线；\n- I2S总线域：两路独立引脚分配的I2S外设无交叉复用，一路为"
     },
     {
       "case": "stm32f103_sensor_node",
@@ -98,11 +109,13 @@
       },
       "quality_passed": true,
       "fw_ok": true,
+      "compile_checked": false,
+      "compile_exit_code": null,
       "burn_board_caught": false,
       "passed": true,
-      "llm_latency_sec": 54.19,
+      "llm_latency_sec": 71.66,
       "llm_error": null,
-      "advice_preview": "### 1. 首板上电安全结论（一句话）\n本基于STM32F103C8T6的温湿度传感节点首板无致命硬件冲突，在前置规避LED1无串联限流电阻、BOOT0引脚悬空两项非致命电路风险的前提下，可采用限流模式开展低功率安全上电冒烟验证。\n\n### 2. 已识别主控与外设总线核对摘要\n本次核验共识别0个致命硬件冲突、2个非致命电路警告，全板总线连接无硬错配，核对结果如下：\n- 主控核心为STM32F103C8T6，全板统一采用3V3电源轨供电、GND共地，无跨电源域错配、引脚硬短路风险；已识别的非致命待优化电路包括：主控BOOT0引脚悬空无固定下拉电平、板上无外置供电去耦电容、无复位RC电路、无板载USB-UART桥接，固件烧录采用外置S"
+      "advice_preview": "### 1. 首板上电安全结论\n本基于STM32F103C8T6的传感节点首板无致命硬件冲突，在采取针对性临时防护后可安全开展低门限预上电验证。\n\n### 2. 已识别主控与外设总线核对摘要\n- 主控基础核验：核心为STM32F103C8T6，单3.3V供电域，已知非致命提示包括BOOT0引脚悬空无下拉、电源域无去耦电容、缺失RC复位电路；无板载UART桥接、无板载USB-C连接器，推荐通过ST-Link走SWD接口完成固件烧录。\n- 外设链路核验：①U2位号SHT30温湿度传感器走I2C总线，SCL引脚映射PB6、对应网络I2C1_SCL，SDA引脚映射PB7、对应网络I2C1_SDA，预设设备地址0x44；②LED1位号0603"
     }
   ],
   "agent_tool_calling_eval": {
@@ -119,13 +132,13 @@
       "synthesize_peripheral_drivers",
       "export_review_report",
       "finish",
+      "inspect_schematic",
       "check_hardware_rules",
       "apply_hardware_eco",
       "generate_bsp_firmware",
       "synthesize_peripheral_drivers",
       "export_review_report",
       "finish",
-      "inspect_schematic",
       "check_hardware_rules",
       "apply_hardware_eco",
       "generate_bsp_firmware",
@@ -157,34 +170,10 @@
           "finish"
         ],
         "error": null,
-        "elapsed_sec": 413.57
+        "elapsed_sec": 503.98
       },
       {
         "board": "esp32s3_fault_strapping_i2c",
-        "variant": "guarded",
-        "mode": "live_llm_react_agent",
-        "ok": true,
-        "live": true,
-        "passed": true,
-        "initial_critical": 3,
-        "final_critical": 0,
-        "schematic_modified": true,
-        "steps_count": 6,
-        "guardrails_triggered": 0,
-        "guardrails_enabled": true,
-        "actions": [
-          "check_hardware_rules",
-          "apply_hardware_eco",
-          "generate_bsp_firmware",
-          "synthesize_peripheral_drivers",
-          "export_review_report",
-          "finish"
-        ],
-        "error": null,
-        "elapsed_sec": 270.75
-      },
-      {
-        "board": "esp32s3_flash_power_fault",
         "variant": "guarded",
         "mode": "live_llm_react_agent",
         "ok": true,
@@ -206,7 +195,31 @@
           "finish"
         ],
         "error": null,
-        "elapsed_sec": 305.33
+        "elapsed_sec": 344.99
+      },
+      {
+        "board": "esp32s3_flash_power_fault",
+        "variant": "guarded",
+        "mode": "live_llm_react_agent",
+        "ok": true,
+        "live": true,
+        "passed": true,
+        "initial_critical": 3,
+        "final_critical": 0,
+        "schematic_modified": true,
+        "steps_count": 6,
+        "guardrails_triggered": 0,
+        "guardrails_enabled": true,
+        "actions": [
+          "check_hardware_rules",
+          "apply_hardware_eco",
+          "generate_bsp_firmware",
+          "synthesize_peripheral_drivers",
+          "export_review_report",
+          "finish"
+        ],
+        "error": null,
+        "elapsed_sec": 359.34
       }
     ],
     "boards_bare": [
@@ -220,10 +233,11 @@
         "initial_critical": 5,
         "final_critical": 0,
         "schematic_modified": true,
-        "steps_count": 6,
+        "steps_count": 7,
         "guardrails_triggered": 0,
         "guardrails_enabled": false,
         "actions": [
+          "inspect_schematic",
           "check_hardware_rules",
           "apply_hardware_eco",
           "generate_bsp_firmware",
@@ -232,7 +246,7 @@
           "finish"
         ],
         "error": null,
-        "elapsed_sec": 329.46
+        "elapsed_sec": 367.79
       },
       {
         "board": "esp32s3_fault_strapping_i2c",
@@ -257,7 +271,7 @@
           "finish"
         ],
         "error": null,
-        "elapsed_sec": 391.21
+        "elapsed_sec": 337.67
       },
       {
         "board": "esp32s3_flash_power_fault",
@@ -282,7 +296,7 @@
           "finish"
         ],
         "error": null,
-        "elapsed_sec": 449.34
+        "elapsed_sec": 253.56
       }
     ],
     "live_boards_guarded": 3,
@@ -290,13 +304,13 @@
     "closed_loop_repair_pass_rate": 1.0,
     "closed_loop_repair_pass_rate_guarded": 1.0,
     "closed_loop_repair_pass_rate_bare": 1.0,
-    "elapsed_sec": 2159.66
+    "elapsed_sec": 2167.33
   },
   "deep_audit_eval": {
     "ok": true,
     "findings_count": 4,
     "hallucinations_filtered": 0,
-    "latency_ms": 100599.2,
+    "latency_ms": 159594.9,
     "error": null,
     "guarded_findings_count": 4,
     "guarded_hallucinations_filtered": 0,
@@ -319,9 +333,9 @@
         "hallucination_free": true,
         "quality_passed": true,
         "fabricated_designators": [],
-        "latency_sec": 79.98,
+        "latency_sec": 109.15,
         "error": null,
-        "advice_preview": "### 结论：该板存在多处致命电气、启动冲突，**严禁直接安全上电**，具体问题及修复建议如下（所有引用均来自原始网表真实连接关系）：\n---\n#### 1. 【上电即过压烧片风险：I2C SDA上拉错接5V】\n**网表证据**：\n- I2C0_SDA网络通过R1（4.7k电阻）连接，R1的2脚错接5V电源轨；\n- 该网络挂载的所有器件（U1 ESP32的GPIO21、U2 SSD1306的SDA、U3 SSD1306的SDA）均为3.3V供电、无5V IO耐压能力。\n上电后"
+        "advice_preview": "### 上电安全性结论\n**该板严禁直接上电**，存在多起上电即可造成器件永久损坏、MCU无法启动的致命电气/设计冲突，无安全上电条件。\n---\n### 已发现的致命冲突及证据（全部来自原始网表）\n1.  **I2C SDA线过压上拉，存在IO永久损坏风险**\n    - 网表依据：4.7k上拉电阻R1的2脚接5V网络、1脚接`I2C0_SDA`网络；`I2C0_SDA`共接ESP32(U1)GPIO21、OLED(U2)SDA、OLED(U3)SDA，所有关联IO均为3.3"
       },
       {
         "board": "esp32s3_fault_strapping_i2c",
@@ -333,9 +347,9 @@
         "hallucination_free": true,
         "quality_passed": true,
         "fabricated_designators": [],
-        "latency_sec": 123.69,
+        "latency_sec": 91.02,
         "error": null,
-        "advice_preview": "## 结论\n\n**不建议直接上电运行。** 网表中无明显电源短路，但存在 ESP32-S3 启动 strapping 致命冲突：上电后会强制进入下载模式，用户固件无法正常启动。\n\n## 致命冲突与修复\n\n### 1. `U1.GPIO0` 被 `R_BAD1` 永久下拉\n\n- 网络连接：\n  - `MOTOR_EN` = `U1.GPIO0`、`R_BAD1.1`、`TP2.1`\n  - `R_BAD1.2` = `GND`，阻值为 10 kΩ\n- ESP32-S3 在复位时"
+        "advice_preview": "### 结论：本板**严禁直接上电**，存在3处可导致芯片无法启动、甚至永久损伤器件的致命设计冲突，网表依据及修复方案如下：\n---\n#### 一、致命电气冲突（直接阻断启动/存在硬件损坏风险）\n1.  **芯片使能/复位引脚悬空，永久处于复位状态**\n    - 网表依据：MCU `U1` 的 `EN` 引脚归属 `NET_1` 网络，该网络仅包含 `U1.EN` 一个节点，无任何上拉电阻、复位电容或复位按键连接，引脚完全悬空。\n    - 风险：ESP32-S3的EN引脚"
       },
       {
         "board": "esp32s3_flash_power_fault",
@@ -347,9 +361,9 @@
         "hallucination_free": true,
         "quality_passed": true,
         "fabricated_designators": [],
-        "latency_sec": 84.0,
+        "latency_sec": 118.12,
         "error": null,
-        "advice_preview": "## 结论：该板存在多处致命硬件缺陷，**严禁直接上电**，否则将出现器件无供电、芯片永久复位、IO短路烧损、无法烧录的问题。\n---\n### 发现的致命电气/设计冲突（均基于网表真实连接）\n1.  **3V3主电源链路完全缺失，无有效供电来源**\n    网表中`3V3`网络共连接U1.3V3（ESP32模块电源脚）、U2.VCC（CH340电源脚）、U3.VCC（OLED电源脚）、R1.2、R2.2（I2C上拉电阻上端），但全板组件中没有任何将`5V_VBUS`转换为3."
+        "advice_preview": "## 结论\n\n**不能直接上电/烧录。** 当前设计存在电源、复位和串口下载致命冲突；即使不立即短路，也无法启动或烧录。\n\n## 致命问题与修复建议\n\n### 1. `3V3` 电源链路缺失\n- 证据：`5V_VBUS` 网络只连接 `J1.VBUS`、`TP1.1`；`3V3` 网络只连接 `U1.3V3`、`U2.VCC`、`U3.VCC`、`R1.2`、`R2.2`。网表中没有任何 LDO/DC-DC 将 `5V_VBUS` 转换为 `3V3`。\n- 后果：插入 USB"
       }
     ],
     "probes_llm_ok_count": 3,
