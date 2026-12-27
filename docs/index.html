@@ -922,8 +922,8 @@
               <a class="btn-outline" href="#real-boards">16 板实测账本（12 仓库 JSON + 4 本地补充）</a>
             </div>
             <div style="margin-top:14px;font-size:12px;color:var(--ink-2);line-height:1.8;max-width:520px;">
-              <div>✓ 官方主榜 <strong>2/2 PASS</strong>（SiliconFlow + Volcengine · 同 SHA <code>af8f532</code> · <code>source=official</code>） · 🛡 Gate 1–4 消融 <strong>6 探针拦 5 幻觉</strong></div>
-              <div>✓ Relay 兼容性 <code>global:kimi-k3.2-flash</code> 全项 PASS（<code>source=relay</code> 非官方 API：1.0/1.0 · 1.0/1.0 · 487.85s 墙钟） · ⚡ 14 工具零 API MCP</div>
+              <div>✓ 官方主榜 <strong>3/3 PASS</strong>（<strong>3/10</strong> 目标 · 硅基流动 / 智谱 <code>fc4446b</code>，火山方舟 <code>af8f532</code> · <code>source=official</code>） · 🛡 Gate 1–4 消融 <strong>6 探针拦 5 幻觉</strong></div>
+              <div>✓ Relay 兼容性横评 <strong>9/14 PASS</strong>（<code>source=relay</code> 非官方 API，另榜公开；另有 <strong>6</strong> 份早期 <code>v0.1.0</code> 连通记录） · ⚡ 14 工具 MCP（确定性工具免 Key）</div>
             </div>
           </div>
 
@@ -1221,41 +1221,39 @@
 
         <div class="eco-grid">
           <div class="eco-card">
-            <h3 style="font-size:17px;font-weight:800;">官方 API + Gate 1–4 消融 + Relay 兼容性 + 零 API 14 工具 MCP</h3>
+            <h3 style="font-size:17px;font-weight:800;">官方 API（3/3 · 3/10 目标） + Gate 1–4 消融 + Relay（9/14） + 14 工具 MCP</h3>
             <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px;">
               <div style="background:var(--teal-soft);border:1px solid rgba(17,122,92,0.3);border-radius:10px;padding:12px 13px;">
-                <div class="mono" style="font-size:13px;font-weight:800;color:var(--teal);line-height:1.45;">✓ 官方独立 API 主榜 2/2 PASS</div>
-                <div style="font-size:11.5px;color:var(--ink-2);margin-top:5px;line-height:1.6;"><strong>SiliconFlow + Volcengine</strong> · 同 SHA <code>af8f532</code><br><code>source=official</code> · <code>official_openai_compatible</code><br>烧板 G/B <strong>1.00/1.00</strong> · 闭环 G/B <strong>1.00/1.00</strong> · 深审 3/4 项 · 421.51s / 2895.12s</div>
+                <div class="mono" style="font-size:13px;font-weight:800;color:var(--teal);line-height:1.45;">✓ 官方独立 API 主榜 3/3 PASS（3/10）</div>
+                <div style="font-size:11.5px;color:var(--ink-2);margin-top:5px;line-height:1.6;"><strong>SiliconFlow + Zhipu + Volcengine</strong><br>硅基流动/智谱 <code>fc4446b</code> · 火山方舟 <code>af8f532</code><br><code>source=official</code> · 耗时 867.26s / 222.05s / 2895.12s</div>
               </div>
               <div style="background:var(--teal-soft);border:1px solid rgba(17,122,92,0.3);border-radius:10px;padding:12px 13px;">
                 <div class="mono" style="font-size:13px;font-weight:800;color:var(--teal);line-height:1.45;">🛡 Gate 1–4 消融：6 探针拦 5 幻觉</div>
                 <div style="font-size:11.5px;color:var(--ink-2);margin-top:5px;line-height:1.6;">Gate 1–4 确定性消融全 PASS（Gate 4 拦 2 处幻影子系统），1 真实硬伤（<code>STM32F103C8T6</code> 无片内 DAC）保留 · 零 API 确定性可复现</div>
               </div>
               <div style="background:rgba(17,122,92,0.07);border:1px solid rgba(17,122,92,0.32);border-radius:10px;padding:12px 13px;">
-                <div class="mono" style="font-size:13px;font-weight:800;color:var(--teal);line-height:1.45;">✓ Kimi Relay 1/1 全项 PASS（source=relay）</div>
-                <div style="font-size:11.5px;color:var(--ink-2);margin-top:5px;line-height:1.6;"><code>global:kimi-k3.2-flash</code> · 同 SHA <code>1af9e8e</code><br>烧板 G/B <strong>1.0/1.0</strong> · 闭环 G/B <strong>1.0/1.0</strong> · <strong>487.85s</strong><br><span style="font-size:10.5px;color:var(--ink-3);">驱动墙钟 487.85s / result.json 487.36s · 共享中转 <code>relay_openai_compatible</code> 非官方 API · 本轮 5 槽位仅此 1 个全过（其余 4 槽位记录见下方折叠明细，不混入官方主榜）</span></div>
+                <div class="mono" style="font-size:13px;font-weight:800;color:var(--teal);line-height:1.45;">Relay 兼容性横评 9/14 PASS（source=relay）</div>
+                <div style="font-size:11.5px;color:var(--ink-2);margin-top:5px;line-height:1.6;">9 项 PASS · 5 项 FAIL（均如实标注原因）<br><span style="font-size:10.5px;color:var(--ink-3);">共享中转 <code>relay_openai_compatible</code> 非官方 API，严格排除在官方 3/10 计数之外。另归档 <strong>6</strong> 份早期 <code>v0.1.0</code> 连通记录（总计 23 份报告）。</span></div>
               </div>
               <div style="background:var(--teal-soft);border:1px solid rgba(17,122,92,0.3);border-radius:10px;padding:12px 13px;">
-                <div class="mono" style="font-size:13px;font-weight:800;color:var(--teal);line-height:1.45;">⚡ 零 API 14 工具 MCP</div>
-                <div style="font-size:11.5px;color:var(--ink-2);margin-top:5px;line-height:1.6;"><strong>14 工具 MCP + 三文档 Skill</strong>：解析 / 20 规则检查 / ECO / BSP / 反审等确定性工具免 LLM Key 直跑，复用本机 Antigravity / Claude Code / Cursor 算力</div>
+                <div class="mono" style="font-size:13px;font-weight:800;color:var(--teal);line-height:1.45;">⚡ 14 工具 MCP（确定性工具免 Key）</div>
+                <div style="font-size:11.5px;color:var(--ink-2);margin-top:5px;line-height:1.6;"><strong>发现 14 个工具 + 三文档 Skill</strong>：解析 / 20 规则检查 / ECO / BSP / 反审等确定性工具免 LLM Key 直跑，AI 深审与驱动合成按需调用模型</div>
               </div>
             </div>
-            <p style="font-size:12px;color:var(--ink-2);margin-top:10px;line-height:1.65;">小模型负责低成本拓扑推理，Gate 1–4 负责确定性网表真值核验。<strong style="color:var(--ink);">G5 诚实口径：</strong>立项要求同版本 ≥10 家独立官方 API 通过，当前官方主榜为 <strong>2/2（未达 ≥10 家）</strong>；中转站结果（<code>source=relay</code>）仅作多模型兼容性参考，严格排除在官方主榜之外。<code>all_pass</code> 须 4 案例质量 + 3 板 Guarded ReAct 闭环 + 有效结构化 AI 深审全部通过（Bare 消融仅作对照）。</p>
+            <p style="font-size:12px;color:var(--ink-2);margin-top:10px;line-height:1.65;">小模型负责低成本拓扑推理，Gate 1–4 负责确定性网表真值核验。<strong style="color:var(--ink);">G5 诚实口径：</strong>立项要求同冻结版本 ≥10 家独立官方 API 通过，当前官方主榜为 <strong>3/3 PASS（3/10 目标，尚差 7 家独立官方 API 与冻结 SHA 复测）</strong>；中转站结果（<code>source=relay</code>，<strong>9/14 PASS</strong>）仅作多模型兼容性参考，严格排除在官方主榜之外。</p>
 
             <details style="margin-top:12px;border:1px solid var(--line-strong);border-radius:8px;padding:9px 12px;background:var(--paper);">
-              <summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--ink-2);">点击展开历史连通与中转完整记录（官方 2 行 · 同 SHA Relay 5 行 · 历史归档 4 行 · v0.1.0 早期连通 6 行）</summary>
-              <div style="margin-top:10px;font-size:11.5px;font-weight:700;color:var(--ink-2);">① 官方独立 API 主榜（source=official，同 SHA <code>af8f532</code>，共 2 行）</div>
+              <summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--ink-2);">点击展开归档总览（官方 3/3 · Relay 9/14 · 早期 v0.1.0 连通 6 份，总计 23 份报告）</summary>
+              <div style="margin-top:10px;font-size:11.5px;font-weight:700;color:var(--ink-2);">① 官方独立 API 主榜（source=official，3/3 PASS · 3/10 目标）</div>
               <div class="vendor-grid mono" style="margin-top:5px;">
-                <div class="v-row"><span>SiliconFlow 官方 · <code>Qwen/Qwen2.5-7B-Instruct</code>（v0.4.0 @ <code>af8f532</code> · 421.51s）</span><span class="ok">✓ source=official PASS（1.00/1.00）</span></div>
-                <div class="v-row"><span>Volcengine 官方 · <code>doubao-seed-2-1-lite-260915</code>（v0.4.0 @ <code>af8f532</code> · 2895.12s）</span><span class="ok">✓ source=official PASS（1.00/1.00）</span></div>
+                <div class="v-row"><span>硅基流动（SiliconFlow 官方） · <code>Qwen/Qwen2.5-7B-Instruct</code>（v0.4.0 @ <code>fc4446b</code> · 867.26s）</span><span class="ok">✓ source=official PASS（发现 1 项 / 滤 1 幻觉）</span></div>
+                <div class="v-row"><span>智谱 AI（GLM 官方） · <code>glm-4-flash</code>（v0.4.0 @ <code>fc4446b</code> · 222.05s）</span><span class="ok">✓ source=official PASS（发现 3 项 / 滤 1 幻觉）</span></div>
+                <div class="v-row"><span>字节火山方舟（豆包官方） · <code>doubao-seed-2-1-lite-260915</code>（v0.4.0 @ <code>af8f532</code> · 2895.12s）</span><span class="ok">✓ source=official PASS（发现 4 项 / 滤 0 幻觉）</span></div>
               </div>
-              <div style="margin-top:10px;font-size:11.5px;font-weight:700;color:var(--ink-2);">② 本轮同 SHA <code>1af9e8e</code> Relay 横评全量明细（source=relay / relay_openai_compatible，不计入官方主榜；失败与未过项如实列出）</div>
+              <div style="margin-top:10px;font-size:11.5px;font-weight:700;color:var(--ink-2);">② Relay 多模型兼容性横评（source=relay，共 14 项：9 PASS / 5 FAIL，不计入官方主榜）</div>
               <div class="vendor-grid mono" style="margin-top:5px;">
-              <div class="v-row" style="grid-template-columns:1fr auto;gap:10px;align-items:flex-start;"><span>Kimi 槽位 · <code>global:kimi-k3.2-flash</code><br><span style="font-size:10.5px;font-weight:500;color:var(--ink-2);">烧板 G/B 1.00/1.00 · 闭环 G/B 1.00/1.00 · 深审 PASS（4 项/滤 0 幻觉）</span></span><span class="ok">✓ source=relay 全项 PASS（all_pass=true）· 487.36s</span></div>
-              <div class="v-row" style="grid-template-columns:1fr auto;gap:10px;align-items:flex-start;"><span>混元 HY4 Free 槽位 · <code>global:hy4flash-free</code><br><span style="font-size:10.5px;font-weight:500;color:var(--ink-2);">烧板 G/B 1.00/1.00 · 闭环 G/B 0.00/0.00（每板 5 次 format_retry 未 finish）· 深审 JSON 无效</span></span><span class="fail">source=relay FAIL（all_pass=false）· 528.29s</span></div>
-              <div class="v-row" style="grid-template-columns:1fr auto;gap:10px;align-items:flex-start;"><span>GLM 槽位 · <code>global:glm-5.4</code><br><span style="font-size:10.5px;font-weight:500;color:var(--ink-2);">Guarded 烧板 1.00 / Bare 探针 503 无样本（—）· 闭环 G/B 0.67/0.67（中途 503）· 深审 503 失败</span></span><span class="fail">source=relay FAIL（all_pass=false）· 2850.66s</span></div>
-              <div class="v-row" style="grid-template-columns:1fr auto;gap:10px;align-items:flex-start;"><span>DeepSeek 槽位 · <code>global:deepseek-v4.1-flash</code><br><span style="font-size:10.5px;font-weight:500;color:var(--ink-2);">4/4 案例探针 HTTP 429 限流，重型基准 skipped_provider_unavailable（指标 —）</span></span><span class="fail">source=relay FAIL（all_pass=false）· 136.24s</span></div>
-              <div class="v-row" style="grid-template-columns:1fr auto;gap:10px;align-items:flex-start;"><span>Qwen 槽位 · <code>global:qwen4-max</code><br><span style="font-size:10.5px;font-weight:500;color:var(--ink-2);">4/4 案例探针 HTTP 503 无可用上游，重型基准 skipped_provider_unavailable（指标 —）</span></span><span class="fail">source=relay FAIL（all_pass=false）· 11.97s</span></div>
+                <div class="v-row" style="grid-template-columns:1fr auto;gap:10px;align-items:flex-start;"><span>9 项通过：Claude · Gemini · Grok · Kimi（2 项） · DeepSeek（2 项） · GLM · 混元</span><span class="ok">✓ source=relay 9/14 PASS</span></div>
+                <div class="v-row" style="grid-template-columns:1fr auto;gap:10px;align-items:flex-start;"><span>5 项未通过：2 项 GPT 深审失败 · 2 项端点不可用跳过 · 1 项混元免费槽位闭环/深审失败</span><span class="fail">5/14 FAIL（明细见 eval_reports/summary.md）</span></div>
               </div>
               <div style="margin-top:10px;font-size:11.5px;font-weight:700;color:var(--ink-2);">③ 历史 Relay 归档（旧 SHA、source=relay，仅存档备查；其中旧混元 PASS* 为旧宽松口径、深审 JSON 无效）</div>
               <div class="vendor-grid mono" style="margin-top:5px;">

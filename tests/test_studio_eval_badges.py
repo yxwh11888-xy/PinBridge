@@ -7,6 +7,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from pinbridge.studio import app as studio_app
+from pinbridge.studio.app import _SESSION_CSRF_TOKEN as _PB_TEST_CSRF
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 INDEX_HTML = REPO_ROOT / "src" / "pinbridge" / "studio" / "index.html"
@@ -16,7 +17,7 @@ _IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 
 
 def test_studio_overview_and_eval_status_surface_all_relay_reports_without_leaks() -> None:
-    client = TestClient(studio_app.app)
+    client = TestClient(studio_app.app, headers={"X-PinBridge-Token": _PB_TEST_CSRF})
 
     r_eval = client.get("/api/eval/status")
     assert r_eval.status_code == 200
@@ -164,7 +165,7 @@ def test_post_api_eval_requires_confirm_overwrite(monkeypatch) -> None:
         return {"ok": True, "tested_vendors": 0, "passed_vendors": 0}
 
     monkeypatch.setattr(studio_app, "run_vendor_benchmark", _fake_bench)
-    client = TestClient(studio_app.app)
+    client = TestClient(studio_app.app, headers={"X-PinBridge-Token": _PB_TEST_CSRF})
 
     r_empty = client.post("/api/eval")
     assert r_empty.status_code == 400

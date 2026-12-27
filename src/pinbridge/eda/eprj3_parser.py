@@ -578,7 +578,8 @@ def parse_eprj3_project(project_dir: str | Path, registry: ChipRegistry | None =
         if eprj_files:
             index_file = eprj_files[0]
             index_data = json.loads(index_file.read_text(encoding="utf-8"))
-            project_name = index_data.get("name") or index_file.stem
+            raw_name = str(index_data.get("name") or index_file.stem)
+            project_name = re.sub(r"[\x00-\x1f\x7f]+", " ", raw_name).strip() or index_file.stem
         elif epru_files:
             p2_file = proj_path / "project2.json"
             if p2_file.is_file():

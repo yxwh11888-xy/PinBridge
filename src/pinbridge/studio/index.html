@@ -2207,8 +2207,49 @@ let state = {
 };
 
 function escapeHtml(s) {
-  return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
+
+// === Per-session CSRF header injection for all mutating same-origin requests ===
+const _PB_CSRF_TOKEN = (document.querySelector('meta[name="pinbridge-token"]')?.content || "");
+const _PB_ORIG_FETCH = window.fetch.bind(window);
+window.fetch = function(input, init) {
+  const opts = init ? { ...init } : {};
+  const method = String(opts.method || (input && input.method) || "GET").toUpperCase();
+  if (_PB_CSRF_TOKEN && method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
+    const hdrs = new Headers(opts.headers || (input && input.headers) || undefined);
+    if (!hdrs.has("X-PinBridge-Token")) {
+      hdrs.set("X-PinBridge-Token", _PB_CSRF_TOKEN);
+    }
+    opts.headers = hdrs;
+  }
+  return _PB_ORIG_FETCH(input, opts);
+};
+
+// === Delegated handlers replacing inline onclick string interpolation ===
+document.addEventListener("click", (ev) => {
+  const el = ev.target.closest("[data-pb-action]");
+  if (!el) return;
+  const act = el.getAttribute("data-pb-action");
+  if (act === "select-project") {
+    const p = el.getAttribute("data-project-path");
+    if (p) selectProject(p);
+  } else if (act === "apply-preset") {
+    applyFreePreset(
+      el.getAttribute("data-provider-id") || "",
+      el.getAttribute("data-base-url") || "",
+      el.getAttribute("data-model") || ""
+    );
+  } else if (act === "inspect-pcb") {
+    inspectPcbItem(
+      el.getAttribute("data-pcb-name") || "",
+      el.getAttribute("data-pcb-desc") || "",
+      el.getAttribute("data-pcb-x") || "",
+      el.getAttribute("data-pcb-y") || "",
+      el.getAttribute("data-pcb-layer") || ""
+    );
+  }
+});
 
 // === Live task lifecycle helpers (loading / stop / queue UX) ===
 function newJobId(prefix) {
@@ -2476,7 +2517,7 @@ function renderSidebarSuite(list) {
     const dotCls = ex.status === "fault" ? "err" : "ok";
     const activeCls = state.currentProject === ex.name ? "active" : "";
     return `
-      <div class="nav-item ${activeCls}" id="sb_${escapeHtml(ex.name)}" title="${escapeHtml(ex.tag + ' · ' + ex.desc)}" onclick="selectProject('${escapeHtml(ex.name)}')">
+      <div class="nav-item ${activeCls}" id="sb_${escapeHtml(ex.name)}" title="${escapeHtml(ex.tag + ' · ' + ex.desc)}" data-pb-action="select-project" data-project-path="${escapeHtml(ex.name)}">
         <div class="nav-left">
           <span class="sdot ${dotCls}"></span>
           <span class="nav-name">${escapeHtml(ex.title)}</span>
@@ -2505,12 +2546,12 @@ function renderSidebarDiscovered(d) {
   grp.style.display = "block";
   let html = "";
   sessions.forEach(s => {
-    const safePath = s.project_dir.replace(/\\/g, "/").replace(/'/g, "\\'");
-    html += `<div class="nav-item" title="${escapeHtml(s.project_dir)}" onclick="selectProject('${safePath}')"><div class="nav-left"><span class="sdot ok"></span><span class="nav-name">${escapeHtml(s.title)}</span></div><span class="nav-mcu">LIVE</span></div>`;
+    const safePath = String(s.project_dir || "").replace(/\\/g, "/");
+    html += `<div class="nav-item" title="${escapeHtml(s.project_dir)}" data-pb-action="select-project" data-project-path="${escapeHtml(safePath)}"><div class="nav-left"><span class="sdot ok"></span><span class="nav-name">${escapeHtml(s.title)}</span></div><span class="nav-mcu">LIVE</span></div>`;
   });
   locals.slice(0, 6).forEach(p => {
-    const safePath = p.path.replace(/\\/g, "/").replace(/'/g, "\\'");
-    html += `<div class="nav-item" title="${escapeHtml(p.path)}" onclick="selectProject('${safePath}')"><div class="nav-left"><span class="sdot warn"></span><span class="nav-name">${escapeHtml(p.name)}</span></div><span class="nav-mcu">${p.source === "imported" ? "ZIP" : "LOCAL"}</span></div>`;
+    const safePath = String(p.path || "").replace(/\\/g, "/");
+    html += `<div class="nav-item" title="${escapeHtml(p.path)}" data-pb-action="select-project" data-project-path="${escapeHtml(safePath)}"><div class="nav-left"><span class="sdot warn"></span><span class="nav-name">${escapeHtml(p.name)}</span></div><span class="nav-mcu">${p.source === "imported" ? "ZIP" : "LOCAL"}</span></div>`;
   });
   listEl.innerHTML = html;
 }
@@ -2636,7 +2677,7 @@ function renderVendors(providers) {
     const safeModel = _safePublicText(p.model);
     const srcTag = src === "official" ? "official" : (src === "relay" ? "relay" : "local");
     return `
-    <div class="vendor-card ${p.configured ? "ready" : ""}" style="cursor:pointer;" title="点击切换到该厂商槽位" onclick="applyFreePreset('${escapeHtml(p.id)}','${escapeHtml(src === "official" ? (p.base_url || "") : "")}','${escapeHtml(safeModel)}')">
+    <div class="vendor-card ${p.configured ? "ready" : ""}" style="cursor:pointer;" title="点击切换到该厂商槽位" data-pb-action="apply-preset" data-provider-id="${escapeHtml(p.id)}" data-base-url="${escapeHtml(src === "official" ? (p.base_url || "") : "")}" data-model="${escapeHtml(safeModel)}">
       <div style="display:flex;align-items:center;gap:6px;font-weight:700;min-width:0;">
         <span class="sdot ${p.configured ? "ok" : "warn"}" style="flex-shrink:0;"></span>
         <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(safeVendor)}</span>
@@ -3155,7 +3196,7 @@ function renderPcbSvg() {
     const layerLabel = isBot ? "Bottom" : "Top";
 
     svg += `
-      <g style="cursor:pointer"${op} onclick="inspectPcbItem('${safeDes}', '${safeDev}', ${c.pcb_x_mm}, ${c.pcb_y_mm}, '${layerLabel}')">
+      <g style="cursor:pointer"${op} data-pb-action="inspect-pcb" data-pcb-name="${safeDes}" data-pcb-desc="${safeDev}" data-pcb-x="${escapeHtml(c.pcb_x_mm)}" data-pcb-y="${escapeHtml(c.pcb_y_mm)}" data-pcb-layer="${escapeHtml(layerLabel)}">
         <title>${safeDes} (${safeDev}) · ${layerLabel} (${c.pcb_x_mm}, ${c.pcb_y_mm}) mm</title>
         <rect x="${(cx - w/2).toFixed(1)}" y="${(cy - h/2).toFixed(1)}" width="${w}" height="${h}" rx="${isRes ? 2.5 : 4.5}" fill="${fill}" stroke="${stroke}" stroke-width="${isMcu ? 1.7 : 1.05}"${dash}/>
       </g>
@@ -3205,7 +3246,7 @@ function renderPcbSvg() {
 
     const { tx, ty, moved } = placed;
     svg += `
-      <g style="cursor:pointer" onclick="inspectPcbItem('${safeDes}', '${safeDev}', ${c.pcb_x_mm}, ${c.pcb_y_mm}, '${layerLabel}')">
+      <g style="cursor:pointer" data-pb-action="inspect-pcb" data-pcb-name="${safeDes}" data-pcb-desc="${safeDev}" data-pcb-x="${escapeHtml(c.pcb_x_mm)}" data-pcb-y="${escapeHtml(c.pcb_y_mm)}" data-pcb-layer="${escapeHtml(layerLabel)}">
         <title>${safeDes} (${safeDev}) · ${layerLabel}</title>
         ${moved ? `<line x1="${cx.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="${isBot ? "#93c5fd" : "rgba(255,255,255,0.4)"}" stroke-width="0.7" stroke-dasharray="1.5,1.5"/>` : ""}
         <text x="${tx.toFixed(1)}" y="${(ty + (isMcu ? -2 : fontSize * 0.36)).toFixed(1)}" text-anchor="middle" fill="${textColor}" font-size="${fontSize}" font-weight="700" class="mono">${escapeHtml(txt)}</text>
@@ -3270,7 +3311,7 @@ function renderPcbSvg() {
       const safeDes = escapeHtml(tp.designator);
       const safeNet = escapeHtml(tp.net || "");
       svg += `
-        <g style="cursor:pointer" onclick="inspectPcbItem('${safeDes}', '${safeNet}', ${tp.x_mm}, ${tp.y_mm}, '${escapeHtml(tp.layer)}')">
+        <g style="cursor:pointer" data-pb-action="inspect-pcb" data-pcb-name="${safeDes}" data-pcb-desc="${safeNet}" data-pcb-x="${escapeHtml(tp.x_mm)}" data-pcb-y="${escapeHtml(tp.y_mm)}" data-pcb-layer="${escapeHtml(tp.layer)}">
           <title>${safeDes} · ${safeNet}</title>
           <line x1="${cx}" y1="${cy}" x2="${bx + lw/2}" y2="${by + lh/2}" stroke="${pcbBorder}" stroke-width="1" stroke-dasharray="2,2" opacity="0.8"/>
           <circle cx="${cx}" cy="${cy}" r="6.5" fill="rgba(207,160,55,0.24)" stroke="${pcbBorder}" stroke-width="1.2"/>
@@ -5213,6 +5254,8 @@ async function runAiAdvise() {
   }
 }
 
+let _evalRunning = false;
+
 function toggleEvalOverwriteConfirm(show) {
   const box = document.getElementById("evalOverwriteConfirmBox");
   if (box) box.style.display = show ? "block" : "none";
@@ -5220,28 +5263,42 @@ function toggleEvalOverwriteConfirm(show) {
 }
 
 async function runEvalBench(confirmed = false) {
+  if (_evalRunning) {
+    showToast("全量评测正在运行中，请勿重复提交");
+    return;
+  }
   if (!confirmed) {
     toggleEvalOverwriteConfirm(true);
     return;
   }
   const box = document.getElementById("evalOverwriteConfirmBox");
-  if (box) box.style.display = "none";
-  closeDrawer();
-  showDockTab("cli");
-  document.getElementById("cliViewer").textContent = "Running multi-vendor benchmark...";
-  const res = await fetch("/api/eval", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ confirm_overwrite: true }),
-  });
-  const data = await res.json();
-  document.getElementById("cliViewer").textContent = JSON.stringify(data, null, 2);
-  if (!res.ok) {
-    showToast(data.detail || "全量评测被拦截或失败");
-    return;
+  const confirmBtns = box ? Array.from(box.querySelectorAll("button")) : [];
+  _evalRunning = true;
+  confirmBtns.forEach(b => { b.disabled = true; });
+  try {
+    if (box) box.style.display = "none";
+    closeDrawer();
+    showDockTab("cli");
+    document.getElementById("cliViewer").textContent = "Running multi-vendor benchmark...";
+    const res = await fetch("/api/eval", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm_overwrite: true }),
+    });
+    const data = await res.json();
+    document.getElementById("cliViewer").textContent = JSON.stringify(data, null, 2);
+    if (!res.ok) {
+      showToast(data.detail || "全量评测被拦截或失败");
+      return;
+    }
+    refreshEvalStatus();
+    showToast(`评测完成：${data.passed_vendors}/${data.tested_vendors} 通过`);
+  } catch (err) {
+    showToast("全量评测请求失败或连接中断");
+  } finally {
+    _evalRunning = false;
+    confirmBtns.forEach(b => { b.disabled = false; });
   }
-  refreshEvalStatus();
-  showToast(`评测完成：${data.passed_vendors}/${data.tested_vendors} 通过`);
 }
 
 // === Local Import Modal ===

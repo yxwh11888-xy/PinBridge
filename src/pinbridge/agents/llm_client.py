@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import threading
@@ -39,19 +40,69 @@ _REASONING_MODEL_TOKENS = (
     "gpt-6",
 )
 
-_OFFICIAL_PROVIDER_HOSTS = {
-    "api.deepseek.com",
-    "dashscope.aliyuncs.com",
-    "open.bigmodel.cn",
-    "api.moonshot.cn",
-    "ark.cn-beijing.volces.com",
-    "api.hunyuan.cloud.tencent.com",
-    "api.x.ai",
-    "api.siliconflow.cn",
-    "generativelanguage.googleapis.com",
-    "api.openai.com",
-    "api.anthropic.com",
+_OFFICIAL_VENDOR_HOST_MAP: dict[str, set[str]] = {
+    "deepseek": {"api.deepseek.com"},
+    "dashscope": {"dashscope.aliyuncs.com"},
+    "zhipu": {"open.bigmodel.cn"},
+    "moonshot": {"api.moonshot.cn"},
+    "volcengine": {"ark.cn-beijing.volces.com"},
+    "hunyuan": {"api.hunyuan.cloud.tencent.com"},
+    "grok": {"api.x.ai"},
+    "siliconflow": {"api.siliconflow.cn"},
+    "google": {"generativelanguage.googleapis.com"},
+    "openai": {"api.openai.com"},
+    "anthropic": {"api.anthropic.com"},
 }
+
+_OFFICIAL_PROVIDER_HOSTS = {h for hs in _OFFICIAL_VENDOR_HOST_MAP.values() for h in hs}
+
+_METADATA_HOSTS = {"169.254.169.254", "metadata.google.internal", "metadata.goog"}
+
+
+def validate_endpoint_url(url: str, *, allow_local: bool = False) -> str:
+    """Validate an outbound LLM endpoint URL against scheme and SSRF rules."""
+    cleaned = (url or "").strip().rstrip("/")
+    if not cleaned:
+        raise ValueError("端点地址不能为空")
+    parsed = urlparse(cleaned)
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in ("http", "https"):
+        raise ValueError(f"不支持的端点协议：{scheme or 'empty'}（仅允许 http/https）")
+    host = (parsed.hostname or "").strip().lower()
+    if not host:
+        raise ValueError("端点地址缺少有效主机名")
+    if host in _METADATA_HOSTS:
+        raise ValueError("已拦截云元数据地址（SSRF 防护）")
+    is_loopback_name = host in ("localhost", "127.0.0.1", "::1")
+    ip_obj = None
+    try:
+        ip_obj = ipaddress.ip_address(host)
+    except ValueError:
+        ip_obj = None
+    if ip_obj is not None:
+        if ip_obj.is_link_local or ip_obj.is_multicast or ip_obj.is_unspecified:
+            raise ValueError("已拦截链路本地/保留地址（SSRF 防护）")
+        if (ip_obj.is_loopback or ip_obj.is_private) and not allow_local:
+            raise ValueError("自定义远端端点禁止指向本机或内网地址；本地模型请使用 ollama_local 槽位")
+    elif is_loopback_name and not allow_local:
+        raise ValueError("自定义远端端点禁止指向 localhost/loopback；本地模型请使用 ollama_local 槽位")
+    return cleaned
+
+
+def _is_verified_official_endpoint(base_url: str, provider_id: str | None = None) -> bool:
+    """True only if base_url is HTTPS and its host matches the specific vendor's verified official host."""
+    parsed = urlparse(base_url or "")
+    if (parsed.scheme or "").lower() != "https":
+        return False
+    host = (parsed.hostname or "").strip().lower()
+    if not host:
+        return False
+    if provider_id:
+        allowed = _OFFICIAL_VENDOR_HOST_MAP.get(provider_id.strip().lower())
+        if allowed is not None:
+            return host in allowed
+        return False
+    return host in _OFFICIAL_PROVIDER_HOSTS
 
 
 _REASONING_MIN_MAX_TOKENS = 16384
@@ -108,14 +159,20 @@ def _prepare_openai_messages(
     return [{"role": "user", "content": sys_block}, *out]
 
 
-def _infer_provider_source(base_url: str, p: dict[str, Any]) -> str:
+def _infer_provider_source(base_url: str, p: dict[str, Any], provider_id: str | None = None) -> str:
     explicit = str(p.get("source") or "").strip().lower()
-    if explicit in ("relay", "official", "local"):
-        return explicit
+    compliance = str(p.get("compliance") or "").strip().lower()
     host = (urlparse(base_url or "").hostname or "").lower()
-    if host in ("localhost", "127.0.0.1", "::1"):
+    if explicit == "relay" or compliance == "dev_only":
+        return "relay"
+    if compliance == "local_offline" or host in ("localhost", "127.0.0.1", "::1"):
         return "local"
-    if host in _OFFICIAL_PROVIDER_HOSTS:
+    # Official status MUST match the verified HTTPS host bound to this vendor ID.
+    if provider_id:
+        if _is_verified_official_endpoint(base_url, provider_id):
+            return "official"
+        return "relay" if host else "unknown"
+    if _is_verified_official_endpoint(base_url):
         return "official"
     return "relay" if host else "unknown"
 
@@ -154,6 +211,7 @@ def load_providers_config() -> dict[str, Any]:
 
 def save_relay_env(api_base: str, api_key: str, model: str) -> Path:
     """Save user's test relay settings strictly into local gitignored .env."""
+    safe_base = validate_endpoint_url(api_base, allow_local=False)
     root = get_project_root()
     env_path = root / ".env"
     existing_lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.is_file() else []
@@ -163,7 +221,7 @@ def save_relay_env(api_base: str, api_key: str, model: str) -> Path:
             k, v = ln.split("=", 1)
             kv[k.strip()] = v.strip()
     kv["PINBRIDGE_PROVIDER"] = "custom_relay"
-    kv["PINBRIDGE_API_BASE"] = api_base.strip().rstrip("/")
+    kv["PINBRIDGE_API_BASE"] = safe_base
     kv["PINBRIDGE_API_KEY"] = api_key.strip()
     kv["PINBRIDGE_MODEL"] = model.strip()
     out_lines = [f"{k}={v}" for k, v in kv.items()]
@@ -197,7 +255,9 @@ def save_vendor_key_env(
     if key_env:
         kv[key_env] = api_key.strip()
     if base_url_override and base_url_override.strip():
-        kv[f"PINBRIDGE_BASE_URL_{provider_id.upper()}"] = base_url_override.strip().rstrip("/")
+        allow_local = str(p.get("compliance") or "").strip().lower() == "local_offline"
+        safe_override = validate_endpoint_url(base_url_override, allow_local=allow_local)
+        kv[f"PINBRIDGE_BASE_URL_{provider_id.upper()}"] = safe_override
     if model_override and model_override.strip():
         kv[f"PINBRIDGE_MODEL_{provider_id.upper()}"] = model_override.strip()
     if set_as_default:
@@ -237,15 +297,13 @@ def _is_provider_entry_ready(key: str, p: dict[str, Any] | None) -> bool:
 
 
 def _pick_auto_provider_id(cfg: dict[str, Any]) -> str | None:
-    """Pick the first configured official vendor in YAML order (dev_only relay only as last resort)."""
-    candidates: list[tuple[int, str]] = []
+    """Pick the first configured non-dev_only vendor in YAML order. Never silently fall back to dev_only relay slots."""
     for key, p in (cfg.get("providers") or {}).items():
         if _is_provider_entry_ready(key, p):
-            compliance = str(p.get("compliance") or "unknown")
-            prio = 0 if compliance != "dev_only" else 1
-            candidates.append((prio, str(key)))
-    candidates.sort(key=lambda item: item[0])
-    return candidates[0][1] if candidates else None
+            compliance = str(p.get("compliance") or "unknown").strip().lower()
+            if compliance != "dev_only":
+                return str(key)
+    return None
 
 
 def list_provider_status() -> list[dict[str, Any]]:
@@ -257,7 +315,7 @@ def list_provider_status() -> list[dict[str, Any]]:
         model = _resolve_provider_model(key, p)
         has_key = True if not api_key_env else bool(os.getenv(api_key_env, "").strip())
         configured = bool(base_url) and has_key and bool(model)
-        source = _infer_provider_source(base_url, p)
+        source = _infer_provider_source(base_url, p, provider_id=key)
         items.append(
             {
                 "id": key,
@@ -566,7 +624,7 @@ def call_llm_hardware_advisor(
             headers = {"Content-Type": "application/json"}
             if api_key:
                 headers["Authorization"] = f"Bearer {api_key}"
-            source = _infer_provider_source(base_url, p)
+            source = _infer_provider_source(base_url, p, provider_id=pid)
             body = {
                 "model": model,
                 "temperature": 0.2,
@@ -672,7 +730,7 @@ def call_llm_raw_chat(
     if not _provider_ready(pid, p):
         if not explicit_provider and allow_fallback:
             for st in list_provider_status():
-                if st["configured"] and st["id"] != "ollama":
+                if st["configured"] and st["id"] != "ollama" and st.get("compliance") != "dev_only":
                     pid = st["id"]
                     p = (cfg.get("providers") or {}).get(pid)
                     break
@@ -690,6 +748,11 @@ def call_llm_raw_chat(
     model = _resolve_provider_model(pid, p)
     if not base_url or not model or (p.get("api_key_env") and not api_key):
         return {"ok": False, "error": f"厂商 {pid} 未配置 API Key", "provider_id": pid, "model": model}
+    try:
+        allow_local = str(p.get("compliance") or "").strip().lower() == "local_offline"
+        base_url = validate_endpoint_url(base_url, allow_local=allow_local)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc), "provider_id": pid, "model": model}
 
     def _adjust_400(body_: dict[str, Any], resp_text_: str) -> bool:
         if "temperature" in body_:
@@ -742,7 +805,7 @@ def call_llm_raw_chat(
             if api_key:
                 headers["Authorization"] = f"Bearer {api_key}"
             use_stream = _is_reasoning_model(model)
-            source = _infer_provider_source(base_url, p)
+            source = _infer_provider_source(base_url, p, provider_id=pid)
             prepared_messages = _prepare_openai_messages(messages, model, source)
             body = {"model": model, "messages": prepared_messages, "max_tokens": effective_max_tokens, "temperature": temperature}
             if _is_reasoning_model(model):

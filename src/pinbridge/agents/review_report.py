@@ -57,6 +57,18 @@ def _fix_summary(c: Any) -> str:
     return "需在原理图中调整对应连线或器件选型后复验。"
 
 
+def _safe_script_json(value: Any) -> str:
+    """Serialize value as JSON safe for embedding directly inside a <script> block."""
+    raw = json.dumps(value, ensure_ascii=False)
+    return (
+        raw.replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
 def generate_pre_tapeout_html_report(
     ir: SemanticNetlistIR,
     check: CheckReport,
@@ -64,6 +76,7 @@ def generate_pre_tapeout_html_report(
     ai_summary_md: str | None = None,
     ai_meta: dict[str, Any] | None = None,
     project_path: str | None = None,
+    csrf_token: str = "",
 ) -> str:
     """Generate a clean, restrained, print-ready A4 engineering sign-off report (zero CDN, zero emoji clutter)."""
     esc = html.escape
@@ -71,7 +84,8 @@ def generate_pre_tapeout_html_report(
     logo_svg = _load_logo_svg()
     sz_str = f"{ir.pcb_board_size_mm[0]} × {ir.pcb_board_size_mm[1]} mm" if ir.pcb_board_size_mm else "未检出 PCB 尺寸"
     proj_ref = project_path or ir.project_path or ir.project_name
-    proj_ref_js = json.dumps(proj_ref, ensure_ascii=False)
+    proj_ref_js = _safe_script_json(proj_ref)
+    csrf_meta = f'<meta name="pinbridge-token" content="{esc(csrf_token)}">' if csrf_token else ""
 
     crit_conflicts = [c for c in check.conflicts if c.severity == "CRITICAL"]
     auto_fixable_cnt = sum(1 for c in crit_conflicts if c.suggested_eco is not None)
@@ -198,20 +212,22 @@ def generate_pre_tapeout_html_report(
 
     if can_auto_fix:
         action_bar_html = """
-        <button class="act-btn act-primary" id="btnAutoFix" onclick="runReportAutoFix()">执行 ECO 原理图修复</button>
-        <button class="act-btn act-soft" id="btnAiExplain" onclick="runReportAiExplain()">生成 AI 工程评审</button>
+        <button class="act-btn act-primary" id="btnAutoFix" data-report-action="auto-fix">执行 ECO 原理图修复</button>
+        <button class="act-btn act-soft" id="btnAiExplain" data-report-action="ai-explain">生成 AI 工程评审</button>
         """
     else:
         action_bar_html = """
-        <button class="act-btn act-primary" onclick="downloadReportFw()">导出可编译固件 ZIP</button>
-        <button class="act-btn act-soft" onclick="downloadReportSch()">导出原理图工程 (.eprj3)</button>
-        <button class="act-btn act-soft" id="btnAiExplain" onclick="runReportAiExplain()">生成 AI 工程评审</button>
+        <button class="act-btn act-primary" data-report-action="dl-fw">导出可编译固件 ZIP</button>
+        <button class="act-btn act-soft" data-report-action="dl-sch">导出原理图工程 (.eprj3)</button>
+        <button class="act-btn act-soft" id="btnAiExplain" data-report-action="ai-explain">生成 AI 工程评审</button>
         """
 
     return f"""<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'" />
+  {csrf_meta}
   <title>PinBridge 软硬协同签核报告 — {esc(ir.project_name)}</title>
   <style>
     * {{ box-sizing: border-box; margin: 0; padding: 0; }}
@@ -408,8 +424,8 @@ def generate_pre_tapeout_html_report(
   <div class="toolbar">
     <span style="color:#4f6664;font-size:12px;">PinBridge 软硬协同签核报告 · {esc(ir.project_name)}</span>
     <div style="display:flex;gap:8px;">
-      <button class="act-btn act-soft" onclick="window.location.href='/'">返回工作台</button>
-      <button class="act-btn act-primary" onclick="window.print()">打印 / 导出 PDF</button>
+      <button class="act-btn act-soft" data-report-action="back-home">返回工作台</button>
+      <button class="act-btn act-primary" data-report-action="print">打印 / 导出 PDF</button>
     </div>
   </div>
 
@@ -473,6 +489,23 @@ def generate_pre_tapeout_html_report(
 
   <script>
     let CURRENT_PROJECT = {proj_ref_js};
+    const PINBRIDGE_TOKEN = (document.querySelector('meta[name="pinbridge-token"]')?.content || "");
+    function pbHeaders() {{
+      const h = {{ "Content-Type": "application/json" }};
+      if (PINBRIDGE_TOKEN) h["X-PinBridge-Token"] = PINBRIDGE_TOKEN;
+      return h;
+    }}
+    document.addEventListener("click", (ev) => {{
+      const btn = ev.target.closest("[data-report-action]");
+      if (!btn) return;
+      const act = btn.getAttribute("data-report-action");
+      if (act === "back-home") window.location.href = "/";
+      else if (act === "print") window.print();
+      else if (act === "auto-fix") runReportAutoFix();
+      else if (act === "ai-explain") runReportAiExplain();
+      else if (act === "dl-fw") downloadReportFw();
+      else if (act === "dl-sch") downloadReportSch();
+    }});
 
     function escapeHtml(s) {{
       return String(s || "").replace(/[&<>"']/g, c => ({{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}}[c]));
@@ -497,7 +530,7 @@ def generate_pre_tapeout_html_report(
       try {{
         const res = await fetch("/api/ai-advise", {{
           method: "POST",
-          headers: {{ "Content-Type": "application/json" }},
+          headers: pbHeaders(),
           body: JSON.stringify({{ project_path: CURRENT_PROJECT }}),
         }});
         const d = await res.json();
@@ -521,7 +554,7 @@ def generate_pre_tapeout_html_report(
       try {{
         const res = await fetch("/api/fix", {{
           method: "POST",
-          headers: {{ "Content-Type": "application/json" }},
+          headers: pbHeaders(),
           body: JSON.stringify({{ project_path: CURRENT_PROJECT, prefer_live_cli: true }}),
         }});
         const d = await res.json();
@@ -553,7 +586,7 @@ def generate_pre_tapeout_html_report(
     async function downloadReportFw() {{
       const res = await fetch("/api/build/download-zip", {{
         method: "POST",
-        headers: {{ "Content-Type": "application/json" }},
+        headers: pbHeaders(),
         body: JSON.stringify({{ project_path: CURRENT_PROJECT }}),
       }});
       if (!res.ok) {{ alert("请先修复原理图冲突后再导出固件"); return; }}
@@ -569,7 +602,7 @@ def generate_pre_tapeout_html_report(
     async function downloadReportSch() {{
       const res = await fetch("/api/projects/download-eprj3-zip", {{
         method: "POST",
-        headers: {{ "Content-Type": "application/json" }},
+        headers: pbHeaders(),
         body: JSON.stringify({{ project_path: CURRENT_PROJECT }}),
       }});
       if (!res.ok) {{ alert("当前工程不是可导出的 .eprj3 目录"); return; }}

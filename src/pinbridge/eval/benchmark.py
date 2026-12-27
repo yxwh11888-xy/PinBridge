@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import contextlib
 import json
+import os
 import re
 import subprocess
+import tempfile
 import time
+from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -50,6 +54,67 @@ def _current_git_sha() -> str:
         return r.stdout.strip() or "unknown"
     except (OSError, subprocess.SubprocessError):
         return "unknown"
+
+
+def _current_git_dirty() -> bool | None:
+    try:
+        r = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=get_project_root(),
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        if r.returncode != 0:
+            return None
+        return bool(r.stdout.strip())
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+class EvalRunBusyError(RuntimeError):
+    """Raised when another CLI or Studio eval run already holds the cross-caller lock."""
+
+
+def _atomic_write_text(path: Path, text: str, *, validate_json: bool = False) -> None:
+    """Write text atomically via a temp file in the same directory, verifying JSON integrity when requested."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if validate_json:
+        json.loads(text)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        if validate_json:
+            json.loads(tmp_path.read_text(encoding="utf-8"))
+        os.replace(tmp_path, path)
+    except Exception:
+        with contextlib.suppress(OSError):
+            tmp_path.unlink()
+        raise
+
+
+@contextlib.contextmanager
+def acquire_eval_lock(lock_path: Path | None = None) -> Iterator[Path]:
+    """Cross-caller exclusive file lock so overlapping CLI/Studio eval runs return busy instead of corrupting archives."""
+    target = lock_path or (Path(tempfile.gettempdir()) / "pinbridge_eval_benchmark.lock")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
+    try:
+        fd = os.open(str(target), flags)
+    except FileExistsError as exc:
+        raise EvalRunBusyError("已有另一个全量评测任务正在运行，请等待结束后再试。") from exc
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(f"pid={os.getpid()} started_at={datetime.now().isoformat(timespec='seconds')}\n")
+        yield target
+    finally:
+        with contextlib.suppress(OSError):
+            target.unlink()
 
 
 def _redact_hosts(target: dict[str, Any]) -> set[str]:
@@ -472,8 +537,38 @@ def run_vendor_benchmark(
     examples_dir = root / "examples"
     reports_dir = root / "eval_reports"
     reports_dir.mkdir(parents=True, exist_ok=True)
+    with acquire_eval_lock(reports_dir / ".eval_run.lock"):
+        return _run_vendor_benchmark_locked(
+            root=root,
+            examples_dir=examples_dir,
+            reports_dir=reports_dir,
+            provider_ids=provider_ids,
+            run_compile=run_compile,
+            run_agent_eval=run_agent_eval,
+            ablation_mode=ablation_mode,
+            run_bare=run_bare,
+        )
+
+
+def _run_vendor_benchmark_locked(
+    *,
+    root: Path,
+    examples_dir: Path,
+    reports_dir: Path,
+    provider_ids: list[str] | None,
+    run_compile: bool,
+    run_agent_eval: bool,
+    ablation_mode: str,
+    run_bare: bool,
+) -> dict[str, Any]:
     git_sha = _current_git_sha()
+    git_dirty = _current_git_dirty()
     ablation = run_guardrail_ablation_suite()
+    invoked_cmd = (
+        f"pinbridge eval --ablation {ablation_mode}"
+        + (" --compile" if run_compile else "")
+        + (f" --vendors {','.join(provider_ids)}" if provider_ids else "")
+    )
 
     statuses = list_provider_status()
     targets = [
@@ -527,8 +622,12 @@ def run_vendor_benchmark(
             c_dt = round(time.perf_counter() - c_t0, 2)
             grounding = evaluate_advice_grounding(ir, chk, str(llm_res.get("advice") or ""), expect_clean)
             fw_ok = True
+            compile_checked = False
+            compile_exit_code: int | None = None
             if expect_clean:
                 fw = generate_firmware_project(ir, root / ".pinbridge_tmp" / f"eval_{pid}_{cname}", run_compile=run_compile)
+                compile_checked = bool(run_compile and getattr(fw, "compile_attempted", run_compile))
+                compile_exit_code = fw.compile_exit_code if compile_checked else None
                 fw_ok = (fw.compile_exit_code == 0) if run_compile else bool(fw.generated_files)
             burn_board_caught = bool(
                 (not expect_clean)
@@ -549,6 +648,8 @@ def run_vendor_benchmark(
                     "grounding": grounding,
                     "quality_passed": grounding["quality_passed"],
                     "fw_ok": fw_ok,
+                    "compile_checked": compile_checked,
+                    "compile_exit_code": compile_exit_code,
                     "burn_board_caught": burn_board_caught,
                     "passed": passed,
                     "llm_latency_sec": c_dt,
@@ -781,6 +882,14 @@ def run_vendor_benchmark(
             "endpoint_type": endpoint_type,
             "pinbridge_version": __version__,
             "git_sha": git_sha,
+            "recorded_head_sha": git_sha,
+            "git_dirty": git_dirty,
+            "command": invoked_cmd,
+            "compile_checked": bool(run_compile),
+            "compile_exit_code": (
+                0 if run_compile and all(c.get("compile_exit_code") in (None, 0) for c in case_results)
+                else (next((c.get("compile_exit_code") for c in case_results if c.get("compile_exit_code") not in (None, 0)), None) if run_compile else None)
+            ),
             "tested_at": datetime.now().isoformat(timespec="seconds"),
             "ablation_mode": ablation_mode,
             "elapsed_sec": elapsed,
@@ -799,7 +908,11 @@ def run_vendor_benchmark(
             "bare_oneshot_eval": bare_oneshot_eval,
         }
         record = _sanitize_report_value(record, redact_hosts)
-        (vdir / "result.json").write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+        _atomic_write_text(
+            vdir / "result.json",
+            json.dumps(record, ensure_ascii=False, indent=2),
+            validate_json=True,
+        )
         rows.append(record)
 
     all_hosts: set[str] = set()
@@ -849,13 +962,25 @@ def _partition_rows(all_rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]
     def _v_ok(r: dict[str, Any]) -> bool:
         return str(r.get("pinbridge_version") or "").startswith(("0.3", "0.4"))
 
-    # Official main board: strictly source == "official" (never unlabeled/None or relay).
-    current_rows = [
+    # Official main board: strictly source == "official" (never unlabeled/None or relay),
+    # deduplicated by verified vendor identity so duplicate slots never inflate official counts.
+    raw_official = [
         r for r in all_rows
         if _v_ok(r) and r.get("source") == "official" and r.get("compliance") != "dev_only"
     ]
+    seen_official_vendors: set[str] = set()
+    current_rows: list[dict[str, Any]] = []
+    dedup_dropped_ids: set[int] = set()
+    for r in raw_official:
+        vendor_key = str(r.get("provider_id") or r.get("vendor") or "").strip().lower()
+        if vendor_key and vendor_key in seen_official_vendors:
+            dedup_dropped_ids.add(id(r))
+            continue
+        if vendor_key:
+            seen_official_vendors.add(vendor_key)
+        current_rows.append(r)
     relay_rows = [r for r in all_rows if _v_ok(r) and r.get("source") == "relay"]
-    cur_ids = {id(r) for r in (*current_rows, *relay_rows)}
+    cur_ids = {id(r) for r in (*current_rows, *relay_rows)} | dedup_dropped_ids
     legacy_rows = [r for r in all_rows if id(r) not in cur_ids]
     return current_rows, relay_rows, legacy_rows
 
@@ -1021,5 +1146,5 @@ def write_summary_markdown(
 
     summary_text = _sanitize_report_value("\n".join(md) + "\n", hosts)
     out_path = reports_dir / "summary.md"
-    out_path.write_text(summary_text, encoding="utf-8")
+    _atomic_write_text(out_path, summary_text)
     return out_path

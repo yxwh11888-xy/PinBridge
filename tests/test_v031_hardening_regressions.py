@@ -31,6 +31,7 @@ from pinbridge.eda.cli_eco import _prepare_safe_eco_copy, generate_cli_eco_js
 from pinbridge.eda.eprj3_parser import parse_eprj3_project
 from pinbridge.eval.benchmark import evaluate_advice_grounding
 from pinbridge.mcp_server import handle_jsonrpc_message
+from pinbridge.studio.app import _SESSION_CSRF_TOKEN as _PB_TEST_CSRF
 from pinbridge.studio.app import app as studio_app
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -278,7 +279,7 @@ def test_safe_eco_copy_requires_sentinel_not_just_js_file(tmp_path: Path) -> Non
 
 
 def test_studio_fix_clean_and_chat_and_mcp_error_flag(tmp_path: Path) -> None:
-    client = TestClient(studio_app)
+    client = TestClient(studio_app, headers={"X-PinBridge-Token": _PB_TEST_CSRF})
     r_fix = client.post("/api/fix", json={"project_path": "esp32s3_ai_badge", "prefer_live_cli": False})
     assert r_fix.status_code == 200
     d_fix = r_fix.json()
@@ -320,7 +321,7 @@ def test_studio_fix_clean_and_chat_and_mcp_error_flag(tmp_path: Path) -> None:
 
 
 def test_all_three_fault_boards_one_click_fix_to_zero_and_ai_report_no_cache(tmp_path: Path) -> None:
-    client = TestClient(studio_app)
+    client = TestClient(studio_app, headers={"X-PinBridge-Token": _PB_TEST_CSRF})
     with patch("pinbridge.studio.app.get_project_root", return_value=tmp_path):
         r_home = client.get("/")
         assert r_home.status_code == 200
@@ -479,7 +480,7 @@ def test_deep_audit_grounding_and_vinb_firmware_audit(monkeypatch: pytest.Monkey
             "content": '{"board_purpose":"ESP32-S3 语音徽章","findings":[{"severity":"MEDIUM","category":"电源与热设计","components":["U2"],"nets":["3V3"],"title":"测试深度发现","engineering_reason":"基于真实网表 U2 的去耦分析。","actionable_fix":"在 U2 供电脚就近补 100nF 去耦电容。"}]}',
         },
     )
-    client = TestClient(app)
+    client = TestClient(app, headers={"X-PinBridge-Token": _PB_TEST_CSRF})
     resp = client.post("/api/agent/deep-audit", json={"project_path": "esp32s3_ai_badge"})
     assert resp.status_code == 200
     body = resp.json()
@@ -541,7 +542,7 @@ def test_v040_deep_audit_cli_mcp_followup_skill_and_ablation(monkeypatch: pytest
     assert "LP5907" in cli_res.output
 
     # 4. Studio multi-turn chat: Deep Audit -> Follow-up asks to fix -> Honest C-tier boundary reply!
-    client = TestClient(studio_app)
+    client = TestClient(studio_app, headers={"X-PinBridge-Token": _PB_TEST_CSRF})
     r1 = client.post(
         "/api/agent/chat",
         json={"project_path": "esp32s3_ai_badge", "message": "深度审查整板电路拓扑与模拟/供电耐压隐患"},

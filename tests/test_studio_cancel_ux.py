@@ -18,6 +18,7 @@ from pinbridge.agents.llm_client import (
     call_llm_raw_chat,
 )
 from pinbridge.studio import app as studio_app
+from pinbridge.studio.app import _SESSION_CSRF_TOKEN as _PB_TEST_CSRF
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SAMPLE_BOARD = str(REPO_ROOT / "examples" / "esp32s3_ai_badge")
@@ -100,7 +101,7 @@ def test_agents_honor_pre_cancel_without_modifying_project() -> None:
 
 
 def test_job_endpoints_unknown_and_lifecycle() -> None:
-    client = TestClient(studio_app.app)
+    client = TestClient(studio_app.app, headers={"X-PinBridge-Token": _PB_TEST_CSRF})
     r404 = client.post("/api/jobs/cancel", json={"job_id": "nonexistent_job_xyz"})
     assert r404.status_code == 404
     g404 = client.get("/api/jobs/nonexistent_job_xyz")
@@ -122,7 +123,7 @@ def test_job_endpoints_unknown_and_lifecycle() -> None:
 
 
 def test_studio_endpoints_cancel_cleanly_on_pre_cancelled_job(monkeypatch) -> None:
-    client = TestClient(studio_app.app)
+    client = TestClient(studio_app.app, headers={"X-PinBridge-Token": _PB_TEST_CSRF})
     jid_chat = "precancel-chat-01"
     jid_audit = "precancel-audit-01"
     jid_eco = "precancel-eco-01"

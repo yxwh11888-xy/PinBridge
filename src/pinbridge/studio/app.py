@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import io
 import json
 import re
+import secrets
 import sys
 import tempfile
 import threading
@@ -12,10 +15,11 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse, Response, StreamingResponse
-from pydantic import BaseModel
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
+from pydantic import BaseModel, StrictBool
 
 from pinbridge import __version__
 from pinbridge.agents.firmware_gen import (
@@ -58,6 +62,7 @@ from pinbridge.eda.project_discovery import (
 from pinbridge.eval.benchmark import (
     _IPV4_RE,
     FAULT_BOARDS,
+    EvalRunBusyError,
     _redact_hosts,
     _sanitize_report_value,
     run_vendor_benchmark,
@@ -69,6 +74,87 @@ STATIC_DIR = Path(__file__).resolve().parent
 _CHIP_REGISTRY = ChipRegistry()
 _IR_CACHE: dict[str, tuple[tuple[tuple[str, int, int], ...], Any]] = {}
 _IR_CACHE_MAX = 16
+_SESSION_CSRF_TOKEN = secrets.token_urlsafe(32)
+_ALLOWED_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1", "testserver"}
+_FW_EXPORT_ALLOWLIST = {
+    "platformio.ini",
+    "flash_board.bat",
+    "include/board_pins.h",
+    "include/bsp_init.h",
+    "src/bsp_init.cpp",
+    "src/smoke_test.cpp",
+    "src/user_app.cpp",
+    "docs/SMOKE_CHECKLIST.md",
+    "docs/PINOUT_HANDOFF.md",
+}
+_SCH_EXPORT_EXTENSIONS = {
+    ".eprj3",
+    ".epru",
+    ".esch",
+    ".esch2",
+    ".epcb",
+    ".epcb2",
+    ".epro",
+    ".epro2",
+    ".elib",
+    ".esym",
+    ".efoo",
+    ".json",
+}
+_SCH_EXPORT_SKIP_NAMES = {".pinbridge_managed_copy.json", ".env", "providers.local.yaml"}
+
+
+def _extract_hostname(host_header: str) -> str:
+    raw = (host_header or "").strip()
+    if not raw:
+        return ""
+    parsed = urlparse(f"http://{raw}")
+    return (parsed.hostname or "").strip().lower()
+
+
+@app.middleware("http")
+async def _studio_caller_guard(request: Request, call_next: Any) -> Response:
+    host_name = _extract_hostname(request.headers.get("host", ""))
+    if host_name and host_name not in _ALLOWED_LOOPBACK_HOSTS:
+        return JSONResponse(status_code=403, content={"detail": "已拒绝非回环 Host 请求（DNS 重绑定防护）"})
+
+    if request.method.upper() not in ("GET", "HEAD", "OPTIONS"):
+        origin = (request.headers.get("origin") or "").strip()
+        if origin:
+            origin_host = (urlparse(origin).hostname or "").strip().lower()
+            if origin_host not in _ALLOWED_LOOPBACK_HOSTS:
+                return JSONResponse(status_code=403, content={"detail": "已拒绝跨源写请求（Origin 校验失败）"})
+        token = (request.headers.get("x-pinbridge-token") or "").strip()
+        if not token or not hmac.compare_digest(token, _SESSION_CSRF_TOKEN):
+            return JSONResponse(status_code=403, content={"detail": "缺少或无效的会话令牌（X-PinBridge-Token）"})
+
+    return await call_next(request)
+
+
+def _project_fw_dir(proj: Path, project_name: str) -> Path:
+    """Isolate generated firmware directories by canonical project path hash (never bare display name)."""
+    slug = _safe_dir_slug(project_name)
+    ident = hashlib.sha256(str(proj.resolve()).encode("utf-8")).hexdigest()[:10]
+    return get_project_root() / ".pinbridge_tmp" / f"fw_{slug}_{ident}"
+
+
+def _is_safe_export_file(path: Path, root: Path) -> bool:
+    if _is_reparse_point(path) or not path.is_file():
+        return False
+    try:
+        root_res = root.resolve()
+        fp_res = path.resolve()
+        if not fp_res.is_relative_to(root_res):
+            return False
+        # Reject if any intermediate directory between root and file is a symlink/junction.
+        cur = path.parent
+        while cur != root and cur != cur.parent:
+            if _is_reparse_point(cur):
+                return False
+            cur = cur.parent
+    except (OSError, ValueError):
+        return False
+    return True
 
 
 def _safe_dir_slug(name: str) -> str:
@@ -535,8 +621,14 @@ def _classify_followup_repair_tiers(
 
 @app.get("/", response_class=HTMLResponse)
 def index() -> HTMLResponse:
+    raw_html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    token_meta = f'<meta name="pinbridge-token" content="{_SESSION_CSRF_TOKEN}">'
+    if "</head>" in raw_html:
+        injected = raw_html.replace("</head>", f"  {token_meta}\n</head>", 1)
+    else:
+        injected = f"{token_meta}\n{raw_html}"
     return HTMLResponse(
-        content=(STATIC_DIR / "index.html").read_text(encoding="utf-8"),
+        content=injected,
         headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"},
     )
 
@@ -1093,7 +1185,7 @@ def api_build(req: ProjectReq) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=f"存在 {check.critical_count} 个致命冲突，请先执行受控 ECO 修复后再生成固件！")
     if not ir.mcu_chip:
         raise HTTPException(status_code=400, detail="当前工程为独立扩展板（无主控 MCU），无需生成固件。")
-    out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{_safe_dir_slug(ir.project_name)}"
+    out_dir = _project_fw_dir(proj, ir.project_name)
     res = generate_firmware_project(ir, out_dir, registry=_CHIP_REGISTRY, run_compile=req.run_compile)
     previews: dict[str, str] = {}
     for rel in [
@@ -1121,14 +1213,15 @@ def api_build_download_zip(req: ProjectReq) -> StreamingResponse:
     if not ir.mcu_chip:
         raise HTTPException(status_code=400, detail="当前工程为独立扩展板（无主控 MCU），无对应可编译固件包。")
     safe_name = _safe_dir_slug(ir.project_name)
-    out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{safe_name}"
+    out_dir = _project_fw_dir(proj, ir.project_name)
     generate_firmware_project(ir, out_dir, registry=_CHIP_REGISTRY, run_compile=False)
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        for f in sorted(out_dir.rglob("*")):
-            if f.is_file() and ".pio" not in f.parts:
-                zf.write(f, arcname=f"{safe_name}_firmware/{f.relative_to(out_dir).as_posix()}")
+        for rel in sorted(_FW_EXPORT_ALLOWLIST):
+            fp = out_dir / rel
+            if _is_safe_export_file(fp, out_dir):
+                zf.write(fp, arcname=f"{safe_name}_firmware/{rel}")
     buf.seek(0)
     headers = {"Content-Disposition": f'attachment; filename="{safe_name}_firmware.zip"'}
     return StreamingResponse(buf, media_type="application/zip", headers=headers)
@@ -1290,8 +1383,11 @@ def api_ai_advise(req: ProjectReq) -> dict[str, Any]:
 
 @app.post("/api/config/relay")
 def api_config_relay(req: RelayConfigReq) -> dict[str, Any]:
-    save_relay_env(req.api_base, req.api_key, req.model)
-    return {"ok": True, "providers": _sanitize_public_providers(), "eval_status": load_eval_reports_status()}
+    try:
+        save_relay_env(req.api_base, req.api_key, req.model)
+        return {"ok": True, "providers": _sanitize_public_providers(), "eval_status": load_eval_reports_status()}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/api/config/vendor")
@@ -1310,21 +1406,24 @@ def api_config_vendor(req: VendorKeyReq) -> dict[str, Any]:
 
 
 class EvalRunReq(BaseModel):
-    confirm_overwrite: bool = False
+    confirm_overwrite: StrictBool = False
 
 
 @app.post("/api/eval")
 def api_eval(req: EvalRunReq | None = None) -> dict[str, Any]:
-    if req is None or not req.confirm_overwrite:
+    if req is None or req.confirm_overwrite is not True:
         raise HTTPException(
             status_code=400,
             detail=(
                 "已拦截全量评测：该接口会同步重跑全部已配置槽位并覆盖现有 eval_reports/<id>/result.json（耗时数十分钟）。"
-                "如需强制执行，请显式传入 {\"confirm_overwrite\": true}；"
+                "如需强制执行，请显式传入 {\"confirm_overwrite\": true}（严格布尔值）；"
                 "日常单模型重跑请使用 CLI：pinbridge eval --vendors <id>"
             ),
         )
-    return run_vendor_benchmark(run_compile=False)
+    try:
+        return run_vendor_benchmark(run_compile=False)
+    except EvalRunBusyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.get("/api/projects/discover")
@@ -1378,8 +1477,7 @@ def api_flash_plan(project_path: str, port: str = "") -> dict[str, Any]:
     proj = _resolve_project(project_path)
     ir = _parse_cached(proj)
     check = check_hardware_conflicts(ir, registry=_CHIP_REGISTRY)
-    safe_name = _safe_dir_slug(ir.project_name)
-    fw_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{safe_name}"
+    fw_dir = _project_fw_dir(proj, ir.project_name)
     return build_flash_plan(ir, check_report=check, port=port or None, firmware_dir=fw_dir, registry=_CHIP_REGISTRY)
 
 
@@ -1408,8 +1506,7 @@ def api_flash_upload(req: FlashUploadReq) -> dict[str, Any]:
             "blocked": True,
             "message": f"安全门禁已阻断烧录：当前存在 {check.critical_count} 项致命硬件/通电/烧录冲突，请先修复！",
         }
-    safe_name = _safe_dir_slug(ir.project_name)
-    fw_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{safe_name}"
+    fw_dir = _project_fw_dir(proj, ir.project_name)
     fw = generate_firmware_project(ir, fw_dir, registry=_CHIP_REGISTRY, run_compile=False)
     res = run_flash_upload(fw.output_dir, port=req.port or None, dry_run=req.dry_run)
     return {"blocked": False, "firmware_dir": fw.output_dir, **res}
@@ -1469,8 +1566,14 @@ def api_download_eprj3_zip(req: ProjectReq) -> StreamingResponse:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         for fp in sorted(proj.rglob("*")):
-            if fp.is_file() and fp.name != ".pinbridge_managed_copy.json":
-                zf.write(fp, arcname=f"{proj.name}/{fp.relative_to(proj).as_posix()}")
+            if not _is_safe_export_file(fp, proj):
+                continue
+            low_name = fp.name.lower()
+            if low_name in _SCH_EXPORT_SKIP_NAMES or low_name.startswith(".env."):
+                continue
+            if fp.suffix.lower() not in _SCH_EXPORT_EXTENSIONS:
+                continue
+            zf.write(fp, arcname=f"{proj.name}/{fp.relative_to(proj).as_posix()}")
     buf.seek(0)
     safe_name = _safe_dir_slug(proj.name)
     return StreamingResponse(
@@ -1618,7 +1721,7 @@ def _api_agent_chat_impl(req: AgentChatReq, job: dict[str, Any] | None) -> dict[
                     }
                 ],
             }
-        out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{_safe_dir_slug(ir.project_name)}"
+        out_dir = _project_fw_dir(proj, ir.project_name)
         _job_phase(job, "合成业务驱动")
         drv = synthesize_drivers_with_self_heal(ir, out_dir, user_requirement=msg, provider_id=req.provider_id, should_cancel=should_cancel)
         if drv.get("cancelled"):
@@ -2023,7 +2126,7 @@ def api_agent_synthesize_drivers(req: SynthDriversReq) -> dict[str, Any]:
     chk = check_hardware_conflicts(ir, registry=_CHIP_REGISTRY)
     if not chk.passed:
         raise HTTPException(status_code=400, detail=f"存在 {chk.critical_count} 项致命电气冲突，已阻断业务驱动合成，请先执行 ECO 修复！")
-    out_dir = get_project_root() / ".pinbridge_tmp" / f"fw_{_safe_dir_slug(ir.project_name)}"
+    out_dir = _project_fw_dir(proj, ir.project_name)
     return synthesize_drivers_with_self_heal(ir, out_dir, user_requirement=req.requirement, provider_id=req.provider_id)
 
 
@@ -2057,6 +2160,7 @@ def _render_report_for_path(project_path: str) -> str:
         ai_summary_md=cached_ai.get("summary_md"),
         ai_meta=cached_ai.get("meta"),
         project_path=str(proj).replace("\\", "/"),
+        csrf_token=_SESSION_CSRF_TOKEN,
     )
 
 

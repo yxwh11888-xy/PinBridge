@@ -33,6 +33,7 @@ from pinbridge.core.flash_bringup import (
 from pinbridge.core.models import ComponentInfo, SemanticNetlistIR
 from pinbridge.core.solver import check_hardware_conflicts
 from pinbridge.eda.eprj3_parser import parse_eprj3_project
+from pinbridge.studio.app import _SESSION_CSRF_TOKEN as _PB_TEST_CSRF
 from pinbridge.studio.app import app as studio_app
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -228,7 +229,7 @@ def test_demo_bringup_log_uses_mcu_appropriate_banner() -> None:
 
 
 def test_studio_sync_preserves_real_custom_user_app_and_avoids_fixed_dir_collision(tmp_path: Path) -> None:
-    client = TestClient(studio_app)
+    client = TestClient(studio_app, headers={"X-PinBridge-Token": _PB_TEST_CSRF})
 
     # 1. Existing custom marked user block is preserved byte-for-byte; new board_pins.h is refreshed.
     fw_dir = tmp_path / "existing_fw"

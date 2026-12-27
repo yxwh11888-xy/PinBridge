@@ -13,6 +13,7 @@ from pinbridge.core.diff_engine import plan_cross_mcu_migration
 from pinbridge.core.models import ComponentInfo, PeripheralBinding, SemanticNetlistIR
 from pinbridge.core.solver import check_hardware_conflicts
 from pinbridge.eda.eprj3_parser import parse_eprj3_project
+from pinbridge.studio.app import _SESSION_CSRF_TOKEN as _PB_TEST_CSRF
 from pinbridge.studio.app import app as studio_app
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -217,7 +218,7 @@ def test_migration_same_chip_ch32v307_keeps_cs_as_gpio_and_succeeds() -> None:
 
 
 def test_studio_sync_preserves_entire_user_app_including_outside_markers(tmp_path: Path) -> None:
-    client = TestClient(studio_app)
+    client = TestClient(studio_app, headers={"X-PinBridge-Token": _PB_TEST_CSRF})
     fw_dir = tmp_path / "existing_fw_outside"
     user_fp = fw_dir / "src" / "user_app.cpp"
     user_fp.parent.mkdir(parents=True)
@@ -256,7 +257,7 @@ def test_studio_sync_preserves_entire_user_app_including_outside_markers(tmp_pat
 def test_studio_sync_reports_false_when_outside_marker_code_changes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import pinbridge.studio.app as studio_module
 
-    client = TestClient(studio_app)
+    client = TestClient(studio_app, headers={"X-PinBridge-Token": _PB_TEST_CSRF})
     fw_dir = tmp_path / "existing_fw_changed"
     user_fp = fw_dir / "src" / "user_app.cpp"
     user_fp.parent.mkdir(parents=True)
@@ -298,7 +299,7 @@ def test_studio_sync_reports_false_when_outside_marker_code_changes(tmp_path: Pa
 def test_studio_sync_rejects_firmware_dir_traversal_and_outside_roots(tmp_path: Path) -> None:
     import pinbridge.studio.app as studio_module
 
-    client = TestClient(studio_app)
+    client = TestClient(studio_app, headers={"X-PinBridge-Token": _PB_TEST_CSRF})
     base = str(EXAMPLES / "esp32s3_ai_badge")
     new = str(EXAMPLES / "esp32s3_ai_badge_rev2")
 

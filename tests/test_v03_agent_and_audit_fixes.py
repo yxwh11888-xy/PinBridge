@@ -33,6 +33,7 @@ from pinbridge.eda.eprj3_parser import parse_eprj3_project, parse_record_stream
 from pinbridge.eda.project_discovery import extract_uploaded_eprj3_zip
 from pinbridge.eval.benchmark import evaluate_advice_grounding
 from pinbridge.mcp_server import TOOLS, call_tool
+from pinbridge.studio.app import _SESSION_CSRF_TOKEN as _PB_TEST_CSRF
 from pinbridge.studio.app import app as studio_app
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -451,7 +452,7 @@ def test_v03_neuro_symbolic_agent_guardrails_mcp_and_studio(tmp_path: Path, monk
     assert blocked_sync["artifacts_written"] is False
 
     # 6. Studio API endpoints for Agent + pure in-memory report HTML
-    client = TestClient(studio_app)
+    client = TestClient(studio_app, headers={"X-PinBridge-Token": _PB_TEST_CSRF})
     r_rep = client.get("/api/report/html", params={"project_path": "esp32s3_ai_badge"})
     assert r_rep.status_code == 200
     assert "PinBridge" in r_rep.text

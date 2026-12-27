@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from pinbridge.core.solver import check_hardware_conflicts
 from pinbridge.eda.eprj3_parser import parse_eprj3_project
+from pinbridge.studio.app import _SESSION_CSRF_TOKEN as _PB_TEST_CSRF
 from pinbridge.studio.app import app
 
 
@@ -261,7 +262,7 @@ def test_performance_100_components_4_sheets_under_500ms(tmp_path: Path) -> None
 
 def test_security_zipslip_malformed_and_legacy_eprj2_graceful_errors(tmp_path: Path) -> None:
     """Verify Zip-Slip blocking, corrupted ZIP handling, legacy .eprj2 guidance, and no-MCU degradation."""
-    client = TestClient(app)
+    client = TestClient(app, headers={"X-PinBridge-Token": _PB_TEST_CSRF})
 
     # 1. Zip-Slip attack payload MUST be rejected with HTTP 400
     evil_buf = io.BytesIO()
@@ -381,7 +382,7 @@ def test_epro2_v3_archive_short_symbol_and_shared_i2s_clocks(tmp_path: Path) -> 
     assert len(sclk_pins) == 1, f"Shared I2S SCLK net split across pins during migration: {sclk_pins}"
 
     # Calling /api/fix on a read-only .epro2 file returns graceful HTTP 400 (never 500!)
-    client = TestClient(app)
+    client = TestClient(app, headers={"X-PinBridge-Token": _PB_TEST_CSRF})
     r_ov = client.get("/api/overview")
     assert r_ov.status_code == 200
     assert len(r_ov.json()["examples"]) == 9

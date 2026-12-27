@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from pinbridge.core.models import SemanticNetlistIR
 from pinbridge.studio import app as studio_app
+from pinbridge.studio.app import _SESSION_CSRF_TOKEN as _PB_TEST_CSRF
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 INDEX_HTML = REPO_ROOT / "src" / "pinbridge" / "studio" / "index.html"
@@ -85,7 +86,7 @@ def test_studio_v2_html_contains_loading_states_and_honesty_hints() -> None:
 
 
 def test_api_flash_upload_blocks_non_mcu_and_fault_boards(monkeypatch, tmp_path: Path) -> None:
-    client = TestClient(studio_app.app)
+    client = TestClient(studio_app.app, headers={"X-PinBridge-Token": _PB_TEST_CSRF})
 
     # Fault board must be blocked cleanly by safety gate
     rf = client.post("/api/flash/upload", json={"project_path": FAULT_BOARD, "port": "", "dry_run": True})
@@ -114,7 +115,7 @@ def test_api_flash_upload_blocks_non_mcu_and_fault_boards(monkeypatch, tmp_path:
 
 
 def test_api_flash_demo_log_roundtrip_pass_and_fault() -> None:
-    client = TestClient(studio_app.app)
+    client = TestClient(studio_app.app, headers={"X-PinBridge-Token": _PB_TEST_CSRF})
 
     r_ok = client.get("/api/flash/demo-log", params={"project_path": SAMPLE_BOARD, "fault": "false"})
     assert r_ok.status_code == 200

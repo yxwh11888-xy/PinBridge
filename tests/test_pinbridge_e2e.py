@@ -11,6 +11,7 @@ from pinbridge.core.diff_engine import diff_projects, plan_cross_mcu_migration
 from pinbridge.core.solver import check_hardware_conflicts
 from pinbridge.eda.cli_eco import apply_eco_to_project_copy
 from pinbridge.eda.eprj3_parser import parse_eprj3_project
+from pinbridge.studio.app import _SESSION_CSRF_TOKEN as _PB_TEST_CSRF
 from pinbridge.studio.app import app
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -100,7 +101,7 @@ def test_g4_cross_mcu_migration_stm32_to_esp32c3(tmp_path: Path) -> None:
 
 
 def test_studio_api_endpoints() -> None:
-    client = TestClient(app)
+    client = TestClient(app, headers={"X-PinBridge-Token": _PB_TEST_CSRF})
     r = client.get("/")
     assert r.status_code == 200
     assert "PinBridge Studio" in r.text
@@ -195,7 +196,7 @@ def test_studio_local_import_browse_zip_and_mcp_api(tmp_path: Path) -> None:
     import io
     import zipfile
 
-    client = TestClient(app)
+    client = TestClient(app, headers={"X-PinBridge-Token": _PB_TEST_CSRF})
 
     with patch("pinbridge.studio.app.get_project_root", return_value=tmp_path):
         # 1. MCP info endpoint
@@ -338,7 +339,7 @@ def test_phase2_moat_reverse_audit_power_health_and_review_report() -> None:
     assert any(c.code == "PB-PWR-SHORT-007" for c in chk_short.conflicts)
 
     # 3. Studio APIs: /favicon.svg, /api/audit-firmware, /api/report/html
-    client = TestClient(app)
+    client = TestClient(app, headers={"X-PinBridge-Token": _PB_TEST_CSRF})
     r_fav = client.get("/favicon.svg")
     assert r_fav.status_code == 200
     assert "<svg" in r_fav.text

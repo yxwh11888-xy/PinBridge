@@ -24,6 +24,7 @@ from pinbridge.core.flash_bringup import (
 from pinbridge.core.models import ComponentInfo, PeripheralBinding, SemanticNetlistIR
 from pinbridge.core.solver import _pick_safe_replacement_pin, check_hardware_conflicts
 from pinbridge.eda.eprj3_parser import parse_eprj3_project
+from pinbridge.studio.app import _SESSION_CSRF_TOKEN as _PB_TEST_CSRF
 from pinbridge.studio.app import app as studio_app
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -251,7 +252,7 @@ def test_m4_migration_preserves_power_boot_evidence_unmapped_pins_and_package_pi
 def test_s1_sync_raw_byte_equality_and_created_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import pinbridge.studio.app as studio_module
 
-    client = TestClient(studio_app)
+    client = TestClient(studio_app, headers={"X-PinBridge-Token": _PB_TEST_CSRF})
     base = str(EXAMPLES / "esp32s3_ai_badge")
     new = str(EXAMPLES / "esp32s3_ai_badge_rev2")
 
@@ -309,7 +310,7 @@ def test_s2_firmware_gen_and_sync_reject_junction_escape(tmp_path: Path) -> None
     assert list(outside.iterdir()) == []
 
     # Studio /api/sync must also reject the junction escape before writing anything outside.
-    client = TestClient(studio_app)
+    client = TestClient(studio_app, headers={"X-PinBridge-Token": _PB_TEST_CSRF})
     r = client.post(
         "/api/sync",
         json={

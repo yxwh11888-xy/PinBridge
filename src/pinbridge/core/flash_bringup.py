@@ -284,39 +284,67 @@ def build_flash_plan(
     }
 
 
+_SERIAL_PORT_RE = re.compile(r"^(?:COM[1-9]\d{0,3}|/dev/(?:tty|cu)[A-Za-z0-9._-]+)$", re.IGNORECASE)
+
+
+def _validate_serial_port(port: str | None) -> str | None:
+    if port is None:
+        return None
+    cleaned = port.strip()
+    if not cleaned:
+        return None
+    if not _SERIAL_PORT_RE.fullmatch(cleaned):
+        raise ValueError(f"非法的串口名称：{cleaned!r}（仅允许 COM1..COM9999 或 /dev/tty* / /dev/cu*）")
+    return cleaned
+
+
+def _safe_ascii_label(value: str, fallback: str = "board") -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_.\- ]+", "", str(value or "")).strip()
+    return cleaned[:64] or fallback
+
+
 def generate_flash_bat_script(ir: SemanticNetlistIR, chip: dict[str, Any]) -> str:
     """Generate a double-clickable Windows flash_board.bat bundled inside exported firmware ZIPs."""
-    board = chip.get("platformio", {}).get("board", "esp32-s3-devkitc-1")
+    board = _safe_ascii_label(str(chip.get("platformio", {}).get("board", "esp32-s3-devkitc-1")), "esp32-s3-devkitc-1")
+    chip_id = _safe_ascii_label(str(chip.get("chip_id", ir.mcu_chip)), "MCU")
     return f"""@echo off
+setlocal EnableExtensions DisableDelayedExpansion
 chcp 65001 >nul
-title PinBridge 一键编译与烧录 - {ir.project_name} ({chip.get('chip_id', ir.mcu_chip)})
+title PinBridge Flash Utility - {chip_id}
 echo ============================================================
-echo   PinBridge 一键编译、烧录与首板冒烟验收脚本
-echo   工程: {ir.project_name}  ^|  主控: {chip.get('chip_id', ir.mcu_chip)} ({board})
+echo   PinBridge Compile, Flash and Smoke-Test Script
+echo   Target MCU: {chip_id} ({board})
 echo ============================================================
 echo.
 where pio >nul 2>&1
 if errorlevel 1 (
-  echo [提示] 未检测到 PlatformIO CLI (pio)。
-  echo 请先运行: pip install platformio  或用 VS Code PlatformIO 打开本目录。
+  echo [HINT] PlatformIO CLI (pio) not found.
+  echo Run: pip install platformio  or open this directory in VS Code PlatformIO.
   pause
   exit /b 1
 )
-set /p PORT="请输入串口号（例如 COM3，直接回车自动探测）: "
-if "%PORT%"=="" (
+set "PORT="
+set /p "PORT=Enter serial port (e.g. COM3, blank for auto-detect): "
+if not defined PORT (
   pio run -t upload
 ) else (
+  echo %PORT%| findstr /R /I "^COM[1-9][0-9]*$" >nul
+  if errorlevel 1 (
+    echo [ERROR] Invalid serial port format. Expected COM1..COM9999 or blank.
+    pause
+    exit /b 1
+  )
   pio run -t upload --upload-port %PORT%
 )
 if errorlevel 1 (
   echo.
-  echo [烧录失败] 请检查: 1) USB 线是否支持数据传输  2) Type-C CC 是否已接 5.1k 下拉  3) BOOT/EN 启动电平
+  echo [FLASH FAILED] Check USB data cable, Type-C CC 5.1k pull-down, and BOOT/EN levels.
   pause
   exit /b 1
 )
 echo.
-echo [烧录成功] 正在打开 115200bps 串口观察首板冒烟自检日志...
-if "%PORT%"=="" (
+echo [FLASH OK] Opening 115200bps serial monitor for smoke-test logs...
+if not defined PORT (
   pio device monitor --baud 115200
 ) else (
   pio device monitor --port %PORT% --baud 115200
@@ -332,11 +360,12 @@ def run_flash_upload(
 ) -> dict[str, Any]:
     """Execute PlatformIO build + upload against a real connected board (or return exact command in dry-run)."""
     fw_dir = Path(firmware_dir).resolve()
+    safe_port = _validate_serial_port(port)
     pio_ok, pio_exe, _ = find_pio_executable()
     pio = pio_exe if pio_ok else None
     cmd = [pio or "pio", "run", "-d", str(fw_dir), "-t", "upload"]
-    if port and port.strip():
-        cmd.extend(["--upload-port", port.strip()])
+    if safe_port:
+        cmd.extend(["--upload-port", safe_port])
 
     if dry_run or not pio:
         return {
