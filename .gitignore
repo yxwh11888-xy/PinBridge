@@ -28,6 +28,7 @@ config/providers.local.yaml
 .pinbridge_tmp/
 .pio/
 *.log
+eval_reports/.eval_run.lock
 
 # OS / IDE
 .DS_Store
