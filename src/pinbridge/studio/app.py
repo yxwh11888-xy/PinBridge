@@ -562,6 +562,7 @@ _EVAL_DISPLAY_NAMES: dict[str, str] = {
     "custom_relay_grok_4_7": "Grok 4.7",
     "custom_relay_claude": "Claude",
     "custom_relay_gpt": "GPT",
+    "custom_relay_gpt_6_1_sol": "GPT 6.1 Sol",
     "tokenhub_deepseek_v41_flash": "DeepSeek V4.1 Flash",
     "tokenhub_deepseek_v4_pro": "DeepSeek V4 Pro",
     "tokenhub_glm_54": "GLM 5.4",
@@ -676,6 +677,8 @@ def _extract_eval_failure_reason(
             or "server disconnected" in da_err.lower()
         ):
             reasons.append("深审上游连接中断 (chunked EOF)")
+        elif "unexpected_eof_while_reading" in da_err.lower():
+            reasons.append("深审上游连接中断 (SSL EOF)")
         elif da_err:
             reasons.append(f"深审失败：{da_err[:36]}")
         else:
@@ -859,7 +862,12 @@ def load_eval_reports_status(reports_dir: Path | None = None) -> dict[str, Any]:
 
     official_entries.sort(key=lambda x: (0 if x["all_pass"] else 1, x["report_id"]))
     channel_rank = {"channel_a": 0, "channel_b": 1, "channel_c": 2}
-    slot_rank = {"custom_relay_grok_4_7": 0, "custom_relay_claude": 1, "custom_relay_gpt": 2}
+    slot_rank = {
+        "custom_relay_grok_4_7": 0,
+        "custom_relay_claude": 1,
+        "custom_relay_gpt": 2,
+        "custom_relay_gpt_6_1_sol": 3,
+    }
     relay_entries.sort(
         key=lambda x: (
             0 if x["all_pass"] else 1,

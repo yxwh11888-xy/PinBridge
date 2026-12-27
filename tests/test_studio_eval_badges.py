@@ -43,6 +43,7 @@ def test_studio_overview_and_eval_status_surface_all_relay_reports_without_leaks
     assert "custom_relay_grok_4_7" in relay_by_id
     assert "custom_relay_claude" in relay_by_id
     assert "custom_relay_gpt" in relay_by_id
+    assert "custom_relay_gpt_6_1_sol" in relay_by_id
     assert relay_by_id["custom_relay_grok_4_7"]["display_name"] == "Grok 4.7"
     assert relay_by_id["custom_relay_grok_4_7"]["source"] == "relay"
     assert relay_by_id["custom_relay_grok_4_7"]["all_pass"] is True
@@ -54,6 +55,11 @@ def test_studio_overview_and_eval_status_surface_all_relay_reports_without_leaks
     assert relay_by_id["custom_relay_gpt"]["display_name"] == "GPT"
     assert relay_by_id["custom_relay_gpt"]["source"] == "relay"
     assert relay_by_id["custom_relay_gpt"]["relay_channel_label"] == "第三方中转通道 A"
+    assert relay_by_id["custom_relay_gpt_6_1_sol"]["display_name"] == "GPT 6.1 Sol"
+    assert relay_by_id["custom_relay_gpt_6_1_sol"]["source"] == "relay"
+    assert relay_by_id["custom_relay_gpt_6_1_sol"]["relay_channel_label"] == "第三方中转通道 A"
+    assert relay_by_id["custom_relay_gpt_6_1_sol"]["all_pass"] is False
+    assert relay_by_id["custom_relay_gpt_6_1_sol"]["failure_reason"] == "ReAct 未闭环 (2/3)；深审上游连接中断 (SSL EOF)"
 
     tokenhub_ids = {rid for rid in disk_report_ids if rid.startswith("tokenhub_")}
     assert tokenhub_ids
