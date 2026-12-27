@@ -1309,8 +1309,21 @@ def api_config_vendor(req: VendorKeyReq) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+class EvalRunReq(BaseModel):
+    confirm_overwrite: bool = False
+
+
 @app.post("/api/eval")
-def api_eval() -> dict[str, Any]:
+def api_eval(req: EvalRunReq | None = None) -> dict[str, Any]:
+    if req is None or not req.confirm_overwrite:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "已拦截全量评测：该接口会同步重跑全部已配置槽位并覆盖现有 eval_reports/<id>/result.json（耗时数十分钟）。"
+                "如需强制执行，请显式传入 {\"confirm_overwrite\": true}；"
+                "日常单模型重跑请使用 CLI：pinbridge eval --vendors <id>"
+            ),
+        )
     return run_vendor_benchmark(run_compile=False)
 
 

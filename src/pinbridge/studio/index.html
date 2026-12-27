@@ -2142,9 +2142,21 @@
       <input class="inp mono" id="relayKey" type="password" style="width:100%;" placeholder="API Key..." />
       <label class="field-lbl">Model ID</label>
       <input class="inp mono" id="relayModel" style="width:100%;" value="gpt-4o" />
-      <div style="display:flex;gap:8px;margin-top:12px;">
+      <div style="display:flex;gap:8px;margin-top:12px;align-items:center;flex-wrap:wrap;">
         <button class="btn btn-accent" onclick="saveRelay()">保存到当前厂商槽位</button>
-        <button class="btn btn-soft" onclick="runEvalBench()">运行多厂商评测</button>
+        <button class="btn btn-soft" onclick="toggleEvalOverwriteConfirm(true)" style="border-color:rgba(198,131,34,0.45);color:#9a5b13;" title="高耗时/覆盖警告：会同步重跑全部已配置槽位并覆盖 eval_reports/<id>/result.json。单模型重跑请使用 CLI：pinbridge eval --vendors <id>">⚠ 运行多厂商评测（全量覆盖）</button>
+      </div>
+      <div id="evalOverwriteConfirmBox" style="display:none;margin-top:10px;padding:10px 12px;border-radius:8px;border:1px solid rgba(198,131,34,0.45);background:rgba(198,131,34,0.08);font-size:12px;line-height:1.5;color:var(--ink);">
+        <div style="font-weight:600;color:#9a5b13;margin-bottom:4px;">⚠ 确定要运行全量多厂商评测吗？</div>
+        <div>该操作会同步重跑全部已配置槽位（可能耗时数十分钟），并覆盖现有的 <span class="mono">eval_reports/&lt;id&gt;/result.json</span>（包括已归档的官方 PASS 报告）。</div>
+        <div style="color:var(--muted);margin-top:4px;">定向重跑单个厂商或中转槽位，请改用 CLI：<span class="mono">pinbridge eval --vendors &lt;id&gt;</span></div>
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <button class="btn btn-soft" onclick="toggleEvalOverwriteConfirm(false)">取消</button>
+          <button class="btn" onclick="runEvalBench(true)" style="background:#b45309;color:#fff;border-color:#b45309;">确认覆盖并全量重跑</button>
+        </div>
+      </div>
+      <div style="font-size:11px;color:var(--muted);margin-top:6px;line-height:1.45;">
+        警告：「运行多厂商评测」会同步重跑全部已配置槽位（数十分钟）并覆盖 <span class="mono">eval_reports/&lt;id&gt;/result.json</span>；定向重跑请改用 CLI <span class="mono">pinbridge eval --vendors &lt;id&gt;</span>。
       </div>
     </div>
   </div>
@@ -5201,13 +5213,33 @@ async function runAiAdvise() {
   }
 }
 
-async function runEvalBench() {
+function toggleEvalOverwriteConfirm(show) {
+  const box = document.getElementById("evalOverwriteConfirmBox");
+  if (box) box.style.display = show ? "block" : "none";
+  if (!show) showToast("已取消全量评测（未改动 eval_reports/）");
+}
+
+async function runEvalBench(confirmed = false) {
+  if (!confirmed) {
+    toggleEvalOverwriteConfirm(true);
+    return;
+  }
+  const box = document.getElementById("evalOverwriteConfirmBox");
+  if (box) box.style.display = "none";
   closeDrawer();
   showDockTab("cli");
   document.getElementById("cliViewer").textContent = "Running multi-vendor benchmark...";
-  const res = await fetch("/api/eval", { method: "POST" });
+  const res = await fetch("/api/eval", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ confirm_overwrite: true }),
+  });
   const data = await res.json();
   document.getElementById("cliViewer").textContent = JSON.stringify(data, null, 2);
+  if (!res.ok) {
+    showToast(data.detail || "全量评测被拦截或失败");
+    return;
+  }
   refreshEvalStatus();
   showToast(`评测完成：${data.passed_vendors}/${data.tested_vendors} 通过`);
 }

@@ -154,3 +154,34 @@ def test_studio_overview_and_eval_status_surface_all_relay_reports_without_leaks
     render_fn_js = html[render_fn_start:render_fn_end].lower()
     assert "tokenhub" not in render_fn_js
     assert "custom_relay" not in render_fn_js
+
+
+def test_post_api_eval_requires_confirm_overwrite(monkeypatch) -> None:
+    called: list[bool] = []
+
+    def _fake_bench(*args, **kwargs):
+        called.append(True)
+        return {"ok": True, "tested_vendors": 0, "passed_vendors": 0}
+
+    monkeypatch.setattr(studio_app, "run_vendor_benchmark", _fake_bench)
+    client = TestClient(studio_app.app)
+
+    r_empty = client.post("/api/eval")
+    assert r_empty.status_code == 400
+    assert "pinbridge eval --vendors" in r_empty.json()["detail"]
+    assert called == []
+
+    r_false = client.post("/api/eval", json={"confirm_overwrite": False})
+    assert r_false.status_code == 400
+    assert "confirm_overwrite" in r_false.json()["detail"]
+    assert called == []
+
+    r_true = client.post("/api/eval", json={"confirm_overwrite": True})
+    assert r_true.status_code == 200
+    assert called == [True]
+
+    html = INDEX_HTML.read_text(encoding="utf-8")
+    assert 'id="evalOverwriteConfirmBox"' in html
+    assert "toggleEvalOverwriteConfirm(" in html
+    assert "confirm_overwrite: true" in html
+    assert "pinbridge eval --vendors <id>" in html
