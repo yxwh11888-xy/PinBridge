@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import io
+import json
 import re
 import sys
 import tempfile
@@ -54,7 +55,13 @@ from pinbridge.eda.project_discovery import (
     discover_local_projects,
     extract_uploaded_eprj3_zip,
 )
-from pinbridge.eval.benchmark import run_vendor_benchmark
+from pinbridge.eval.benchmark import (
+    _IPV4_RE,
+    FAULT_BOARDS,
+    _redact_hosts,
+    _sanitize_report_value,
+    run_vendor_benchmark,
+)
 from pinbridge.mcp_server import TOOLS as MCP_TOOLS
 
 app = FastAPI(title="PinBridge Studio", version=__version__)
@@ -551,6 +558,223 @@ def design_lab() -> str:
     return demo.read_text(encoding="utf-8")
 
 
+_EVAL_DISPLAY_NAMES: dict[str, str] = {
+    "custom_relay_grok_4_7": "Grok 4.7",
+    "custom_relay_claude": "Claude",
+    "tokenhub_deepseek_v41_flash": "DeepSeek V4.1 Flash",
+    "tokenhub_deepseek_v4_pro": "DeepSeek V4 Pro",
+    "tokenhub_glm_54": "GLM 5.4",
+    "tokenhub_hy4_flash": "混元 HY4 Flash",
+    "tokenhub_kimi_k31_pro": "Kimi K3.1 Pro",
+    "kimi": "Kimi K3.2 Flash",
+    "hunyuan_free": "混元 HY4 Free",
+    "siliconflow": "硅基流动 SiliconFlow",
+    "volcengine": "字节火山方舟（豆包）",
+    "zhipu": "智谱 AI（GLM）",
+    "anthropic": "Anthropic（Claude）",
+    "google": "Google（Gemini）",
+    "grok": "xAI（Grok）",
+    "hunyuan": "腾讯混元",
+    "moonshot": "月之暗面（Kimi）",
+    "openai": "OpenAI（GPT）",
+}
+
+
+def _collect_private_provider_hosts(raw_providers: list[dict[str, Any]] | None = None) -> set[str]:
+    provs = raw_providers if raw_providers is not None else list_provider_status()
+    hosts: set[str] = set()
+    for p in provs:
+        if p.get("source") != "official":
+            hosts |= _redact_hosts(p)
+    return hosts
+
+
+def _sanitize_public_providers(raw_providers: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """Strip any non-official relay base_url / IPv4 / hostname before returning provider status to browser UI."""
+    provs = raw_providers if raw_providers is not None else list_provider_status()
+    redact_hosts = _collect_private_provider_hosts(provs)
+    cleaned: list[dict[str, Any]] = []
+    for p in provs:
+        item = dict(p)
+        base_url = str(item.get("base_url") or "").strip()
+        if item.get("source") != "official" or _IPV4_RE.search(base_url):
+            item["base_url"] = ""
+        item["vendor"] = _sanitize_report_value(str(item.get("vendor") or ""), redact_hosts)
+        item["model"] = _sanitize_report_value(str(item.get("model") or ""), redact_hosts)
+        cleaned.append(item)
+    return cleaned
+
+
+def _friendly_eval_display_name(report_id: str, vendor: str, model: str, category: str) -> str:
+    if report_id in _EVAL_DISPLAY_NAMES:
+        return _EVAL_DISPLAY_NAMES[report_id]
+    if report_id == "deepseek":
+        return "DeepSeek V4.1 Flash" if category == "relay" else "DeepSeek（深度求索）"
+    if report_id == "dashscope":
+        return "Qwen4 Max" if category == "relay" else "阿里云百炼（通义千问）"
+    m_low = model.lower()
+    r_low = report_id.lower()
+    if report_id.startswith("custom_relay"):
+        if "claude" in m_low or "claude" in r_low:
+            return "Claude"
+        if "grok" in m_low or "grok" in r_low:
+            return "Grok 4.7" if ("4.7" in m_low or "4_7" in r_low) else "Grok"
+        return model or "Custom Relay"
+    if report_id.startswith("tokenhub_"):
+        return model or report_id.removeprefix("tokenhub_")
+    return vendor or model or report_id
+
+
+def load_eval_reports_status(reports_dir: Path | None = None) -> dict[str, Any]:
+    """Load and sanitize all eval_reports/*/result.json records for Studio vendor & relay verification badges."""
+    rdir = reports_dir if reports_dir is not None else (get_project_root() / "eval_reports")
+    redact_hosts = _collect_private_provider_hosts()
+    official_entries: list[dict[str, Any]] = []
+    relay_entries: list[dict[str, Any]] = []
+    legacy_entries: list[dict[str, Any]] = []
+
+    if rdir.is_dir():
+        for res_file in sorted(rdir.glob("*/result.json")):
+            try:
+                raw = json.loads(res_file.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if not isinstance(raw, dict):
+                continue
+            report_id = res_file.parent.name
+            pid = str(raw.get("provider_id") or report_id)
+            ver = str(raw.get("pinbridge_version") or "").strip()
+            is_current_ver = ver.startswith(("0.3", "0.4"))
+            raw_source = str(raw.get("source") or "").strip().lower()
+            compliance = str(raw.get("compliance") or "").strip().lower()
+            all_pass = bool(raw.get("all_pass"))
+            vendor = str(raw.get("vendor") or pid)
+            model = str(raw.get("model") or "")
+
+            if is_current_ver and raw_source == "official" and compliance != "dev_only":
+                category = "official"
+                source = "official"
+                badge_label = "official · PASS" if all_pass else "official · FAIL"
+            elif raw_source == "relay" or report_id.startswith(("custom_relay", "tokenhub_")):
+                category = "relay"
+                source = "relay"
+                badge_label = "relay · PASS" if all_pass else "relay · FAIL"
+            else:
+                category = "legacy"
+                source = raw_source or "unlabeled"
+                badge_label = "v0.1 早期连通"
+
+            cases = raw.get("cases") if isinstance(raw.get("cases"), list) else []
+            cases_total = len(cases)
+            cases_passed = sum(1 for c in cases if isinstance(c, dict) and c.get("passed"))
+
+            ag = raw.get("agent_tool_calling_eval")
+            if isinstance(ag, dict):
+                if ag.get("mode") == "skipped_provider_unavailable":
+                    react_total = len(FAULT_BOARDS)
+                    react_passed = 0
+                else:
+                    bg = ag.get("boards_guarded") if isinstance(ag.get("boards_guarded"), list) else []
+                    react_total = len(bg) or len(FAULT_BOARDS)
+                    react_passed = sum(1 for b in bg if isinstance(b, dict) and b.get("passed"))
+            else:
+                react_total = 0
+                react_passed = 0
+
+            da = raw.get("deep_audit_eval")
+            if isinstance(da, dict):
+                da_total = 1
+                da_passed = 1 if da.get("ok") else 0
+                da_skipped = da.get("mode") == "skipped_provider_unavailable"
+            else:
+                da_total = 0
+                da_passed = 0
+                da_skipped = False
+
+            boards_total = cases_total + react_total + da_total
+            boards_passed = cases_passed + react_passed + da_passed
+            if react_total > 0 or da_total > 0:
+                da_txt = "深审跳过" if da_skipped else ("深审PASS" if da_passed else "深审FAIL")
+                board_summary = f"{boards_passed}/{boards_total}项 · {cases_passed}/{cases_total}案例 · {react_passed}/{react_total}板 · {da_txt}"
+            else:
+                board_summary = f"{cases_passed}/{cases_total}案例 · v0.1连通(无闭环)"
+
+            if report_id.startswith("custom_relay"):
+                relay_channel = "custom_relay"
+            elif report_id.startswith("tokenhub_"):
+                relay_channel = "tokenhub"
+            elif category == "relay":
+                relay_channel = "relay"
+            else:
+                relay_channel = ""
+
+            entry = {
+                "report_id": report_id,
+                "provider_id": pid,
+                "display_name": _friendly_eval_display_name(report_id, vendor, model, category),
+                "vendor": vendor,
+                "model": model,
+                "category": category,
+                "source": source,
+                "relay_channel": relay_channel,
+                "endpoint_type": str(raw.get("endpoint_type") or ""),
+                "pinbridge_version": ver or "0.1.0",
+                "git_sha": str(raw.get("git_sha") or ""),
+                "tested_at": str(raw.get("tested_at") or ""),
+                "elapsed_sec": raw.get("elapsed_sec"),
+                "all_pass": all_pass,
+                "badge_label": badge_label,
+                "cases_passed": cases_passed,
+                "cases_total": cases_total,
+                "react_boards_passed": react_passed,
+                "react_boards_total": react_total,
+                "deep_audit_passed": da_passed,
+                "deep_audit_total": da_total,
+                "boards_passed": boards_passed,
+                "boards_total": boards_total,
+                "board_summary": board_summary,
+            }
+            if category == "official":
+                official_entries.append(entry)
+            elif category == "relay":
+                relay_entries.append(entry)
+            else:
+                legacy_entries.append(entry)
+
+    official_entries.sort(key=lambda x: (0 if x["all_pass"] else 1, x["report_id"]))
+    hero_order = {"custom_relay_grok_4_7": 0, "custom_relay_claude": 1}
+    relay_entries.sort(
+        key=lambda x: (
+            hero_order.get(x["report_id"], 2 if x["report_id"].startswith("custom_relay") else 3),
+            0 if x["all_pass"] else 1,
+            0 if x["report_id"].startswith("tokenhub_") else 1,
+            x["report_id"],
+        )
+    )
+    legacy_entries.sort(key=lambda x: x["report_id"])
+
+    payload = {
+        "counts": {
+            "total_reports": len(official_entries) + len(relay_entries) + len(legacy_entries),
+            "official_total": len(official_entries),
+            "official_passed": sum(1 for x in official_entries if x["all_pass"]),
+            "relay_total": len(relay_entries),
+            "relay_passed": sum(1 for x in relay_entries if x["all_pass"]),
+            "legacy_total": len(legacy_entries),
+        },
+        "official_entries": official_entries,
+        "relay_entries": relay_entries,
+        "legacy_entries": legacy_entries,
+    }
+    return _sanitize_report_value(payload, redact_hosts)
+
+
+@app.get("/api/eval/status")
+def api_eval_status() -> dict[str, Any]:
+    """Return sanitized official & relay G5 benchmark verification badges across all eval_reports/*."""
+    return load_eval_reports_status()
+
+
 @app.get("/api/overview")
 def api_overview() -> dict[str, Any]:
     root = get_project_root()
@@ -603,7 +827,8 @@ def api_overview() -> dict[str, Any]:
         "chips": _CHIP_REGISTRY.list_chips(),
         "examples": examples,
         "discovered": None,
-        "providers": list_provider_status(),
+        "providers": _sanitize_public_providers(),
+        "eval_status": load_eval_reports_status(),
     }
 
 
@@ -936,7 +1161,7 @@ def api_ai_advise(req: ProjectReq) -> dict[str, Any]:
 @app.post("/api/config/relay")
 def api_config_relay(req: RelayConfigReq) -> dict[str, Any]:
     save_relay_env(req.api_base, req.api_key, req.model)
-    return {"ok": True, "providers": list_provider_status()}
+    return {"ok": True, "providers": _sanitize_public_providers(), "eval_status": load_eval_reports_status()}
 
 
 @app.post("/api/config/vendor")
@@ -949,7 +1174,7 @@ def api_config_vendor(req: VendorKeyReq) -> dict[str, Any]:
             req.set_as_default,
             base_url_override=req.base_url_override,
         )
-        return {"ok": True, "providers": list_provider_status()}
+        return {"ok": True, "providers": _sanitize_public_providers(), "eval_status": load_eval_reports_status()}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

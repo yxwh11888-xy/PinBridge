@@ -27,8 +27,13 @@ _REASONING_MODEL_TOKENS = (
     "grok-4",
     "grok-3-mini",
     "gemini-2.5",
+    "claude-3-7",
     "claude-sonnet-4",
     "claude-opus-4",
+    "claude-4",
+    "claude-sonnet-5",
+    "claude-opus-5",
+    "claude-5",
     "gpt-5",
 )
 
@@ -501,7 +506,7 @@ def call_llm_hardware_advisor(
             }
             body = {
                 "model": model,
-                "max_tokens": 1100,
+                "max_tokens": _effective_max_tokens(model, 1100),
                 "system": system_prompt,
                 "messages": [{"role": "user", "content": user_payload}],
             }
@@ -530,6 +535,7 @@ def call_llm_hardware_advisor(
             }
             use_stream = _is_reasoning_model(model)
             if use_stream:
+                body["max_tokens"] = _effective_max_tokens(model, 2048)
                 try:
                     text = _post_openai_stream(url, headers, body)
                 except AttributeError:

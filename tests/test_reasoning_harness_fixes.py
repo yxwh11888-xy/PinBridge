@@ -63,8 +63,11 @@ def test_effective_max_tokens_headroom_for_reasoning_models():
         "grok-4.7",
         "grok-3-mini",
         "gemini-2.5-pro",
+        "claude-3-7-sonnet",
         "claude-sonnet-4-20250514",
         "claude-opus-4-6",
+        "claude-sonnet-5",
+        "claude-opus-5-5",
         "gpt-5",
         "o3",
         "o4-mini",
@@ -123,13 +126,17 @@ def test_overseas_reasoning_models_use_stream_and_headroom(monkeypatch):
             captured_bodies.append(dict(json))
             return _FakeStreamResp()
 
+    monkeypatch.setattr("pinbridge.agents.llm_client.load_dotenv", lambda *a, **kw: False)
     monkeypatch.setattr(httpx, "Client", _StreamOnlyClient)
     monkeypatch.setenv("XAI_API_KEY", "dummy-key")
     monkeypatch.setenv("GEMINI_API_KEY", "dummy-key")
+    monkeypatch.setenv("PINBRIDGE_API_BASE", "https://relay.example.invalid/v1")
+    monkeypatch.setenv("PINBRIDGE_API_KEY", "dummy-key")
 
     for pid, env_var, model_id in (
         ("grok", "PINBRIDGE_MODEL_GROK", "grok-4.7"),
         ("google", "PINBRIDGE_MODEL_GOOGLE", "gemini-2.5-pro"),
+        ("custom_relay", "PINBRIDGE_MODEL", "claude-opus-5-5"),
     ):
         monkeypatch.setenv(env_var, model_id)
         captured_bodies.clear()

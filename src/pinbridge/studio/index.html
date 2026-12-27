@@ -1389,12 +1389,12 @@
       box-shadow: var(--shadow-lg);
     }
     .slide-drawer {
-      width: 430px;
-      max-width: 94vw;
+      width: 556px;
+      max-width: 96vw;
       height: 100%;
       overflow-y: auto;
       background: var(--card);
-      padding: 20px 22px;
+      padding: 18px 20px 24px;
       box-shadow: var(--shadow-lg);
     }
     .modal-head {
@@ -1440,8 +1440,128 @@
     .dropzone:hover, .dropzone.dragover { border-color: var(--accent); background: var(--accent-soft); }
 
     .vendor-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
-    .vendor-card { padding: 9px 11px; border-radius: 12px; background: var(--card-sub); font-size: 11.5px; }
-    .vendor-card.ready { background: var(--ok-soft); }
+    .vendor-card { padding: 9px 11px; border-radius: 12px; background: var(--card-sub); border: 1px solid var(--border); font-size: 11.5px; min-width: 0; overflow: hidden; }
+    .vendor-card.ready { background: var(--ok-soft); border-color: rgba(31, 127, 92, 0.28); }
+    .vendor-src-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 99px;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      margin-left: auto;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .vendor-src-tag.official { background: #145b58; color: #ffffff; }
+    .vendor-src-tag.relay { background: #b7791f; color: #ffffff; }
+    .vendor-src-tag.other { background: #dce4e3; color: #364b49; }
+
+    .eval-summary-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
+    .eval-kpi-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .eval-kpi-pill.official { background: #e3f2f1; color: #0f4c49; border-color: #1f7f7a; }
+    .eval-kpi-pill.relay { background: #e6f6ed; color: #0b5d3b; border-color: #1e8f5e; }
+    .eval-kpi-pill.relay-warn { background: #fef4e3; color: #7e4b08; border-color: #d69324; }
+    .eval-kpi-pill.legacy { background: #eef2f1; color: #435755; border-color: rgba(44, 70, 69, 0.24); }
+    .eval-group-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 10px 0 4px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .eval-group-note { font-size: 10.5px; color: var(--text-2); line-height: 1.35; margin-bottom: 6px; }
+    .eval-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .eval-card {
+      padding: 7px 9px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      background: var(--card-sub);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+    .eval-card.pass-relay { background: #edf9f2; border-color: #1e8e5a; }
+    .eval-card.fail-relay { background: #fdf0ef; border-color: #cf3d35; }
+    .eval-card.pass-official { background: #ebf5f5; border-color: #19746f; }
+    .eval-card.fail-official { background: #fdf0ef; border-color: #cf3d35; }
+    .eval-card.hero { box-shadow: 0 2px 8px rgba(13, 122, 79, 0.14); border-width: 2px; }
+    .eval-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+    .eval-card-name { font-size: 12px; font-weight: 800; color: #162a28; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .eval-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 1.5px 6.5px;
+      border-radius: 99px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      flex-shrink: 0;
+      border: 1px solid transparent;
+    }
+    .eval-badge.pass-relay { background: #0d7a4f; color: #ffffff; border-color: #075335; }
+    .eval-badge.fail-relay { background: #b92d25; color: #ffffff; border-color: #841e18; }
+    .eval-badge.pass-official { background: #145b58; color: #ffffff; border-color: #0c3d3b; }
+    .eval-badge.fail-official { background: #b92d25; color: #ffffff; border-color: #841e18; }
+    .eval-badge.legacy { background: #e8eeed; color: #364a48; border-color: rgba(44, 70, 69, 0.25); }
+    .eval-card-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 5px;
+      font-size: 10px;
+      color: #2f4543;
+      min-width: 0;
+    }
+    .eval-card-model {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 9.5px;
+      color: #1f3332;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+    .eval-card-src {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 9px;
+      font-weight: 700;
+      color: #2f4f4c;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .eval-card-sum { font-size: 9.25px; color: #405654; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.01em; }
+    .eval-legacy-list { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+    .eval-legacy-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2.5px 8px;
+      border-radius: 99px;
+      font-size: 10px;
+      font-weight: 600;
+      background: #eef2f1;
+      color: #364a48;
+      border: 1px solid rgba(44, 70, 69, 0.18);
+    }
 
     .toast {
       position: fixed;
@@ -1878,59 +1998,92 @@
       </button>
     </div>
 
-    <label class="field-lbl">按路径直达 .epro2 / .eprj3 工程</label>
-    <div style="display:flex;gap:6px;">
-      <input class="inp mono" id="customProjInput" style="flex:1;" placeholder="C:/Users/.../Board.epro2" />
-      <button class="btn btn-soft" onclick="loadCustomProj()">加载</button>
+    <div id="evalStatusSection">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div style="font-size:13px;font-weight:800;color:var(--text);">模型厂商 / 评测状态</div>
+        <button class="btn btn-soft" style="height:24px;padding:0 9px;font-size:10.5px;" onclick="refreshEvalStatus()">刷新</button>
+      </div>
+      <div class="eval-summary-bar" id="evalSummaryBar"></div>
+
+      <div class="eval-group-head">
+        <span>Relay 中转兼容横评（source=relay）</span>
+        <span class="mono" style="font-size:10px;color:var(--text-2);" id="evalRelayCount">—</span>
+      </div>
+      <div class="eval-group-note">全部为非官方共享中转端点（不含官方主榜计数），已剥离私有地址与密钥。</div>
+      <div class="eval-grid" id="evalRelayGrid"></div>
+
+      <div class="eval-group-head">
+        <span>官方独立 API 主榜（source=official）</span>
+        <span class="mono" style="font-size:10px;color:var(--text-2);" id="evalOfficialCount">—</span>
+      </div>
+      <div class="eval-grid" id="evalOfficialGrid"></div>
+
+      <div class="eval-group-head">
+        <span>早期连通记录（v0.1）</span>
+        <span class="mono" style="font-size:10px;color:var(--text-2);" id="evalLegacyCount">—</span>
+      </div>
+      <div class="eval-legacy-list" id="evalLegacyList"></div>
     </div>
 
-    <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
+    <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
 
-    <div style="font-size:12.5px;font-weight:700;margin-bottom:8px;">快速选择厂商槽位（各自独立保存，互不覆盖）</div>
-    <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;">
-      <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('openai','https://api.openai.com/v1','gpt-4o')">OpenAI</button>
-      <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('anthropic','https://api.anthropic.com','claude-sonnet-4-20250514')">Anthropic</button>
-      <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('google','https://generativelanguage.googleapis.com/v1beta/openai','gemini-2.5-flash')">Gemini</button>
-      <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('grok','https://api.x.ai/v1','grok-3-mini')">xAI Grok</button>
-      <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('deepseek','https://api.deepseek.com/v1','deepseek-chat')">DeepSeek</button>
-      <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('moonshot','https://api.moonshot.cn/v1','moonshot-v1-32k')">Kimi</button>
-      <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('zhipu','https://open.bigmodel.cn/api/paas/v4','glm-4-flash')">智谱 GLM</button>
-      <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('siliconflow','https://api.siliconflow.cn/v1','Qwen/Qwen2.5-7B-Instruct')">硅基流动</button>
-      <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('dashscope','https://dashscope.aliyuncs.com/compatible-mode/v1','qwen-plus')">阿里百炼</button>
-      <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('hunyuan','https://api.hunyuan.cloud.tencent.com/v1','hunyuan-turbos-latest')">腾讯混元</button>
-      <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('volcengine','https://ark.cn-beijing.volces.com/api/v3','doubao-seed-2-1-lite-260915')">火山豆包</button>
+    <div id="vendorGridSection">
+      <div style="font-size:12.5px;font-weight:700;">模型连通状态</div>
+      <div class="vendor-grid" id="vendorGrid"></div>
     </div>
 
-    <label class="field-lbl">目标厂商槽位（先选厂商再填端点/Key，不会覆盖其它厂商）</label>
-    <select class="inp" id="relayProviderId" style="width:100%;" onchange="onProviderSlotChange(this.value)">
-      <option value="openai">OpenAI（GPT）→ OPENAI_API_KEY</option>
-      <option value="anthropic">Anthropic（Claude）→ ANTHROPIC_API_KEY</option>
-      <option value="google">Google（Gemini）→ GEMINI_API_KEY</option>
-      <option value="grok">xAI（Grok）→ XAI_API_KEY</option>
-      <option value="deepseek">DeepSeek（深度求索）→ DEEPSEEK_API_KEY</option>
-      <option value="moonshot">月之暗面（Kimi）→ MOONSHOT_API_KEY</option>
-      <option value="zhipu">智谱 AI（GLM）→ ZHIPU_API_KEY</option>
-      <option value="siliconflow">硅基流动 → SILICONFLOW_API_KEY</option>
-      <option value="dashscope">阿里云百炼（通义千问）→ DASHSCOPE_API_KEY</option>
-      <option value="volcengine">字节火山方舟（豆包）→ VOLCENGINE_API_KEY</option>
-      <option value="hunyuan">腾讯混元 → HUNYUAN_API_KEY</option>
-      <option value="custom_relay">开发测试中转站 → PINBRIDGE_API_KEY</option>
-    </select>
-    <label class="field-lbl">Base URL（支持填官方端点或中转站地址）</label>
-    <input class="inp mono" id="relayBase" style="width:100%;" placeholder="https://api.openai.com/v1 或中转站域名" />
-    <label class="field-lbl">API Key (仅存本机 .env)</label>
-    <input class="inp mono" id="relayKey" type="password" style="width:100%;" placeholder="API Key..." />
-    <label class="field-lbl">Model ID</label>
-    <input class="inp mono" id="relayModel" style="width:100%;" value="gpt-4o" />
-    <div style="display:flex;gap:8px;margin-top:12px;">
-      <button class="btn btn-accent" onclick="saveRelay()">保存到当前厂商槽位</button>
-      <button class="btn btn-soft" onclick="runEvalBench()">运行多厂商评测</button>
+    <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
+
+    <div id="drawerConfigSection">
+      <label class="field-lbl" style="margin-top:0;">按路径直达 .epro2 / .eprj3 工程</label>
+      <div style="display:flex;gap:6px;">
+        <input class="inp mono" id="customProjInput" style="flex:1;" placeholder="C:/Users/.../Board.epro2" />
+        <button class="btn btn-soft" onclick="loadCustomProj()">加载</button>
+      </div>
+
+      <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
+
+      <div style="font-size:12.5px;font-weight:700;margin-bottom:8px;">快速选择厂商槽位（各自独立保存，互不覆盖）</div>
+      <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;">
+        <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('openai','https://api.openai.com/v1','gpt-4o')">OpenAI</button>
+        <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('anthropic','https://api.anthropic.com','claude-sonnet-4-20250514')">Anthropic</button>
+        <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('google','https://generativelanguage.googleapis.com/v1beta/openai','gemini-2.5-flash')">Gemini</button>
+        <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('grok','https://api.x.ai/v1','grok-3-mini')">xAI Grok</button>
+        <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('deepseek','https://api.deepseek.com/v1','deepseek-chat')">DeepSeek</button>
+        <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('moonshot','https://api.moonshot.cn/v1','moonshot-v1-32k')">Kimi</button>
+        <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('zhipu','https://open.bigmodel.cn/api/paas/v4','glm-4-flash')">智谱 GLM</button>
+        <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('siliconflow','https://api.siliconflow.cn/v1','Qwen/Qwen2.5-7B-Instruct')">硅基流动</button>
+        <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('dashscope','https://dashscope.aliyuncs.com/compatible-mode/v1','qwen-plus')">阿里百炼</button>
+        <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('hunyuan','https://api.hunyuan.cloud.tencent.com/v1','hunyuan-turbos-latest')">腾讯混元</button>
+        <button class="btn btn-soft" style="height:26px;padding:0 9px;font-size:11px;" onclick="applyFreePreset('volcengine','https://ark.cn-beijing.volces.com/api/v3','doubao-seed-2-1-lite-260915')">火山豆包</button>
+      </div>
+
+      <label class="field-lbl">目标厂商槽位（先选厂商再填端点/Key，不会覆盖其它厂商）</label>
+      <select class="inp" id="relayProviderId" style="width:100%;" onchange="onProviderSlotChange(this.value)">
+        <option value="openai">OpenAI（GPT）→ OPENAI_API_KEY</option>
+        <option value="anthropic">Anthropic（Claude）→ ANTHROPIC_API_KEY</option>
+        <option value="google">Google（Gemini）→ GEMINI_API_KEY</option>
+        <option value="grok">xAI（Grok）→ XAI_API_KEY</option>
+        <option value="deepseek">DeepSeek（深度求索）→ DEEPSEEK_API_KEY</option>
+        <option value="moonshot">月之暗面（Kimi）→ MOONSHOT_API_KEY</option>
+        <option value="zhipu">智谱 AI（GLM）→ ZHIPU_API_KEY</option>
+        <option value="siliconflow">硅基流动 → SILICONFLOW_API_KEY</option>
+        <option value="dashscope">阿里云百炼（通义千问）→ DASHSCOPE_API_KEY</option>
+        <option value="volcengine">字节火山方舟（豆包）→ VOLCENGINE_API_KEY</option>
+        <option value="hunyuan">腾讯混元 → HUNYUAN_API_KEY</option>
+        <option value="custom_relay">开发测试中转站 → PINBRIDGE_API_KEY</option>
+      </select>
+      <label class="field-lbl">Base URL（支持填官方端点或中转站地址）</label>
+      <input class="inp mono" id="relayBase" style="width:100%;" placeholder="https://api.openai.com/v1 或中转站域名" />
+      <label class="field-lbl">API Key (仅存本机 .env)</label>
+      <input class="inp mono" id="relayKey" type="password" style="width:100%;" placeholder="API Key..." />
+      <label class="field-lbl">Model ID</label>
+      <input class="inp mono" id="relayModel" style="width:100%;" value="gpt-4o" />
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button class="btn btn-accent" onclick="saveRelay()">保存到当前厂商槽位</button>
+        <button class="btn btn-soft" onclick="runEvalBench()">运行多厂商评测</button>
+      </div>
     </div>
-
-    <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
-
-    <div style="font-size:12.5px;font-weight:700;">模型连通状态</div>
-    <div class="vendor-grid" id="vendorGrid"></div>
   </div>
 </div>
 
@@ -2193,12 +2346,14 @@ async function init() {
 
   renderSidebarSuite(state.examples);
   renderVendors(data.providers || []);
+  renderEvalStatus(data.eval_status || null);
   initCustomSelects();
 
-  // Support deep-link query params from JLCEDA Pro Extension (?project=...&tab=audit|code|mcp)
+  // Support deep-link query params from JLCEDA Pro Extension (?project=...&tab=audit|code|mcp&drawer=settings|eval|config|providers)
   const qs = new URLSearchParams(window.location.search);
   const qProj = (qs.get("project") || "").trim();
   const qTab = (qs.get("tab") || "").trim();
+  const qDrawer = (qs.get("drawer") || "").trim().toLowerCase();
   const def = state.examples.find(e => e.name === "ch32v307_industrial_gateway")
     || state.examples[0];
   if (qProj) {
@@ -2212,6 +2367,19 @@ async function init() {
       if (qTab === "mcp") loadMcpInfo();
       if (qTab === "flash") loadFlashPlan();
     }, 180);
+  }
+  if (qDrawer && !["0", "false", "no", "off", "close"].includes(qDrawer)) {
+    openDrawer();
+    setTimeout(() => {
+      if (["config", "form", "key", "keys"].includes(qDrawer)) {
+        document.getElementById("drawerConfigSection")?.scrollIntoView({ behavior: "instant", block: "start" });
+      } else if (["vendors", "providers", "connectivity"].includes(qDrawer)) {
+        document.getElementById("vendorGridSection")?.scrollIntoView({ behavior: "instant", block: "start" });
+      } else {
+        const dr = document.querySelector(".slide-drawer");
+        if (dr) dr.scrollTop = 0;
+      }
+    }, 120);
   }
 
   // Hydrate JLCEDA CLI status & local discovered projects asynchronously in background
@@ -2278,18 +2446,119 @@ async function refreshSidebarDiscovery() {
 }
 
 let _cachedProviders = [];
+let _cachedEvalStatus = null;
+const _IPV4_TXT_RE = /\b(?:\d{1,3}\.){3}\d{1,3}\b/g;
+
+function _safePublicText(val) {
+  return String(val || "")
+    .replace(/https?:\/\/[^\s"'<>]+/gi, "[REDACTED]")
+    .replace(_IPV4_TXT_RE, "[REDACTED]");
+}
+
+function renderEvalStatus(evalStatus) {
+  _cachedEvalStatus = evalStatus || null;
+  const bar = document.getElementById("evalSummaryBar");
+  const relayGrid = document.getElementById("evalRelayGrid");
+  const officialGrid = document.getElementById("evalOfficialGrid");
+  const legacyList = document.getElementById("evalLegacyList");
+  const relayCount = document.getElementById("evalRelayCount");
+  const officialCount = document.getElementById("evalOfficialCount");
+  const legacyCount = document.getElementById("evalLegacyCount");
+  if (!bar || !relayGrid || !officialGrid || !legacyList) return;
+
+  if (!evalStatus || !evalStatus.counts) {
+    bar.innerHTML = '<span class="eval-kpi-pill legacy">暂无评测数据</span>';
+    relayGrid.innerHTML = "";
+    officialGrid.innerHTML = "";
+    legacyList.innerHTML = "";
+    return;
+  }
+
+  const c = evalStatus.counts;
+  const relayAllOk = c.relay_total > 0 && c.relay_passed === c.relay_total;
+  bar.innerHTML = [
+    `<span class="eval-kpi-pill official">官方主榜 ${Number(c.official_passed || 0)}/${Number(c.official_total || 0)} PASS</span>`,
+    `<span class="eval-kpi-pill ${relayAllOk ? "relay" : "relay-warn"}">Relay 兼容 ${Number(c.relay_passed || 0)}/${Number(c.relay_total || 0)} PASS</span>`,
+    `<span class="eval-kpi-pill legacy">早期连通 ${Number(c.legacy_total || 0)}</span>`,
+  ].join("");
+
+  const renderCard = (e, kind) => {
+    const ok = Boolean(e.all_pass);
+    const isHero = kind === "relay" && (e.report_id === "custom_relay_grok_4_7" || e.report_id === "custom_relay_claude");
+    const cls = kind === "official"
+      ? (ok ? "pass-official" : "fail-official")
+      : (ok ? "pass-relay" : "fail-relay");
+    const srcText = `source=${_safePublicText(e.source || kind)}`;
+    const channelHint = e.relay_channel === "tokenhub" ? "tokenhub" : (e.relay_channel === "custom_relay" ? "custom_relay" : "");
+    const title = _safePublicText(e.display_name || e.report_id);
+    const model = _safePublicText(e.model || e.report_id);
+    const badge = _safePublicText(e.badge_label || (ok ? `${kind} · PASS` : `${kind} · FAIL`));
+    const sum = _safePublicText(e.board_summary || "");
+    const tip = `${e.report_id} | ${srcText}${channelHint ? ` | ${channelHint}` : ""} | ${model} | ${sum}`;
+    return `
+      <div class="eval-card ${cls}${isHero ? " hero" : ""}" data-report-id="${escapeHtml(e.report_id)}" title="${escapeHtml(tip)}">
+        <div class="eval-card-top">
+          <span class="eval-card-name">${escapeHtml(title)}</span>
+          <span class="eval-badge ${cls}">${escapeHtml(badge)}</span>
+        </div>
+        <div class="eval-card-meta">
+          <span class="eval-card-model">${escapeHtml(model)}</span>
+          <span class="eval-card-src">${escapeHtml(srcText)}</span>
+        </div>
+        <div class="eval-card-sum">${escapeHtml(sum)}${channelHint ? ` · ${escapeHtml(channelHint)}` : ""}</div>
+      </div>
+    `;
+  };
+
+  const relays = Array.isArray(evalStatus.relay_entries) ? evalStatus.relay_entries : [];
+  const officials = Array.isArray(evalStatus.official_entries) ? evalStatus.official_entries : [];
+  const legacies = Array.isArray(evalStatus.legacy_entries) ? evalStatus.legacy_entries : [];
+
+  if (relayCount) relayCount.textContent = `${Number(c.relay_passed || 0)}/${relays.length} PASS`;
+  if (officialCount) officialCount.textContent = `${Number(c.official_passed || 0)}/${officials.length} PASS`;
+  if (legacyCount) legacyCount.textContent = `${legacies.length} 项`;
+
+  relayGrid.innerHTML = relays.length
+    ? relays.map(e => renderCard(e, "relay")).join("")
+    : '<div style="font-size:11px;color:var(--text-2);grid-column:1/-1;">暂无 source=relay 评测记录</div>';
+  officialGrid.innerHTML = officials.length
+    ? officials.map(e => renderCard(e, "official")).join("")
+    : '<div style="font-size:11px;color:var(--text-2);grid-column:1/-1;">暂无 source=official 评测记录</div>';
+  legacyList.innerHTML = legacies.map(e => {
+    const label = _safePublicText(e.display_name || e.report_id);
+    const tip = `${e.report_id} | ${_safePublicText(e.badge_label || "v0.1 早期连通")} | ${_safePublicText(e.model || "")}`;
+    return `<span class="eval-legacy-pill" data-report-id="${escapeHtml(e.report_id)}" title="${escapeHtml(tip)}">${escapeHtml(label)} · v0.1</span>`;
+  }).join("");
+}
+
+async function refreshEvalStatus() {
+  try {
+    const res = await fetch("/api/eval/status");
+    if (!res.ok) return;
+    renderEvalStatus(await res.json());
+    showToast("评测状态已刷新");
+  } catch {}
+}
+
 function renderVendors(providers) {
   _cachedProviders = providers || [];
   document.getElementById("vendorGrid").innerHTML = _cachedProviders.filter(p => p.id !== "custom_relay").map(p => {
+    const src = p.source === "official" ? "official" : (p.source === "relay" ? "relay" : "other");
     let host = "";
-    try { host = p.base_url ? new URL(p.base_url).host : ""; } catch {}
+    if (src === "official" && p.base_url && !/\b(?:\d{1,3}\.){3}\d{1,3}\b/.test(p.base_url)) {
+      try { host = new URL(p.base_url).host; } catch {}
+    }
+    const safeVendor = _safePublicText(p.vendor);
+    const safeModel = _safePublicText(p.model);
+    const srcTag = src === "official" ? "official" : (src === "relay" ? "relay" : "local");
     return `
-    <div class="vendor-card ${p.configured ? "ready" : ""}" style="cursor:pointer;" title="点击切换到该厂商槽位" onclick="applyFreePreset('${escapeHtml(p.id)}','${escapeHtml(p.base_url || "")}','${escapeHtml(p.model || "")}')">
-      <div style="display:flex;align-items:center;gap:6px;font-weight:700;">
-        <span class="sdot ${p.configured ? "ok" : "warn"}"></span>
-        <span>${escapeHtml(p.vendor)}</span>
+    <div class="vendor-card ${p.configured ? "ready" : ""}" style="cursor:pointer;" title="点击切换到该厂商槽位" onclick="applyFreePreset('${escapeHtml(p.id)}','${escapeHtml(src === "official" ? (p.base_url || "") : "")}','${escapeHtml(safeModel)}')">
+      <div style="display:flex;align-items:center;gap:6px;font-weight:700;min-width:0;">
+        <span class="sdot ${p.configured ? "ok" : "warn"}" style="flex-shrink:0;"></span>
+        <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(safeVendor)}</span>
+        <span class="vendor-src-tag ${src}">${escapeHtml(srcTag)}</span>
       </div>
-      <div class="mono" style="color:var(--text-2);font-size:10px;margin-top:2px;padding-left:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(p.model)}${p.configured && host ? ` · ${escapeHtml(host)}` : ""}</div>
+      <div class="mono" style="color:var(--text-2);font-size:10px;margin-top:2px;padding-left:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(safeModel)}${p.configured && host ? ` · ${escapeHtml(host)}` : ""}</div>
     </div>`;
   }).join("");
 
@@ -2299,7 +2568,7 @@ function renderVendors(providers) {
     const sel = document.getElementById(selId);
     if (!sel) return;
     const prev = sel.value;
-    sel.innerHTML = list.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.vendor)} · ${escapeHtml(p.model)}</option>`).join("");
+    sel.innerHTML = list.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(_safePublicText(p.vendor))} · ${escapeHtml(_safePublicText(p.model))}</option>`).join("");
     if (prev && list.some(p => p.id === prev)) sel.value = prev;
     syncCustomSelect(selId);
   });
@@ -3555,6 +3824,7 @@ async function saveRelay() {
   if (!res.ok) { showToast(data.detail || "保存失败"); return; }
   document.getElementById("relayKey").value = "";
   renderVendors(data.providers || []);
+  if (data.eval_status) renderEvalStatus(data.eval_status);
   showToast(`已独立保存至 [${pid}] 槽位，不影响其它厂商`);
 }
 
@@ -4866,6 +5136,7 @@ async function runEvalBench() {
   const res = await fetch("/api/eval", { method: "POST" });
   const data = await res.json();
   document.getElementById("cliViewer").textContent = JSON.stringify(data, null, 2);
+  refreshEvalStatus();
   showToast(`评测完成：${data.passed_vendors}/${data.tested_vendors} 通过`);
 }
 
