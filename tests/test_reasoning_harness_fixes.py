@@ -69,6 +69,7 @@ def test_effective_max_tokens_headroom_for_reasoning_models():
         "claude-sonnet-5",
         "claude-opus-5-5",
         "gpt-5",
+        "gpt-6.2-astra",
         "o3",
         "o4-mini",
     ):
@@ -137,6 +138,7 @@ def test_overseas_reasoning_models_use_stream_and_headroom(monkeypatch):
         ("grok", "PINBRIDGE_MODEL_GROK", "grok-4.7"),
         ("google", "PINBRIDGE_MODEL_GOOGLE", "gemini-2.5-pro"),
         ("custom_relay", "PINBRIDGE_MODEL", "claude-opus-5-5"),
+        ("custom_relay", "PINBRIDGE_MODEL", "gpt-6.2-astra"),
     ):
         monkeypatch.setenv(env_var, model_id)
         captured_bodies.clear()

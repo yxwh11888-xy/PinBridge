@@ -35,6 +35,7 @@ _REASONING_MODEL_TOKENS = (
     "claude-opus-5",
     "claude-5",
     "gpt-5",
+    "gpt-6",
 )
 
 _OFFICIAL_PROVIDER_HOSTS = {
