@@ -63,6 +63,7 @@ def test_effective_max_tokens_headroom_for_reasoning_models():
         "grok-4.7",
         "grok-3-mini",
         "gemini-2.5-pro",
+        "gemini-4-neon",
         "claude-3-7-sonnet",
         "claude-sonnet-4-20250514",
         "claude-opus-4-6",
@@ -137,6 +138,7 @@ def test_overseas_reasoning_models_use_stream_and_headroom(monkeypatch):
     for pid, env_var, model_id in (
         ("grok", "PINBRIDGE_MODEL_GROK", "grok-4.7"),
         ("google", "PINBRIDGE_MODEL_GOOGLE", "gemini-2.5-pro"),
+        ("custom_relay", "PINBRIDGE_MODEL", "gemini-4-neon"),
         ("custom_relay", "PINBRIDGE_MODEL", "claude-opus-5-5"),
         ("custom_relay", "PINBRIDGE_MODEL", "gpt-6.2-astra"),
     ):
@@ -308,3 +310,79 @@ def test_react_agent_default_headroom_and_post_export_format_retry_recovery(tmp_
     assert res["steps"][6]["action"] == "format_retry"
     assert res["steps"][7]["action"] == "finish"
     assert any("finish JSON" in p for p in seen_prompts)
+
+
+def test_relay_gemini_folds_system_prompt_into_first_user_message(monkeypatch):
+    """Third-party OpenAI-compatible relays can silently drop role=system for Gemini models."""
+    captured: list[tuple[str, list[dict]]] = []
+
+    class _FakeStreamResp:
+        status_code = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def iter_lines(self):
+            yield 'data: {"choices":[{"delta":{"content":"{\\"ok\\": true}"},"finish_reason":"stop"}]}'
+            yield "data: [DONE]"
+
+    class _FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def stream(self, method: str, url: str, headers: dict, json: dict):
+            captured.append((json["model"], json["messages"]))
+            return _FakeStreamResp()
+
+    monkeypatch.setattr("pinbridge.agents.llm_client.load_dotenv", lambda *a, **kw: False)
+    monkeypatch.setattr(httpx, "Client", _FakeClient)
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy-key")
+    monkeypatch.setenv("PINBRIDGE_API_BASE", "https://relay.example.invalid/v1")
+    monkeypatch.setenv("PINBRIDGE_API_KEY", "dummy-key")
+    monkeypatch.delenv("PINBRIDGE_BASE_URL_GOOGLE", raising=False)
+
+    msgs = [
+        {"role": "system", "content": "SYS_TOOL_SCHEMA"},
+        {"role": "user", "content": "USER_GOAL"},
+    ]
+
+    # 1. Relay + Gemini MUST fold system into first user message and emit zero role=system entries.
+    monkeypatch.setenv("PINBRIDGE_MODEL", "gemini-4-neon")
+    captured.clear()
+    res = call_llm_raw_chat(msgs, provider_id="custom_relay", allow_fallback=False)
+    assert res["ok"] is True
+    assert len(captured) == 1
+    sent_msgs = captured[0][1]
+    assert all(m["role"] != "system" for m in sent_msgs)
+    assert sent_msgs[0]["role"] == "user"
+    assert "SYS_TOOL_SCHEMA" in sent_msgs[0]["content"]
+    assert "USER_GOAL" in sent_msgs[0]["content"]
+    # Caller's message list must not be mutated.
+    assert msgs[0]["role"] == "system"
+
+    # 2. Official Google endpoint and non-Gemini relay models MUST keep role=system untouched.
+    for pid, env_var, model_id in (
+        ("google", "PINBRIDGE_MODEL_GOOGLE", "gemini-2.5-pro"),
+        ("custom_relay", "PINBRIDGE_MODEL", "gpt-6.2-astra"),
+        ("custom_relay", "PINBRIDGE_MODEL", "claude-opus-5-5"),
+        ("custom_relay", "PINBRIDGE_MODEL", "grok-4.7"),
+    ):
+        monkeypatch.setenv(env_var, model_id)
+        captured.clear()
+        res2 = call_llm_raw_chat(msgs, provider_id=pid, allow_fallback=False)
+        assert res2["ok"] is True
+        sent2 = captured[0][1]
+        assert sent2[0]["role"] == "system"
+        assert sent2[0]["content"] == "SYS_TOOL_SCHEMA"

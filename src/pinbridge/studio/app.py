@@ -563,6 +563,7 @@ _EVAL_DISPLAY_NAMES: dict[str, str] = {
     "custom_relay_claude": "Claude",
     "custom_relay_gpt": "GPT",
     "custom_relay_gpt_6_1_sol": "GPT 6.1 Sol",
+    "custom_relay_gemini": "Gemini",
     "tokenhub_deepseek_v41_flash": "DeepSeek V4.1 Flash",
     "tokenhub_deepseek_v4_pro": "DeepSeek V4 Pro",
     "tokenhub_glm_54": "GLM 5.4",
@@ -728,6 +729,8 @@ def _friendly_eval_display_name(report_id: str, vendor: str, model: str, categor
             return "Grok 4.7" if ("4.7" in m_low or "4_7" in r_low) else "Grok"
         if "gpt" in m_low or "gpt" in r_low:
             return "GPT"
+        if "gemini" in m_low or "gemini" in r_low:
+            return "Gemini"
         return model or "中转槽位"
     if report_id.startswith("tokenhub_"):
         return model or "中转槽位"
@@ -867,6 +870,7 @@ def load_eval_reports_status(reports_dir: Path | None = None) -> dict[str, Any]:
         "custom_relay_claude": 1,
         "custom_relay_gpt": 2,
         "custom_relay_gpt_6_1_sol": 3,
+        "custom_relay_gemini": 4,
     }
     relay_entries.sort(
         key=lambda x: (

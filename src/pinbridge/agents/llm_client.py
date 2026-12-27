@@ -27,6 +27,7 @@ _REASONING_MODEL_TOKENS = (
     "grok-4",
     "grok-3-mini",
     "gemini-2.5",
+    "gemini-4",
     "claude-3-7",
     "claude-sonnet-4",
     "claude-opus-4",
@@ -66,6 +67,45 @@ def _effective_max_tokens(model: str, requested: int) -> int:
     if _is_reasoning_model(model):
         return max(requested, _REASONING_MIN_MAX_TOKENS)
     return requested
+
+
+def _prepare_openai_messages(
+    messages: list[dict[str, Any]],
+    model: str,
+    source: str,
+) -> list[dict[str, Any]]:
+    """Fold system prompts into the first user message for Gemini models behind OpenAI-compatible relays.
+
+    Some third-party OpenAI-compatible relays silently drop ``role: "system"`` when routing Gemini
+    models, starving ReAct tool schemas and deep-audit JSON format instructions. Official endpoints
+    and non-Gemini models are returned untouched.
+    """
+    if source != "relay" or "gemini" not in str(model or "").lower():
+        return messages
+    sys_parts: list[str] = []
+    out: list[dict[str, Any]] = []
+    for m in messages:
+        if m.get("role") == "system":
+            c = m.get("content")
+            txt = c if isinstance(c, str) else str(c or "")
+            if txt.strip():
+                sys_parts.append(txt.strip())
+        else:
+            out.append(dict(m))
+    if not sys_parts:
+        return out
+    sys_block = "\n\n".join(sys_parts)
+    for i, m in enumerate(out):
+        if m.get("role") == "user":
+            c = m.get("content")
+            if isinstance(c, list):
+                out[i] = {**m, "content": [{"type": "text", "text": f"{sys_block}\n\n"}, *c]}
+            else:
+                user_txt = str(c or "")
+                combined = f"{sys_block}\n\n{user_txt}" if user_txt else sys_block
+                out[i] = {**m, "content": combined}
+            return out
+    return [{"role": "user", "content": sys_block}, *out]
 
 
 def _infer_provider_source(base_url: str, p: dict[str, Any]) -> str:
@@ -526,13 +566,18 @@ def call_llm_hardware_advisor(
             headers = {"Content-Type": "application/json"}
             if api_key:
                 headers["Authorization"] = f"Bearer {api_key}"
+            source = _infer_provider_source(base_url, p)
             body = {
                 "model": model,
                 "temperature": 0.2,
-                "messages": [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_payload},
-                ],
+                "messages": _prepare_openai_messages(
+                    [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_payload},
+                    ],
+                    model,
+                    source,
+                ),
             }
             use_stream = _is_reasoning_model(model)
             if use_stream:
@@ -697,7 +742,9 @@ def call_llm_raw_chat(
             if api_key:
                 headers["Authorization"] = f"Bearer {api_key}"
             use_stream = _is_reasoning_model(model)
-            body = {"model": model, "messages": messages, "max_tokens": effective_max_tokens, "temperature": temperature}
+            source = _infer_provider_source(base_url, p)
+            prepared_messages = _prepare_openai_messages(messages, model, source)
+            body = {"model": model, "messages": prepared_messages, "max_tokens": effective_max_tokens, "temperature": temperature}
             if _is_reasoning_model(model):
                 body.pop("temperature", None)
             text = ""
