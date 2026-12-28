@@ -1,6 +1,6 @@
 {
   "provider_id": "tokenhub_deepseek_v41_flash",
-  "vendor": "DeepSeek 模型槽位 · tokenhub relay（非官方 API）",
+  "vendor": "DeepSeek 模型槽位 · 第三方中转通道 B（非官方 API）",
   "model": "deepseek-v4.1-flash",
   "compliance": "dev_only",
   "source": "relay",

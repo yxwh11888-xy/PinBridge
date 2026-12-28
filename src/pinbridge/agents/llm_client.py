@@ -209,9 +209,20 @@ def load_providers_config() -> dict[str, Any]:
     return yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
 
 
+def _validate_env_value(field: str, value: str) -> str:
+    """Reject CR/LF/NUL characters so .env writes cannot inject extra environment keys."""
+    raw = str(value)
+    if "\r" in raw or "\n" in raw or "\x00" in raw:
+        raise ValueError(f"{field} 不允许包含换行符或空字符（防止 .env 注入）。")
+    return raw.strip()
+
+
 def save_relay_env(api_base: str, api_key: str, model: str) -> Path:
     """Save user's test relay settings strictly into local gitignored .env."""
-    safe_base = validate_endpoint_url(api_base, allow_local=False)
+    clean_base = _validate_env_value("base_url", api_base)
+    clean_key = _validate_env_value("api_key", api_key)
+    clean_model = _validate_env_value("model", model)
+    safe_base = validate_endpoint_url(clean_base, allow_local=False)
     root = get_project_root()
     env_path = root / ".env"
     existing_lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.is_file() else []
@@ -222,8 +233,8 @@ def save_relay_env(api_base: str, api_key: str, model: str) -> Path:
             kv[k.strip()] = v.strip()
     kv["PINBRIDGE_PROVIDER"] = "custom_relay"
     kv["PINBRIDGE_API_BASE"] = safe_base
-    kv["PINBRIDGE_API_KEY"] = api_key.strip()
-    kv["PINBRIDGE_MODEL"] = model.strip()
+    kv["PINBRIDGE_API_KEY"] = clean_key
+    kv["PINBRIDGE_MODEL"] = clean_model
     out_lines = [f"{k}={v}" for k, v in kv.items()]
     env_path.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
     load_dotenv(env_path, override=True)
@@ -252,14 +263,19 @@ def save_vendor_key_env(
             kv[k.strip()] = v.strip()
 
     key_env = p.get("api_key_env", "")
+    clean_key = _validate_env_value("api_key", api_key)
     if key_env:
-        kv[key_env] = api_key.strip()
-    if base_url_override and base_url_override.strip():
-        allow_local = str(p.get("compliance") or "").strip().lower() == "local_offline"
-        safe_override = validate_endpoint_url(base_url_override, allow_local=allow_local)
-        kv[f"PINBRIDGE_BASE_URL_{provider_id.upper()}"] = safe_override
-    if model_override and model_override.strip():
-        kv[f"PINBRIDGE_MODEL_{provider_id.upper()}"] = model_override.strip()
+        kv[key_env] = clean_key
+    if base_url_override is not None:
+        clean_base = _validate_env_value("base_url", base_url_override)
+        if clean_base:
+            allow_local = str(p.get("compliance") or "").strip().lower() == "local_offline"
+            safe_override = validate_endpoint_url(clean_base, allow_local=allow_local)
+            kv[f"PINBRIDGE_BASE_URL_{provider_id.upper()}"] = safe_override
+    if model_override is not None:
+        clean_model = _validate_env_value("model", model_override)
+        if clean_model:
+            kv[f"PINBRIDGE_MODEL_{provider_id.upper()}"] = clean_model
     if set_as_default:
         kv["PINBRIDGE_PROVIDER"] = provider_id
     out_lines = [f"{k}={v}" for k, v in kv.items()]

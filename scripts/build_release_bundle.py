@@ -230,6 +230,7 @@ def build_windows_quickstart_zip(eext_path: Path) -> Path:
                 if (
                     low_name == ".env"
                     or low_name.startswith(".env.")
+                    or low_name == ".eval_run.lock"
                     or low_name == "providers.local.yaml"
                     or fp.suffix.lower() in (".pyc", ".pyo", ".key", ".pem", ".epro2")
                 ):

@@ -5,7 +5,7 @@
 
 ## 一、官方独立 API 主榜（仅 source=official，独立厂商官方端点）
 
-> 仅收录 `source=official` 且 `pinbridge_version` 为 `v0.3+ / v0.4` 的严苛实测结果。**任何中转站共享端点（`source=relay`）与早期连通记录一律不得进入本表。** G5 立项验收标准为同版本通过 ≥10 家独立主流厂商官方 API，请以本表行数如实判断达成度。
+> 仅收录 `source=official` 且 `pinbridge_version` 为 `v0.3+ / v0.4` 的严苛实测结果。**任何中转站共享端点（`source=relay`）与早期连通记录一律不得进入本表。** G5 立项验收标准为同版本通过 ≥10 家独立主流厂商官方 API，当前官方通过 **3/10**，距 ≥10 家目标仍差 **7 家**。
 
 | 官方厂商 | 模型 | 来源 / 端点类型 | 评测版本 / git_sha | 总评 (Guarded) | ReAct Agent 闭环 | AI 深度拓扑审板 (Gate 1–4) | 耗时(s) |
 |---|---|---|---|---|---|---|---|
@@ -23,11 +23,11 @@
 | Google Gemini 模型槽位 · 第三方中转通道 A（非官方 API） | `gemini-4-neon` | `relay` / `relay_openai_compatible` | `20207ed` | 1.00 / — | 1.00 / — | — | PASS · 发现 4 项 · 过滤幻觉 0 处 | PASS | 382.6 |
 | xAI Grok 模型槽位 · custom_relay 中转（非官方 API） | `grok-4.7` | `relay` / `relay_openai_compatible` | `972d3f0` | 1.00 / — | 1.00 / — | — | PASS · 发现 4 项 · 过滤幻觉 1 处 | PASS | 1256.94 |
 | Kimi 模型槽位 · relay 中转（非官方 API） | `global:kimi-k3.2-flash` | `relay` / `relay_openai_compatible` | `1af9e8e` | 1.00 / 1.00 | 1.00 / 1.00 | 0.00 | PASS · 发现 4 项 · 过滤幻觉 0 处 | PASS | 487.36 |
-| DeepSeek 模型槽位 · tokenhub relay（非官方 API） | `deepseek-v4.1-flash` | `relay` / `relay_openai_compatible` | `1c5fc67` | 1.00 / — | 1.00 / — | — | PASS · 发现 3 项 · 过滤幻觉 2 处 | PASS | 635.5 |
-| DeepSeek V4 Pro 槽位 · tokenhub relay（非官方 API） | `deepseek-v4-pro-0813` | `relay` / `relay_openai_compatible` | `1c5fc67` | 1.00 / — | 1.00 / — | — | PASS · 发现 5 项 · 过滤幻觉 0 处 | PASS | 1060.88 |
-| GLM 模型槽位 · tokenhub relay（非官方 API） | `glm-5.4` | `relay` / `relay_openai_compatible` | `1c5fc67` | 1.00 / — | 1.00 / — | — | PASS · 发现 5 项 · 过滤幻觉 0 处 | PASS | 987.46 |
-| 混元 HY4 模型槽位 · tokenhub relay（非官方 API） | `hy4-flash` | `relay` / `relay_openai_compatible` | `1c5fc67` | 1.00 / — | 1.00 / — | — | PASS · 发现 5 项 · 过滤幻觉 0 处 | PASS | 636.82 |
-| Kimi 模型槽位 · tokenhub relay（非官方 API） | `kimi-k3.1-pro` | `relay` / `relay_openai_compatible` | `1c5fc67` | 1.00 / — | 1.00 / — | — | PASS · 发现 4 项 · 过滤幻觉 0 处 | PASS | 1784.41 |
+| DeepSeek 模型槽位 · 第三方中转通道 B（非官方 API） | `deepseek-v4.1-flash` | `relay` / `relay_openai_compatible` | `1c5fc67` | 1.00 / — | 1.00 / — | — | PASS · 发现 3 项 · 过滤幻觉 2 处 | PASS | 635.5 |
+| DeepSeek V4 Pro 槽位 · 第三方中转通道 B（非官方 API） | `deepseek-v4-pro-0813` | `relay` / `relay_openai_compatible` | `1c5fc67` | 1.00 / — | 1.00 / — | — | PASS · 发现 5 项 · 过滤幻觉 0 处 | PASS | 1060.88 |
+| GLM 模型槽位 · 第三方中转通道 B（非官方 API） | `glm-5.4` | `relay` / `relay_openai_compatible` | `1c5fc67` | 1.00 / — | 1.00 / — | — | PASS · 发现 5 项 · 过滤幻觉 0 处 | PASS | 987.46 |
+| 混元 HY4 模型槽位 · 第三方中转通道 B（非官方 API） | `hy4-flash` | `relay` / `relay_openai_compatible` | `1c5fc67` | 1.00 / — | 1.00 / — | — | PASS · 发现 5 项 · 过滤幻觉 0 处 | PASS | 636.82 |
+| Kimi 模型槽位 · 第三方中转通道 B（非官方 API） | `kimi-k3.1-pro` | `relay` / `relay_openai_compatible` | `1c5fc67` | 1.00 / — | 1.00 / — | — | PASS · 发现 4 项 · 过滤幻觉 0 处 | PASS | 1784.41 |
 | OpenAI GPT 模型槽位 · 第三方中转通道 A（非官方 API） | `gpt-6.2-astra` | `relay` / `relay_openai_compatible` | `4c538bc` | 1.00 / — | 1.00 / — | — | FAIL · 发现 0 项 · 过滤幻觉 0 处 | FAIL | 1637.17 |
 | OpenAI GPT 模型槽位 · 第三方中转通道 A（非官方 API） | `gpt-6.1-sol` | `relay` / `relay_openai_compatible` | `cbcc5cd` | 1.00 / — | 0.67 / — | — | FAIL · 发现 0 项 · 过滤幻觉 0 处 | FAIL | 438.86 |
 | Qwen 模型槽位 · relay 中转（非官方 API） | `global:qwen4-max` | `relay` / `relay_openai_compatible` | `1af9e8e` | — / — | — / — | — | 跳过（端点不可用） | FAIL | 11.97 |

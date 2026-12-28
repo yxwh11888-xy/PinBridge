@@ -1,6 +1,6 @@
 {
   "provider_id": "tokenhub_glm_54",
-  "vendor": "GLM 模型槽位 · tokenhub relay（非官方 API）",
+  "vendor": "GLM 模型槽位 · 第三方中转通道 B（非官方 API）",
   "model": "glm-5.4",
   "compliance": "dev_only",
   "source": "relay",

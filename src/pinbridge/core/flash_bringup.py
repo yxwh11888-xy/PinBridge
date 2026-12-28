@@ -308,7 +308,7 @@ def generate_flash_bat_script(ir: SemanticNetlistIR, chip: dict[str, Any]) -> st
     board = _safe_ascii_label(str(chip.get("platformio", {}).get("board", "esp32-s3-devkitc-1")), "esp32-s3-devkitc-1")
     chip_id = _safe_ascii_label(str(chip.get("chip_id", ir.mcu_chip)), "MCU")
     return f"""@echo off
-setlocal EnableExtensions DisableDelayedExpansion
+setlocal EnableExtensions EnableDelayedExpansion
 chcp 65001 >nul
 title PinBridge Flash Utility - {chip_id}
 echo ============================================================
@@ -328,13 +328,13 @@ set /p "PORT=Enter serial port (e.g. COM3, blank for auto-detect): "
 if not defined PORT (
   pio run -t upload
 ) else (
-  echo %PORT%| findstr /R /I "^COM[1-9][0-9]*$" >nul
+  echo(!PORT!| findstr /R /I "^COM[1-9][0-9]*$" >nul
   if errorlevel 1 (
     echo [ERROR] Invalid serial port format. Expected COM1..COM9999 or blank.
     pause
     exit /b 1
   )
-  pio run -t upload --upload-port %PORT%
+  pio run -t upload --upload-port "!PORT!"
 )
 if errorlevel 1 (
   echo.
@@ -347,7 +347,7 @@ echo [FLASH OK] Opening 115200bps serial monitor for smoke-test logs...
 if not defined PORT (
   pio device monitor --baud 115200
 ) else (
-  pio device monitor --port %PORT% --baud 115200
+  pio device monitor --port "!PORT!" --baud 115200
 )
 pause
 """

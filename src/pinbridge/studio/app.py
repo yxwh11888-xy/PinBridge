@@ -619,6 +619,19 @@ def _classify_followup_repair_tiers(
     }
 
 
+_STUDIO_CSP = (
+    "default-src 'self'; "
+    "script-src 'self' 'unsafe-inline'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: blob:; "
+    "font-src 'self' data:; "
+    "connect-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'none'; "
+    "frame-ancestors 'none'"
+)
+
+
 @app.get("/", response_class=HTMLResponse)
 def index() -> HTMLResponse:
     raw_html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
@@ -629,7 +642,13 @@ def index() -> HTMLResponse:
         injected = f"{token_meta}\n{raw_html}"
     return HTMLResponse(
         content=injected,
-        headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"},
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+            "Content-Security-Policy": _STUDIO_CSP,
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "DENY",
+            "Referrer-Policy": "no-referrer",
+        },
     )
 
 

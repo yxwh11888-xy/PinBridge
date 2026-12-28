@@ -46,11 +46,33 @@ def test_p1_1_bat_and_platformio_sanitize_metacharacters(tmp_path: Path) -> None
     chip = {"chip_id": "ESP32-S3", "platformio": {"board": "esp32-s3-devkitc-1"}}
 
     bat = generate_flash_bat_script(ir, chip)
-    assert "DisableDelayedExpansion" in bat
+    assert "EnableDelayedExpansion" in bat
+    assert "echo(!PORT!|" in bat
+    assert '--upload-port "!PORT!"' in bat
+    assert '--port "!PORT!"' in bat
     assert "calc" not in bat
     assert "whoami" not in bat
     assert "%PATH%" not in bat
     assert "findstr" in bat
+
+    # Verify hostile port input fails validation in real cmd.exe without running injected payload
+    import subprocess
+    import sys
+
+    if sys.platform == "win32":
+        probe = tmp_path / "probe_port.bat"
+        probe.write_text(
+            "@echo off\r\n"
+            "setlocal EnableExtensions EnableDelayedExpansion\r\n"
+            'set "PORT=COM3 & echo PWNED"\r\n'
+            'echo(!PORT!| findstr /R /I "^COM[1-9][0-9]*$" >nul\r\n'
+            "if errorlevel 1 exit /b 42\r\n"
+            "exit /b 0\r\n",
+            encoding="utf-8",
+        )
+        proc = subprocess.run(["cmd.exe", "/c", str(probe)], capture_output=True, text=True, check=False)
+        assert proc.returncode == 42, f"Expected hostile port rejected, got rc={proc.returncode}, out={proc.stdout!r}"
+        assert "PWNED" not in proc.stdout
 
     res = generate_firmware_project(ir, tmp_path / "fw", run_compile=False)
     assert "platformio.ini" in res.generated_files
@@ -258,10 +280,67 @@ def test_p1_7_and_p1_8_docs_and_provenance_consistency() -> None:
     assert "9/14 PASS" in docs_html
     assert "2/2 PASS" not in docs_html
     assert "421.51s" not in docs_html
+    assert "2e86107" in docs_html
+    assert "441.33s" in docs_html
+    assert "3099.7s" in docs_html
 
     summary = (ROOT / "eval_reports" / "summary.md").read_text(encoding="utf-8")
+    assert "2e86107" in summary
     assert "fc4446b" in summary
-    assert "af8f532" in summary
     assert "20207ed" in summary
-    assert "a835e52" in summary
+    assert "3/10" in summary
     assert "7 家" in summary
+    assert "tokenhub relay" not in summary
+
+
+def test_p1_c_studio_csp_headers() -> None:
+    client = TestClient(studio_app.app)
+    resp = client.get("/")
+    assert resp.status_code == 200
+    csp = resp.headers.get("content-security-policy", "")
+    assert "default-src 'self'" in csp
+    assert "object-src 'none'" in csp
+    assert "base-uri 'none'" in csp
+    assert "frame-ancestors 'none'" in csp
+    assert resp.headers.get("x-content-type-options") == "nosniff"
+    assert resp.headers.get("x-frame-options") == "DENY"
+
+
+def test_p2_b_eval_lock_stale_pid_recovery(tmp_path: Path) -> None:
+    import os
+
+    from pinbridge.eval.benchmark import EvalRunBusyError
+
+    lock = tmp_path / ".eval_run.lock"
+    # Dead PID should be reclaimed automatically
+    lock.write_text(json.dumps({"pid": 99999999, "started_at": "2020-01-01T00:00:00"}), encoding="utf-8")
+    with patch("pinbridge.eval.benchmark._is_pid_alive", return_value=False), acquire_eval_lock(lock) as acquired:
+        assert acquired == lock
+        data = json.loads(lock.read_text(encoding="utf-8"))
+        assert data["pid"] == os.getpid()
+    assert not lock.exists()
+
+    # Live PID must raise EvalRunBusyError
+    lock.write_text(json.dumps({"pid": os.getpid(), "started_at": "2026-12-28T00:00:00"}), encoding="utf-8")
+    with pytest.raises(EvalRunBusyError), acquire_eval_lock(lock):
+        pass
+    assert lock.exists()
+
+
+def test_p2_c_env_write_rejects_crlf(tmp_path: Path) -> None:
+    from pinbridge.agents.llm_client import save_relay_env, save_vendor_key_env
+
+    with patch("pinbridge.agents.llm_client.get_project_root", return_value=tmp_path):
+        with pytest.raises(ValueError):
+            save_relay_env("https://example.com/v1", "sk-ok\nEVIL=1", "gpt-test")
+        with pytest.raises(ValueError):
+            save_relay_env("https://example.com/v1", "sk-ok", "gpt\rtest")
+        with pytest.raises(ValueError):
+            save_relay_env("https://example.com/v1\nEVIL=1", "sk-ok", "gpt-test")
+        with pytest.raises(ValueError):
+            save_vendor_key_env("siliconflow", "sk-ok\r\nEVIL=1")
+        with pytest.raises(ValueError):
+            save_vendor_key_env("siliconflow", "sk-ok", model_override="m\nEVIL=1")
+        with pytest.raises(ValueError):
+            save_vendor_key_env("siliconflow", "sk-ok", base_url_override="https://api.siliconflow.cn/v1\nEVIL=1")
+        assert not (tmp_path / ".env").exists()

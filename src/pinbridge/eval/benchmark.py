@@ -98,19 +98,83 @@ def _atomic_write_text(path: Path, text: str, *, validate_json: bool = False) ->
         raise
 
 
+def _read_lock_pid(lock_path: Path) -> int | None:
+    try:
+        raw = lock_path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    if not raw:
+        return None
+    try:
+        data = json.loads(raw)
+        if isinstance(data, dict) and isinstance(data.get("pid"), int) and data["pid"] > 0:
+            return data["pid"]
+    except json.JSONDecodeError:
+        pass
+    m = re.search(r"\bpid=(\d+)\b", raw)
+    if m:
+        val = int(m.group(1))
+        return val if val > 0 else None
+    if raw.isdigit():
+        val = int(raw)
+        return val if val > 0 else None
+    return None
+
+
+def _is_pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        STILL_ACTIVE = 259
+        handle = ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not handle:
+            # ERROR_ACCESS_DENIED (5) means process exists but we lack query access
+            return ctypes.GetLastError() == 5
+        try:
+            exit_code = ctypes.c_ulong(0)
+            if ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                return exit_code.value == STILL_ACTIVE
+            return True
+        finally:
+            ctypes.windll.kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
 @contextlib.contextmanager
 def acquire_eval_lock(lock_path: Path | None = None) -> Iterator[Path]:
-    """Cross-caller exclusive file lock so overlapping CLI/Studio eval runs return busy instead of corrupting archives."""
+    """Cross-caller exclusive file lock with stale-PID recovery so crashed runs do not deadlock future evals."""
     target = lock_path or (Path(tempfile.gettempdir()) / "pinbridge_eval_benchmark.lock")
     target.parent.mkdir(parents=True, exist_ok=True)
     flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
     try:
         fd = os.open(str(target), flags)
     except FileExistsError as exc:
-        raise EvalRunBusyError("已有另一个全量评测任务正在运行，请等待结束后再试。") from exc
+        existing_pid = _read_lock_pid(target)
+        if existing_pid is not None and not _is_pid_alive(existing_pid):
+            with contextlib.suppress(OSError):
+                target.unlink()
+            try:
+                fd = os.open(str(target), flags)
+            except FileExistsError as retry_exc:
+                raise EvalRunBusyError("已有另一个全量评测任务正在运行，请等待结束后再试。") from retry_exc
+        else:
+            raise EvalRunBusyError("已有另一个全量评测任务正在运行，请等待结束后再试。") from exc
     try:
+        payload = json.dumps(
+            {"pid": os.getpid(), "started_at": datetime.now().isoformat(timespec="seconds")},
+            ensure_ascii=False,
+        )
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(f"pid={os.getpid()} started_at={datetime.now().isoformat(timespec='seconds')}\n")
+            fh.write(payload + "\n")
         yield target
     finally:
         with contextlib.suppress(OSError):
@@ -1039,6 +1103,13 @@ def write_summary_markdown(
 
     hosts = set(extra_hosts or set()) | _collect_extra_redact_hosts()
 
+    official_gap = max(0, 10 - passed_current)
+    official_gap_note = (
+        f"当前官方通过 **{passed_current}/10**，距 ≥10 家目标仍差 **{official_gap} 家**。"
+        if official_gap > 0
+        else f"当前官方通过 **{passed_current}/10**，已达 ≥10 家目标。"
+    )
+
     md = [
         "# PinBridge 多模型反幻觉、深度拓扑审查与 Agent 评测报告",
         "",
@@ -1047,7 +1118,7 @@ def write_summary_markdown(
         "",
         "## 一、官方独立 API 主榜（仅 source=official，独立厂商官方端点）",
         "",
-        "> 仅收录 `source=official` 且 `pinbridge_version` 为 `v0.3+ / v0.4` 的严苛实测结果。**任何中转站共享端点（`source=relay`）与早期连通记录一律不得进入本表。** G5 立项验收标准为同版本通过 ≥10 家独立主流厂商官方 API，请以本表行数如实判断达成度。",
+        f"> 仅收录 `source=official` 且 `pinbridge_version` 为 `v0.3+ / v0.4` 的严苛实测结果。**任何中转站共享端点（`source=relay`）与早期连通记录一律不得进入本表。** G5 立项验收标准为同版本通过 ≥10 家独立主流厂商官方 API，{official_gap_note}",
         "",
         "| 官方厂商 | 模型 | 来源 / 端点类型 | 评测版本 / git_sha | 总评 (Guarded) | ReAct Agent 闭环 | AI 深度拓扑审板 (Gate 1–4) | 耗时(s) |",
         "|---|---|---|---|---|---|---|---|",

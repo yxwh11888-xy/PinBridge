@@ -1,6 +1,6 @@
 {
   "provider_id": "tokenhub_deepseek_v4_pro",
-  "vendor": "DeepSeek V4 Pro 槽位 · tokenhub relay（非官方 API）",
+  "vendor": "DeepSeek V4 Pro 槽位 · 第三方中转通道 B（非官方 API）",
   "model": "deepseek-v4-pro-0813",
   "compliance": "dev_only",
   "source": "relay",
