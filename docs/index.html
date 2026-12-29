@@ -967,7 +967,7 @@
           <div class="spec-cell"><span class="spec-num mono">20</span><span class="spec-lbl">条确定性硬核规则</span></div>
           <div class="spec-cell"><span class="spec-num mono">17</span><span class="spec-lbl">款主流与国产芯片库</span></div>
           <div class="spec-cell"><span class="spec-num accent mono">16</span><span class="spec-lbl">套真实 .epro2 板卡压测</span></div>
-          <div class="spec-cell"><span class="spec-num mono">6.0–6.7s</span><span class="spec-lbl">真机 SCH_Source* 单套写回</span></div>
+          <div class="spec-cell"><span class="spec-num mono">6.0–6.7s</span><span class="spec-lbl">真机 SCH_Source* CLI 调用耗时（不含打开与校验）</span></div>
         </div>
 
         <!-- 3-Column Swiss Numbered Architecture Bento -->
@@ -982,7 +982,7 @@
           </div>
           <div class="bento-card">
             <div class="bento-head"><span class="bento-num mono">2</span><h3>真机 ECO 与固件 Diff</h3></div>
-            <p>直连嘉立创专业版自动放置立创库电阻（<code>C23162</code>/<code>C23186</code>/<code>C25804</code>）并改线；改版同步整文件保留 <code>user_app.cpp</code>（含标记区内外代码，按原始字节核验）。</p>
+            <p>直连嘉立创专业版自动放置立创库电阻（<code>C23162</code>/<code>C23186</code>/<code>C25804</code>）并改线；改版同步整文件保留 <code>user_app.cpp</code>（含标记区内外代码，已纳入 GitHub Actions <code>G4 sync --compile</code> 逐字节 SHA-256 校验）。</p>
             <div class="bento-mini mono">
               <div style="background:var(--teal-soft);color:var(--teal);padding:3px 7px;border-radius:5px;font-weight:700;">3 套真机写回：5→0 / 3 crit→0(+1 warn kept) / 3→0</div>
               <div style="margin-top:6px;color:var(--ink-2);">9 套/18 文件 format validate: <strong>0 Error / 0 Warning</strong></div>
@@ -993,8 +993,8 @@
             <p>大模型自主编排「体检→安全 ECO→BSP→AI 外设 C++ 驱动合成→3 轮反向审计自愈」，并支持 115200bps 串口冒烟验收与离线 A4 签核。</p>
             <div class="bento-mini">
               <div class="chk-row"><span class="chk-box">✓</span>AI 深度拓扑审查 + Gate 1–4 网表反幻觉核验（消融 PASS）</div>
-              <div class="chk-row"><span class="chk-box">✓</span>PlatformIO CI 4/4 全绿（ec1efb7 · run 51373892779）</div>
-              <div class="chk-row"><span class="chk-box">✓</span>本地 pytest 197 passed · 9/9 IR Schema · 14 工具零 API MCP</div>
+              <div class="chk-row"><span class="chk-box">✓</span>PlatformIO CI 5/5 全绿（含真实 G4 pinbridge sync --compile + user_app.cpp 字节保护校验，run 52579567495）</div>
+              <div class="chk-row"><span class="chk-box">✓</span>本地 pytest 203 passed（0 failed，干净解压 QuickStart ZIP 同跑 203 passed）· 9/9 IR Schema · 14 工具零 API MCP</div>
             </div>
           </div>
         </div>
@@ -1130,7 +1130,7 @@
           <div>
             <h4>真实野生缺陷捕获案例：开源 132 器件千兆 PoE 主板 <code>MC-XiaoHei/KyberLink</code></h4>
             <p>
-              该工程在嘉立创原厂 DRC 下 0 报错，但 PinBridge 离线实测直接揪出 <strong><code>PB-USBC-CC-009</code> 致命问题</strong>：原作者在 <code>USB1 (TYPE C-14P)</code> 的 <code>CC1/CC2</code> 引脚放置了 <code>NO_CONNECT</code> 悬空标记，导致双头 C-to-C 线插入电脑时 VBUS 输出 0V 无法通信。仓库 JSON 可审计的其余 <strong>11 套健康真板 0 致命误报</strong> + <strong>v02 JSON 逐项记录的 9/9 人为破坏测试必抓</strong>（另 4 套为本地补充验证，不计入仓库 JSON 账本）。
+              PinBridge 离线网表解析直接检出 <strong><code>PB-USBC-CC-009</code> 致命问题</strong>：网表检出 <code>USB1 (TYPE C-14P)</code> 的 <code>CC1/CC2</code> 携带 <code>NO_CONNECT</code> 属性，存在双头 C-to-C 线不供电风险（说明：仓库未附该板原厂 DRC 原始报告或实物 C-to-C 测压读数，以上为网表静态检出结论）。仓库 JSON 可审计的其余 <strong>11 套健康真板归档运行 0 致命 / 0 警告</strong> + <strong>v02 JSON 逐项记录的 9/9 人为破坏测试必抓</strong>（另 4 套为本地补充验证，不计入仓库 JSON 账本）。
             </p>
           </div>
           <span class="st-catch mono">REAL WILD BUG CAUGHT</span>
@@ -1152,35 +1152,35 @@
                 <td><strong>嘉立创官方 ESP32-S31 参考板</strong><br><span class="mono" style="font-size:11.5px;color:var(--ink-3);">easyeda/easyeda-viewer</span></td>
                 <td class="mono">ESP32-S31 (U4)</td>
                 <td class="mono">292 器件 · 238 网 · 13 外设</td>
-                <td><span class="st-pass">✓ 0 误报通过</span></td>
+                <td><span class="st-pass">✓ 归档运行 0 致命 / 0 警告</span></td>
                 <td>双 Type-C + FUSB303 + CH343P + PMIC；跨 499Ω 调换 TX/RX → 秒抓 <code>PB-UART-SWAP-011</code></td>
               </tr>
               <tr>
                 <td><strong>KyberLink 千兆以太网 PoE 主板</strong><br><span class="mono" style="font-size:11.5px;color:var(--ink-3);">MC-XiaoHei/KyberLink (GitHub)</span></td>
                 <td class="mono">CH32V208GBU6 (U4)</td>
                 <td class="mono">132 器件 · 188 网 · 5 外设</td>
-                <td><span class="st-catch">! 抓出真实 CC 悬空</span></td>
-                <td>精准放行双 PHY 共享 <code>MDC/RESET_N</code>，0 误报并真实揪出 <code>USB1.CC1/CC2</code> 缺失 5.1kΩ</td>
+                <td><span class="st-catch">! 网表检出 CC 悬空风险</span></td>
+                <td>精准放行双 PHY 共享 <code>MDC/RESET_N</code>，网表检出 <code>USB1.CC1/CC2</code> 缺失 5.1kΩ 下拉</td>
               </tr>
               <tr>
                 <td><strong>DSD Tech 商业 USB-CAN 适配器 ×3</strong><br><span class="mono" style="font-size:11.5px;color:var(--ink-3);">SH-C30A / SH-C30G / SH-C30L</span></td>
                 <td class="mono">STM32F072C8T6</td>
                 <td class="mono">33–38 器件 · 53–61 网</td>
-                <td><span class="st-pass">✓ 3/3 零误报通过</span></td>
+                <td><span class="st-pass">✓ 3/3 归档运行 0 致命 / 0 警告</span></td>
                 <td>真实在售商业隔离/非隔离 CAN 工具板，验证 <code>STM32F072</code>、<code>ME6209</code> 与 <code>USB D+/D-</code></td>
               </tr>
               <tr>
                 <td><strong>ESP-Ditto 滴豆迷你扩展板</strong><br><span class="mono" style="font-size:11.5px;color:var(--ink-3);">立创开源平台导出</span></td>
                 <td class="mono">独立扩展板模式</td>
                 <td class="mono">14 器件 · 19 网</td>
-                <td><span class="st-pass">✓ 0 误报通过</span></td>
+                <td><span class="st-pass">✓ 归档运行 0 致命 / 0 警告</span></td>
                 <td>拆 R1 5.1kΩ / LED1 短接 / R5=10Ω 3 项破坏测试逐项精准拦截（仓库 JSON 可复核）</td>
               </tr>
               <tr>
                 <td><strong>RhythKey Pro 音游控制器 ×2</strong><br><span class="mono" style="font-size:11.5px;color:var(--ink-3);">pStrikeZ/RhythKeyPro (A0/A1)</span></td>
                 <td class="mono">外部模块板模式</td>
                 <td class="mono">39 器件 · 47 网</td>
-                <td><span class="st-pass">✓ 2/2 零误报通过</span></td>
+                <td><span class="st-pass">✓ 2/2 归档运行 0 致命 / 0 警告</span></td>
                 <td>验证第三方模块（Arduino Pro Micro）无缝切换板级体检，不误杀 <code>PB-MCU-000</code></td>
               </tr>
               <tr>
@@ -1201,7 +1201,7 @@
                 <td><strong>立创开源热门板卡 ×4</strong><br><span class="mono" style="font-size:11.5px;color:var(--ink-3);">ESP-VoCat 喵伴 / 86盒 / 地阔星 / 无线 DAP</span></td>
                 <td class="mono">ESP32-S3 / STM32F103 / CH32V307</td>
                 <td class="mono">35–87 器件 · 52–110 网</td>
-                <td><span class="st-pass">✓ 4/4 零致命误报</span></td>
+                <td><span class="st-pass">✓ 4/4 归档运行 0 致命</span></td>
                 <td>完整生成 8 文件固件工程与交接清单；另对 3 份 Git LFS 指针包与空模板实现零崩溃优雅拦截</td>
               </tr>
             </tbody>
@@ -1360,7 +1360,7 @@
 <span class="code-dim">// 建议立创库 ECO：</span>
 <span class="code-kw">place</span>("LCSC:C23186", "5.1kΩ", 2)`,
         fixedCode:
-`<span class="code-dim">// 真机 v4.1.126 SCH_Source* 写回完成 (6.0–6.7s)</span>
+`<span class="code-dim">// 真机 v4.1.126 SCH_Source* 写回完成（该示例本次 CLI 调用约 6.7s，不含打开工程与校验）</span>
 <span class="code-add">+ R_CC1 (5.1kΩ C23186): CC1 -&gt; GND</span>
 <span class="code-add">+ R_CC2 (5.1kΩ C23186): CC2 -&gt; GND</span>
 <span class="code-kw">format validate</span>: 0 Error / 0 Warning
@@ -1534,7 +1534,7 @@
         src: "./images/showcase_01_fault_eco.png",
         badge: "CRITICAL GATE · 3 BLOCKED",
         title: "Type-C 与烧录故障板 · 同步拦截 3 大致命通电/烧录缺陷",
-        cap: "直观标红 Type-C CC1/CC2 缺 5.1kΩ、EN 复位短地与 CH340C 收发接反，点击右上角「一键 ECO 修复」6.0–6.7s 真机落盘归零。"
+        cap: "直观标红 Type-C CC1/CC2 缺 5.1kΩ、EN 复位短地与 CH340C 收发接反，点击右上角「一键 ECO 修复」完成真机写回（该示例本次 CLI 调用约 6.7s，不含打开工程与校验）并复验归零。"
       },
       {
         src: "./images/showcase_03_a4_report.png",
