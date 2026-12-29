@@ -120,15 +120,16 @@ jobs:
           custom_cpp = (
               "// CI SENTINEL HEADER OUTSIDE MARKERS (must survive sync byte-for-byte)\n"
               "#include <Arduino.h>\n"
-              '#include "board_pins.h"\n\n'
-              "void user_app_setup() {\n"
-              "  // PINBRIDGE USER CODE BEGIN\n"
-              '  Serial.println("[CI_SYNC_SENTINEL] user_app_setup preserved");\n'
-              "  // PINBRIDGE USER CODE END\n"
+              '#include "board_pins.h"\n'
+              '#include "bsp_init.h"\n\n'
+              "// PINBRIDGE USER CODE BEGIN\n"
+              "void pinbridge_user_setup() {\n"
+              '  Serial.println("[CI_SYNC_SENTINEL] pinbridge_user_setup preserved");\n'
               "}\n\n"
-              "void user_app_loop() {\n"
+              "void pinbridge_user_loop() {\n"
               "  delay(50);\n"
               "}\n"
+              "// PINBRIDGE USER CODE END\n"
           )
           user_app.write_text(custom_cpp, encoding="utf-8")
           before_bytes = user_app.read_bytes()
