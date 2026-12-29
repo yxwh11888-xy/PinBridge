@@ -104,6 +104,106 @@ pinbridge eval --vendors <id1,id2> --ablation both       # 多模型消融评测
 
 ---
 
+## 3 个一键复现测试案例（安装步骤 + 运行命令 + 预期输出）
+
+以下 3 个案例均已在 `.venv` 实测验证。**案例 1A、案例 2、案例 3 均为纯离线可跑，无需安装嘉立创 EDA 客户端，也不依赖外部 LLM Key**；仅案例 1B 的真机 `SCH_Source*` 写回需要 Windows 本机安装嘉立创 EDA 专业版 `v4.1.126+`。
+
+### 安装步骤
+
+```bash
+git clone https://github.com/yxwh11888-xy/PinBridge.git
+cd PinBridge
+python -m venv .venv
+# Windows PowerShell 激活：
+.venv\Scripts\Activate.ps1
+# Linux / macOS 激活：source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+### 测试案例 1：故障板扫雷拦截（离线免 EDA）＋ 可选本机真机 CLI 写回
+
+**1A. 离线免 EDA（任意系统可直接运行，检验 3 项致命冲突拦截与固件门禁阻断）**
+
+```bash
+pinbridge check examples/esp32s3_flash_power_fault
+```
+
+预期终端输出摘要（退出码 `1`，自动阻断带病生成固件）：
+
+```text
+         PinBridge 硬件冲突体检 — esp32s3_flash_power_fault (ESP32-S3)
+┌──────────────────┬──────────┬─────────────┬─────────────────────────────────┐
+│ 规则码           │ 级别     │ 器件/引脚   │ 问题说明                        │
+├──────────────────┼──────────┼─────────────┼─────────────────────────────────┤
+│ PB-USBC-CC-009   │ CRITICAL │ J1 / -      │ USB Type-C J1 的 CC 引脚缺失合规 5.1kΩ 对地下拉电阻（C-to-C 线插电无供电） │
+│ PB-RST-010       │ CRITICAL │ U1 / EN     │ 主控复位脚 EN 被直连到地（通电永久锁死无法启动） │
+│ PB-UART-SWAP-011 │ CRITICAL │ U2 / GPIO43 │ 烧录串口桥 U2(CH340C_USB_UART) 的 TX/RX 接反（未交叉连接，串口烧录必失败） │
+└──────────────────┴──────────┴─────────────┴─────────────────────────────────┘
+拦截到 3 个致命软硬/通电/烧录冲突（0 个警告），已阻断固件生成，请执行受控 ECO 修复后再编译烧录。
+```
+
+**1B. 可选：Windows 本机装有嘉立创 EDA 专业版 `v4.1.126+` 时的真机 CLI 受控写回**
+
+```bash
+# 真机调用 lceda-pro.exe SCH_Source* API 在安全副本上写回（未装 EDA 时去掉 --live 可跑离线安全副本 ECO）
+pinbridge check examples/esp32s3_flash_power_fault --fix --live
+```
+
+预期终端输出摘要（实测机器证据见 [`acceptance_evidence/live_cli_eco_v4_1_126.json`](./acceptance_evidence/live_cli_eco_v4_1_126.json)）：
+
+```text
+受控 ECO 已执行（模式：live_lceda_cli）：
+  - editorVersion: 4.1.126，在隔离副本应用 4 项 SCH_Source* ECO（补齐 USBC_CC1/CC2 5.1kΩ 下拉、修复 MCU_EN_RST 10kΩ 上拉、交叉对调 UART TX/RX），实测耗时约 6.7s（6671ms）
+二次复验结果：通过体检，0 个致命冲突（3 → 0），退出码 0；原生 format validate 校验 P1.esch2 为 0 Error / 0 Warning。
+```
+
+### 测试案例 2：健康工程语义网表解析 + 固件 BSP 生成（离线免 EDA）
+
+```bash
+pinbridge build examples/esp32s3_ai_badge --out ./out_fw
+```
+
+预期终端输出摘要（退出码 `0`，并在 `./out_fw` 目录生成 9 个工程与交接文件）：
+
+```json
+{
+  "output_dir": ".../out_fw",
+  "mcu_chip": "ESP32-S3",
+  "board": "esp32-s3-devkitc-1",
+  "generated_files": [
+    "platformio.ini",
+    "include/board_pins.h",
+    "src/bsp_init.h",
+    "src/bsp_init.cpp",
+    "src/smoke_test.cpp",
+    "src/user_app.cpp",
+    "docs/SMOKE_CHECKLIST.md",
+    "docs/PINOUT_HANDOFF.md",
+    "flash_board.bat"
+  ],
+  "compile_attempted": false,
+  "smoke_checklist": [ "... 7 步上电前/限流上电/TP1–TP4 坐标核查清单 ..." ]
+}
+```
+
+> 如本机已安装 PlatformIO（`pip install -e ".[flash]"`），可追加 `--compile` 触发真实交叉编译。
+
+### 测试案例 3：全量 197 项自动化回归测试（离线免 EDA）
+
+```bash
+pytest
+```
+
+预期终端输出摘要（退出码 `0`，零失败）：
+
+```text
+collected 197 items
+...
+====================== 197 passed, 2 warnings in ~37s =======================
+```
+
+---
+
 ## 产品实机界面（PinBridge Studio v0.4.0）
 
 | AI 深度拓扑审查（Gate 1–4） | AI 驱动自愈合成与反审 |
@@ -129,7 +229,7 @@ pinbridge eval --vendors <id1,id2> --ablation both       # 多模型消融评测
 2. **G5 官方未达 ≥10 家（当前 3/10），Relay 绝不混入主榜**。G5 要求同版本同 4 案例通过 ≥10 家独立官方 API，当前官方主榜为 **3/3 PASS**（`source=official` / `official_openai_compatible`：硅基流动 `Qwen/Qwen2.5-7B-Instruct` `2e86107` 441.33s、字节火山方舟 `doubao-seed-2-1-lite-260915` `2e86107` 3099.7s、智谱 AI `glm-4-flash` 归档 `fc4446b` 222.05s，全部 4 案例全过、Guarded ReAct 闭环 1.00 且深审结构化通过；注：10-N 复测期间因 `eval_reports/.eval_run.lock` 尚未被忽略，`siliconflow` 与 `volcengine` 报告记录 `git_dirty: true`，`70ea461` 已将该锁文件加入 `.gitignore`），**距 ≥10 家独立官方 API 目标仍差 7 家**。Relay 兼容性横评共 **14 项（9/14 PASS，5 项 FAIL）**，全部来自共享中转站（`source=relay` / `relay_openai_compatible`），「槽位」仅指模型系列，**不代表连接了对应厂商官方域名，严格排除在 G5 官方计数之外**。`all_pass` 口径：4 案例质量全过 **且** 3 板 Guarded ReAct 全过 **且** AI 深审返回有效结构化 JSON（Bare 仅对照不计入）；`—` 为 0 有效样本不造分。旧 SHA（`edc2720`/`2c5e30b`）记录归档在 `eval_reports/archive_relay/`，附录 `v0.1.0` **6 条**仅为未标注 `source` 的早期连通记录，均不与本轮混算（仓库总计 **23 份** `result.json`）。
 3. **样例、外部板证据与晶振边界**。9 套内置 `.eprj3` 为精简回归板：`esp32s3_ai_badge` PCB **0 走线/0 铺铜**、无完整电源/USB-UART/按键电路，**未打样回板、未上实物**；`verify-log` 目前只验本地日志回放与单测，**真首板串口日志待回板实测**。外部 16 套真实板中 **12 套**有仓库 JSON 证据，另 **4 套**（含 `STM32 CAN 电源板` 4 项深审）为**本地补充验证**，第三方原文件未入库、无法仅凭仓库复现。晶振抽取有 8MHz HSE/32.768kHz LSE/25MHz 有源晶振合成测试覆盖；**内置 9 套无独立晶振器件，故 `crystals: []` 属实**，只认显式频率单位不猜料号；G1 以 `format validate` 18/18 与单测为证，不造无金标准依据的 100% 数字。
 4. **迁移与 `--compile` 范围**。跨主控迁移覆盖总线角色配对、CS 安全 GPIO、弱驱动脚规避与 F103 I2C1 原子重映射，**不含完整时钟树（PLL）、DMA、NVIC/向量表重配**，不保证复杂业务跨架构自动等价。`--compile` 只验证 PlatformIO 当前 `board` 下可编译链接（未装 `pio` 明确报“未安装非编译失败”）；**编译通过 ≠ 外设功能已验证**。除 ESP32-S3 / C3 / STM32F103 有 CI 编译证据外，CH32V307/RP2040/ESP8266/STM32F411/nRF52840 未做硬件编译验证，ESP32-S31 为 `parse_only`（仅审板）。
-5. **CI 与插件端口口径**。CI run `51373892779`（4/4 绿，`122 passed` + 三板编译）属已推送提交 `ec1efb7`；`af8f532` 补齐 4 项神经符号加固护栏（`fix_hv_pullup_to_3v3` 安全轨/`fix_reset_pullup` 引脚存在性、`--compile` 防覆盖与 `finish` 诚实声明、`Wire.requestFrom/beginTransmission(PIN_*)` 静态拦截、深审确定性规则重复过滤）。本地 `.venv` 实测 `pytest` **197 passed**、`ruff` 全过；因 owner 要求暂不 `git push`，新 `HEAD` 的 CI 待 push 后触发，不挪用旧 run 号。扩展 `.eext` 固定连 `127.0.0.1:8765`；若启动器回退备用端口（`--port`/`--strict-port`），需释放 `8765` 运行 Studio 才能一键直连。`.bat` 为 CRLF（`chcp 65001`），`.gitattributes` 已固定换行并排除二进制转换。
+5. **CI 与插件端口口径**。主分支 `main` 已同步至 `origin/main`，每次推送自动触发 GitHub Actions 工作流（[CI 状态见工作流页](https://github.com/yxwh11888-xy/PinBridge/actions/workflows/ci.yml)），覆盖 `ruff check` 静态检查、`pytest` 全量 **197 passed** 回归测试与 ESP32-S3 / ESP32-C3 / STM32F103 三板 PlatformIO 真实交叉编译（早期三板编译机器证据归档见 [`acceptance_evidence/platformio_ci_compile_verified.json`](./acceptance_evidence/platformio_ci_compile_verified.json)）；当前分支已合入 `af8f532` 起的全部神经符号加固护栏（`fix_hv_pullup_to_3v3` 安全轨/`fix_reset_pullup` 引脚存在性、`--compile` 防覆盖与 `finish` 诚实声明、`Wire.requestFrom/beginTransmission(PIN_*)` 静态拦截、深审确定性规则重复过滤），本地 `.venv` 复核 `pytest` **197 passed**、`ruff check .` 全过。扩展 `.eext` 固定连 `127.0.0.1:8765`；若启动器回退备用端口（`--port`/`--strict-port`），需释放 `8765` 运行 Studio 才能一键直连。`.bat` 为 CRLF（`chcp 65001`），`.gitattributes` 已固定换行并排除二进制转换。
 
 **附表：同 SHA `1af9e8e` 批次 Relay 抽样明细（全部 `source=relay` / `relay_openai_compatible`，非官方 API，不入主榜；完整 14 项 `9/14 PASS` 见 [`eval_reports/summary.md`](./eval_reports/summary.md) §二）**
 耗时列格式为 `result.json` 评测耗时（串行驱动墙钟，见 `eval_reports/driver_status.json`）。
