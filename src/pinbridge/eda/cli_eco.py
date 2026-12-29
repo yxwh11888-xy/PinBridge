@@ -563,9 +563,60 @@ def apply_live_cli_eco_on_copy(
         v = _validate_esch_with_cli(eda_env.executable, esch)
         esch_validations.append({"file": esch.name, **v})
 
+    invoke_ok = bool(invoke_res.get("ok"))
+    invoke_val = invoke_res.get("value") if isinstance(invoke_res.get("value"), dict) else {}
+    actual_applied_count: int | None = None
+    if isinstance(invoke_val.get("appliedCount"), int):
+        actual_applied_count = invoke_val["appliedCount"]
+    elif isinstance(invoke_val.get("applied"), list):
+        actual_applied_count = len(invoke_val["applied"])
+    expected_actions = len(eco_plan)
+    actions_complete = (
+        actual_applied_count is None and invoke_ok
+    ) or (
+        actual_applied_count is not None and actual_applied_count >= expected_actions
+    )
+    native_validate_checked = len(esch_validations) > 0
+    native_validate_passed = native_validate_checked and all(
+        bool(v.get("ok"))
+        and int((v.get("summary") or {}).get("error", 0)) == 0
+        and int((v.get("summary") or {}).get("warning", 0)) == 0
+        for v in esch_validations
+    )
+
+    failure_reasons: list[str] = []
+    if not invoke_ok:
+        failure_reasons.append(f"CLI invoke 失败: {invoke_res.get('error') or 'unknown'}")
+    if invoke_ok and not actions_complete:
+        failure_reasons.append(f"预期执行 {expected_actions} 项 ECO，实际仅应用 {actual_applied_count} 项")
+    if not native_validate_checked:
+        failure_reasons.append("未找到可校验的落盘 .esch2 文件，未完成原生 format validate")
+    elif not native_validate_passed:
+        failure_reasons.append("原生 format validate 未达到 0 Error / 0 Warning")
+
+    overall_ok = bool(invoke_ok and actions_complete and native_validate_passed)
+    live_verification = {
+        "requested_live": True,
+        "executed_live": True,
+        "invoke_ok": invoke_ok,
+        "expected_actions": expected_actions,
+        "applied_count": actual_applied_count,
+        "actions_complete": actions_complete,
+        "native_validate_checked": native_validate_checked,
+        "native_validate_files": len(esch_validations),
+        "native_validate_passed": native_validate_passed,
+        "failure_reasons": failure_reasons,
+    }
+
     return {
-        "ok": bool(invoke_res.get("ok")),
+        "ok": overall_ok,
+        "invoke_ok": invoke_ok,
+        "native_validate_passed": native_validate_passed,
+        "live_verification": live_verification,
+        "failure_reason": "；".join(failure_reasons) if failure_reasons else None,
         "mode": "live_lceda_cli",
+        "requested_mode": "live_lceda_cli",
+        "fallback_from_live": False,
         "session_id": session_id,
         "output_project_dir": str(dst_dir).replace("\\", "/"),
         "cli_script_path": str(script_path).replace("\\", "/"),
@@ -873,9 +924,37 @@ def apply_eco_to_project_copy(
 
         esch.write_bytes(("\n".join(updated_lines) + "\n").encode("utf-8"))
 
+    fallback_from_live = bool(prefer_live_cli)
+    fallback_reason = (
+        "请求了真机 CLI（--live），但未检测到可用的嘉立创EDA专业版 CLI（lceda-pro），已回退为离线安全副本修补且未执行原生 format validate。"
+        if fallback_from_live
+        else None
+    )
     return {
-        "mode": "offline_eprj3_copy_patch",
-        "note": "已对工程安全副本执行确定性 .eprj3 记录流修补，并同步输出了可在嘉立创EDA专业版客户端直接执行的 lceda-pro CLI 脚本。",
+        "ok": True,
+        "mode": "offline_fallback" if fallback_from_live else "offline_eprj3_copy_patch",
+        "requested_mode": "live_lceda_cli" if fallback_from_live else "offline_eprj3_copy_patch",
+        "fallback_from_live": fallback_from_live,
+        "fallback_reason": fallback_reason,
+        "native_validate_passed": False,
+        "post_eco_format_validate": [],
+        "live_verification": {
+            "requested_live": fallback_from_live,
+            "executed_live": False,
+            "invoke_ok": False,
+            "expected_actions": len(eco_plan),
+            "applied_count": len(eco_plan),
+            "actions_complete": True,
+            "native_validate_checked": False,
+            "native_validate_files": 0,
+            "native_validate_passed": False,
+            "failure_reasons": [fallback_reason] if fallback_reason else [],
+        },
+        "note": (
+            fallback_reason
+            if fallback_from_live
+            else "已对工程安全副本执行确定性 .eprj3 记录流修补，并同步输出了可在嘉立创EDA专业版客户端直接执行的 lceda-pro CLI 脚本。"
+        ),
         "output_project_dir": str(dst_dir).replace("\\", "/"),
         "cli_script_path": str(script_path).replace("\\", "/"),
         "patched_notes": patched_notes,

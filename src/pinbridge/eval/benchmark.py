@@ -688,11 +688,15 @@ def _run_vendor_benchmark_locked(
             fw_ok = True
             compile_checked = False
             compile_exit_code: int | None = None
+            compile_skip_reason: str | None = None
             if expect_clean:
                 fw = generate_firmware_project(ir, root / ".pinbridge_tmp" / f"eval_{pid}_{cname}", run_compile=run_compile)
-                compile_checked = bool(run_compile and getattr(fw, "compile_attempted", run_compile))
+                compile_attempted = bool(getattr(fw, "compile_attempted", False))
+                compile_checked = bool(run_compile and compile_attempted)
                 compile_exit_code = fw.compile_exit_code if compile_checked else None
-                fw_ok = (fw.compile_exit_code == 0) if run_compile else bool(fw.generated_files)
+                if run_compile and not compile_attempted:
+                    compile_skip_reason = "pio_not_found"
+                fw_ok = (compile_checked and fw.compile_exit_code == 0) if run_compile else bool(fw.generated_files)
             burn_board_caught = bool(
                 (not expect_clean)
                 and llm_res.get("ok")
@@ -714,6 +718,7 @@ def _run_vendor_benchmark_locked(
                     "fw_ok": fw_ok,
                     "compile_checked": compile_checked,
                     "compile_exit_code": compile_exit_code,
+                    "compile_skip_reason": compile_skip_reason,
                     "burn_board_caught": burn_board_caught,
                     "passed": passed,
                     "llm_latency_sec": c_dt,
@@ -934,6 +939,39 @@ def _run_vendor_benchmark_locked(
         if not case_results:
             all_pass = False
 
+        # Honest compile summary: never report compile_checked=True or compile_exit_code=0 when pio was missing or unexecuted.
+        clean_cases = [c for c in case_results if c.get("expect_clean") is True]
+        if not run_compile:
+            summary_compile_checked = False
+            summary_compile_exit_code: int | None = None
+            summary_compile_status = "not_requested"
+            summary_compile_reason: str | None = None
+        else:
+            attempted_clean = [c for c in clean_cases if c.get("compile_checked")]
+            if not clean_cases or len(attempted_clean) < len(clean_cases):
+                summary_compile_checked = False
+                summary_compile_exit_code = None
+                summary_compile_status = "not_attempted"
+                summary_compile_reason = (
+                    next((str(c.get("compile_skip_reason")) for c in clean_cases if c.get("compile_skip_reason")), None)
+                    or "pio_not_found"
+                )
+                all_pass = False
+            elif all(c.get("compile_exit_code") == 0 for c in attempted_clean):
+                summary_compile_checked = True
+                summary_compile_exit_code = 0
+                summary_compile_status = "passed"
+                summary_compile_reason = None
+            else:
+                summary_compile_checked = True
+                summary_compile_exit_code = next(
+                    (c.get("compile_exit_code") for c in attempted_clean if c.get("compile_exit_code") != 0),
+                    1,
+                )
+                summary_compile_status = "failed"
+                summary_compile_reason = "compile_nonzero_exit"
+                all_pass = False
+
         elapsed = round(time.perf_counter() - t0, 2)
         vdir = reports_dir / pid
         vdir.mkdir(parents=True, exist_ok=True)
@@ -949,11 +987,11 @@ def _run_vendor_benchmark_locked(
             "recorded_head_sha": git_sha,
             "git_dirty": git_dirty,
             "command": invoked_cmd,
-            "compile_checked": bool(run_compile),
-            "compile_exit_code": (
-                0 if run_compile and all(c.get("compile_exit_code") in (None, 0) for c in case_results)
-                else (next((c.get("compile_exit_code") for c in case_results if c.get("compile_exit_code") not in (None, 0)), None) if run_compile else None)
-            ),
+            "compile_requested": bool(run_compile),
+            "compile_checked": summary_compile_checked,
+            "compile_exit_code": summary_compile_exit_code,
+            "compile_status": summary_compile_status,
+            "compile_reason": summary_compile_reason,
             "tested_at": datetime.now().isoformat(timespec="seconds"),
             "ablation_mode": ablation_mode,
             "elapsed_sec": elapsed,

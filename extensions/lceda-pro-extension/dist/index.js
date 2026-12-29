@@ -126,10 +126,14 @@
     }
     var projPath = await _resolveActiveProjectPath();
     var target = projPath
-      ? STUDIO_BASE + '/?project=' + encodeURIComponent(projPath)
-      : STUDIO_BASE + '/';
-    _notify(projPath ? '已定位当前工程，正在 PinBridge Studio 中体检...' : '正在打开 PinBridge Studio...');
-    await _openUrl(target, 'PinBridge 工程体检');
+      ? STUDIO_BASE + '/?from=extension&project=' + encodeURIComponent(projPath)
+      : STUDIO_BASE + '/?from=extension&unresolved=1';
+    _notify(
+      projPath
+        ? '已定位当前工程，正在 PinBridge Studio 中体检...'
+        : '未自动读取到当前嘉立创工程路径，请在 PinBridge Studio 手动选择工程或主动点选示例板。'
+    );
+    await _openUrl(target, projPath ? 'PinBridge 工程体检' : 'PinBridge Studio — 请选择目标工程');
   }
 
   async function openFirmwareAudit() {
@@ -139,8 +143,14 @@
       return;
     }
     var projPath = await _resolveActiveProjectPath();
-    var target = STUDIO_BASE + '/?tab=audit' + (projPath ? '&project=' + encodeURIComponent(projPath) : '');
-    _notify('正在打开 PinBridge 固件代码反向审计...');
+    var target = projPath
+      ? STUDIO_BASE + '/?from=extension&tab=audit&project=' + encodeURIComponent(projPath)
+      : STUDIO_BASE + '/?from=extension&tab=audit&unresolved=1';
+    _notify(
+      projPath
+        ? '正在打开 PinBridge 固件代码反向审计...'
+        : '未自动读取到当前工程路径，请先在 PinBridge Studio 手动选择工程后再执行代码反审。'
+    );
     await _openUrl(target, 'PinBridge 代码反审');
   }
 
@@ -151,8 +161,14 @@
       return;
     }
     var projPath = await _resolveActiveProjectPath();
-    var target = STUDIO_BASE + '/?tab=flash' + (projPath ? '&project=' + encodeURIComponent(projPath) : '');
-    _notify('正在打开 PinBridge 通电与烧录闭环面板...');
+    var target = projPath
+      ? STUDIO_BASE + '/?from=extension&tab=flash&project=' + encodeURIComponent(projPath)
+      : STUDIO_BASE + '/?from=extension&tab=flash&unresolved=1';
+    _notify(
+      projPath
+        ? '正在打开 PinBridge 通电与烧录闭环面板...'
+        : '未自动读取到当前工程路径，请先在 PinBridge Studio 手动选择工程后再查看烧录面板。'
+    );
     await _openUrl(target, 'PinBridge 烧录与串口验收');
   }
 
@@ -164,8 +180,8 @@
     }
     var projPath = await _resolveActiveProjectPath();
     if (!projPath) {
-      _notify('未能自动定位当前打开的工程，请先在 PinBridge Studio 左侧选择或导入目标工程后再导出 A4 评审报告。');
-      await _openUrl(STUDIO_BASE + '/', 'PinBridge Studio — 请选择目标工程');
+      _notify('未自动读取到当前嘉立创工程路径，请先在 PinBridge Studio 手动选择或导入目标工程后再导出 A4 评审报告。');
+      await _openUrl(STUDIO_BASE + '/?from=extension&unresolved=1', 'PinBridge Studio — 请选择目标工程');
       return;
     }
     var target = STUDIO_BASE + '/api/report/html?project_path=' + encodeURIComponent(projPath);

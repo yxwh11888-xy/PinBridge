@@ -2465,15 +2465,19 @@ async function init() {
   renderEvalStatus(data.eval_status || null);
   initCustomSelects();
 
-  // Support deep-link query params from JLCEDA Pro Extension (?project=...&tab=audit|code|mcp&drawer=settings|eval|config|providers)
+  // Support deep-link query params from JLCEDA Pro Extension (?from=extension&project=...&unresolved=1&tab=...&drawer=...)
   const qs = new URLSearchParams(window.location.search);
   const qProj = (qs.get("project") || "").trim();
+  const qFrom = (qs.get("from") || "").trim().toLowerCase();
+  const qUnresolved = qs.get("unresolved") === "1" || (qFrom === "extension" && !qProj);
   const qTab = (qs.get("tab") || "").trim();
   const qDrawer = (qs.get("drawer") || "").trim().toLowerCase();
   const def = state.examples.find(e => e.name === "ch32v307_industrial_gateway")
     || state.examples[0];
   if (qProj) {
     selectProject(qProj);
+  } else if (qUnresolved) {
+    renderUnresolvedExtensionPicker();
   } else if (def) {
     selectProject(def.name);
   }
@@ -2510,6 +2514,55 @@ async function init() {
     }
     if (d.discovered) renderSidebarDiscovered(d.discovered);
   }).catch(() => {});
+}
+
+function renderUnresolvedExtensionPicker() {
+  state.currentProject = "";
+  state.ir = null;
+  state.check = { passed: false, critical_count: 0, warning_count: 0, conflicts: [] };
+  state.pinout = [];
+  const bcProj = document.getElementById("bcProject");
+  const bcMcu = document.getElementById("bcMcu");
+  const badge = document.getElementById("gateBadge");
+  const fixBtn = document.getElementById("btnFix");
+  const buildBtn = document.getElementById("btnBuild");
+  const pioBtn = document.getElementById("btnPioCompile");
+  if (bcProj) bcProj.textContent = "未定位当前嘉立创工程（请手动选板）";
+  if (bcMcu) bcMcu.textContent = "待选工程";
+  if (badge) {
+    badge.className = "gate-pill warn";
+    badge.innerHTML = `${SVG_ALERT} 请手动选择工程`;
+  }
+  if (fixBtn) { fixBtn.disabled = true; fixBtn.style.display = "none"; }
+  if (buildBtn) { buildBtn.disabled = true; }
+  if (pioBtn) { pioBtn.disabled = true; }
+  const exButtons = (state.examples || []).map(ex => `
+    <button type="button" class="btn btn-soft" data-unresolved-project="${escapeHtml(ex.name)}" style="height:30px;font-size:12px;padding:0 12px;">
+      ${escapeHtml(ex.title || ex.name)}
+    </button>
+  `).join("");
+  const pickerHtml = `
+    <div id="unresolvedExtensionPicker" style="padding:16px 18px;border-radius:14px;background:var(--warn-soft, rgba(245,158,11,0.12));border:1px solid var(--warn, #d97706);color:var(--text-1);font-size:13px;line-height:1.65;">
+      <div style="font-weight:700;margin-bottom:6px;color:var(--warn, #b45309);">未自动读取到当前嘉立创工程路径，请手动选择工程或主动点选示例板</div>
+      <div style="color:var(--text-2);font-size:12px;margin-bottom:12px;">
+        为避免误把内置示例板当作当前打开的工程并自动生成示例固件，PinBridge 已停留在选板状态。请在左侧「本机发现 / 上传导入」选择您的 .eprj3 / .epro2 工程，或主动点选下方示例板体验：
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;">${exButtons}</div>
+    </div>
+  `;
+  const bindPickerButtons = (container) => {
+    if (!container) return;
+    container.innerHTML = pickerHtml;
+    container.querySelectorAll("button[data-unresolved-project]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const target = btn.getAttribute("data-unresolved-project");
+        if (target) selectProject(target);
+      });
+    });
+  };
+  bindPickerButtons(document.getElementById("pane_checklist"));
+  bindPickerButtons(document.getElementById("issueList"));
+  showToast("未自动读取到当前嘉立创工程路径，请手动选择工程或主动点选示例板");
 }
 
 function renderSidebarSuite(list) {
@@ -3446,6 +3499,7 @@ function renderChecklistPlaceholder() {
 }
 
 async function runFix(preferLiveCli = true) {
+  if (!state.currentProject) { showToast("请先手动选择目标工程后再执行 ECO"); return; }
   if (ecoRun.active) { showToast("ECO 正在执行中，请勿重复点击"); return; }
   ecoRun.active = true;
   ecoRun.done = false;
@@ -3463,12 +3517,12 @@ async function runFix(preferLiveCli = true) {
   if (fixBtn) { fixBtn.style.display = "inline-flex"; fixBtn.disabled = true; }
   renderEcoBanner();
   ecoRun.timer = setInterval(renderEcoBanner, 100);
-  // Honest client-side phase hints; authoritative phase is recorded server-side per job.
+  // Honest client-side phase hints; never claim 0E/0W before backend recheck completes.
   const hint1 = setTimeout(() => {
-    if (ecoRun.active && ecoRun.phase === "校验 20 项硬规则") ecoRun.phase = preferLiveCli ? "写入嘉立创（真机 CLI）" : "写入嘉立创（安全副本）";
+    if (ecoRun.active && ecoRun.phase === "校验 20 项硬规则") ecoRun.phase = preferLiveCli ? "尝试写入嘉立创（真机 CLI）" : "写入安全副本";
   }, 1200);
   const hint2 = setTimeout(() => {
-    if (ecoRun.active && ecoRun.phase.indexOf("复核") !== 0) ecoRun.phase = "复核 0E/0W";
+    if (ecoRun.active && ecoRun.phase.indexOf("复核") !== 0) ecoRun.phase = "正在重读副本并复核电气规则";
   }, 4500);
   try {
     const res = await fetch("/api/fix", {
@@ -3511,23 +3565,56 @@ async function runFix(preferLiveCli = true) {
     renderWorkspace();
 
     const isLive = data.eco.mode === "live_lceda_cli";
+    const isFallback = data.eco.mode === "offline_fallback" || Boolean(data.eco.fallback_from_live);
     const isScriptOnly = data.eco.mode === "eco_script_only";
     const isClean = data.eco.mode === "already_clean";
-    document.getElementById("cliViewer").textContent =
-      (isLive ? "// [LIVE] JLCEDA Pro SCH_Source* OK\n\n" : (isScriptOnly ? `// [ECO SCRIPT] ${data.eco.message}\n\n` : `// [ECO] ${data.eco.mode}\n\n`)) + (data.cli_js || "");
-    ecoRun.done = true;
-    ecoRun.phase = "复核 0E/0W";
+    const ver = data.verification || {};
+    const nativeOk = Boolean(ver.native_validate_passed ?? data.eco.native_validate_passed);
+    const remain = data.recheck ? Number(data.recheck.critical_count || 0) : 0;
+    const reason = String(ver.reason || data.eco.fallback_reason || data.eco.failure_reason || "").trim();
+    const cliHeader = isLive
+      ? (nativeOk ? "// [LIVE] JLCEDA Pro SCH_Source* + 原生 format validate 0E/0W\n\n" : `// [LIVE · 未完成原生校验] ${reason || "请人工检查 format validate"}\n\n`)
+      : (isScriptOnly
+        ? `// [ECO SCRIPT] ${data.eco.message}\n\n`
+        : (isFallback ? `// [OFFLINE FALLBACK] ${reason || "已回退离线安全副本"}\n\n` : `// [ECO] ${data.eco.mode}\n\n`));
+    document.getElementById("cliViewer").textContent = cliHeader + (data.cli_js || "");
+
     if (isClean) {
+      ecoRun.done = true;
+      ecoRun.phase = "已通过电气门禁";
       ecoRun.note = "工程已通过全部电气门禁，无需修复";
       showToast(ecoRun.note);
     } else if (isScriptOnly) {
+      ecoRun.done = true;
+      ecoRun.phase = "只读脚本模式";
       ecoRun.note = "已为只读 .epro2 工程生成可执行的嘉立创 ECO 修复脚本";
       showDockTab("cli");
       showToast(ecoRun.note);
+    } else if (remain > 0) {
+      ecoRun.failed = true;
+      ecoRun.phase = `部分修复，仍余 ${remain} 致命`;
+      ecoRun.note = `部分修复，仍余 ${remain} 项致命冲突` + (reason ? `（${reason}）` : "");
+      showToast(ecoRun.note);
+    } else if (isFallback) {
+      ecoRun.done = true;
+      ecoRun.phase = "已回退离线副本（未完成原生校验）";
+      ecoRun.note = `已回退离线副本，电气复检 0 致命（未完成原生校验${reason ? "：" + reason : ""}）`;
+      showToast("已回退离线副本，未完成真机原生校验");
+    } else if (isLive && nativeOk) {
+      ecoRun.done = true;
+      ecoRun.phase = "真机已复验归零（0E/0W）";
+      ecoRun.note = "真机已复验归零（电气复检 0 致命 · 原生 format validate 0 Error / 0 Warning）";
+      showToast("真机已复验归零（原生 0E/0W）");
+    } else if (isLive && !nativeOk) {
+      ecoRun.done = true;
+      ecoRun.phase = "未完成原生校验";
+      ecoRun.note = `真机写回后电气复检 0 致命，但未完成原生校验${reason ? "（" + reason + "）" : ""}`;
+      showToast("真机电气复检 0 致命，但未完成原生校验");
     } else {
-      const remain = data.recheck ? data.recheck.critical_count : 0;
-      ecoRun.note = (isLive ? "真机 JLCEDA Pro 写回完成" : "ECO 安全副本写回完成") + `，复核致命冲突 ${remain} 项`;
-      showToast(isLive ? "真机 JLCEDA Pro 写回完成，冲突归零" : "ECO 修复完成");
+      ecoRun.done = true;
+      ecoRun.phase = "离线副本复检 0 致命";
+      ecoRun.note = "离线安全副本修复完成，电气复检 0 致命（未执行原生校验）";
+      showToast("离线副本修复完成（未执行原生校验）");
     }
     if (state.check.passed) runBuild(false, true);
   } catch (e) {

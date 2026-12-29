@@ -199,18 +199,26 @@ def build_windows_quickstart_zip(eext_path: Path) -> Path:
         "  3. 首次运行会自动校验 Python 3.11+、创建隔离环境并安装依赖，完成后自动打开 http://127.0.0.1:8765。\n\n"
         "二、安装嘉立创EDA专业版扩展插件（推荐）\n"
         "  1. 打开嘉立创EDA专业版（v4.1.126+），点击顶部菜单：设置 → 扩展 → 扩展管理器。\n"
-        f"  2. 点击【导入】，选择本目录中的 pinbridge-lceda-extension-v{VERSION}.eext。\n"
+        f"  2. 点击【导入】，选择本目录中的 extensions\\pinbridge-lceda-extension-v{VERSION}.eext。\n"
         "  3. 启用后顶部菜单栏会出现【PinBridge】菜单，一键体检当前工程、反审代码或导出 A4 评审报告。\n\n"
         "三、接入 Antigravity / Cursor / Claude Code / Codex / Trae 等 AI 客户端（14 工具 MCP + 三文档 Skill）\n"
         "  详见 docs/MCP_INTEGRATION_GUIDE.md 与 skills/pinbridge/SKILL.md（含 references/ 工程师审板清单与真实案例库）。\n\n"
-        "四、仓库内验证与 CI 复现\n"
-        "  本包已包含 tests/ 与 .github/workflows/ci.yml，可运行 pytest -q / ruff check src tests scripts 复现本地验证。\n"
+        "四、本包本地自测与 CI 复现（PowerShell 5.1）\n"
+        "  本包已包含 tests/、extensions/pinbridge-lceda-extension-v"
+        f"{VERSION}.eext 与 .github/workflows/ci.yml，可按顺序执行：\n"
+        "    python -m venv .venv\n"
+        "    .\\.venv\\Scripts\\Activate.ps1\n"
+        "    pip install -e \".[dev]\"\n"
+        "    pytest -q\n"
+        "    ruff check src tests scripts\n"
     )
 
     with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as zf:
         prefix = f"PinBridge-v{VERSION}"
         _zip_write_bytes(zf, f"{prefix}/使用说明.txt", guide_txt.encode("utf-8"))
-        _zip_write_bytes(zf, f"{prefix}/{eext_path.name}", eext_path.read_bytes())
+        eext_bytes = eext_path.read_bytes()
+        # Preserve exact extensions/<name>.eext path referenced by README.md and regression tests.
+        _zip_write_bytes(zf, f"{prefix}/extensions/{eext_path.name}", eext_bytes)
         for rel in [*include_top_files, *include_single_files]:
             fp = ROOT / rel
             if fp.is_file():

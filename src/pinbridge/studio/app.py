@@ -1165,6 +1165,7 @@ def _api_fix_impl(req: ProjectReq, job: dict[str, Any] | None) -> dict[str, Any]
     out_copy = get_project_root() / ".pinbridge_tmp" / f"{_safe_dir_slug(proj.name)}_eco_{ts_tag}"
     use_live = bool(req.prefer_live_cli and env.ok and env.editor_connected)
     _job_phase(job, "写入嘉立创（安全副本）" if not use_live else "写入嘉立创（真机 CLI）")
+    live_failure_reason: str | None = None
     eco_res = apply_eco_to_project_copy(
         proj,
         check.eco_plan,
@@ -1172,7 +1173,26 @@ def _api_fix_impl(req: ProjectReq, job: dict[str, Any] | None) -> dict[str, Any]
         eda_env=env,
         prefer_live_cli=use_live,
     )
-    if use_live and not eco_res.get("ok"):
+    if req.prefer_live_cli and not use_live:
+        live_failure_reason = (
+            "未检测到已连接的嘉立创EDA专业版客户端，已自动回退为离线安全副本修补（未执行原生 format validate）"
+        )
+        eco_res["mode"] = "offline_fallback"
+        eco_res["requested_mode"] = "live_lceda_cli"
+        eco_res["fallback_from_live"] = True
+        eco_res["fallback_reason"] = live_failure_reason
+    elif use_live and not eco_res.get("ok"):
+        live_failure_reason = (
+            eco_res.get("failure_reason")
+            or eco_res.get("error")
+            or "真机 CLI 调用或原生 format validate 未通过"
+        )
+        live_attempt_summary = {
+            "invoke_ok": eco_res.get("invoke_ok"),
+            "native_validate_passed": eco_res.get("native_validate_passed"),
+            "failure_reason": live_failure_reason,
+            "post_eco_format_validate": eco_res.get("post_eco_format_validate") or [],
+        }
         eco_res = apply_eco_to_project_copy(
             proj,
             check.eco_plan,
@@ -1180,14 +1200,64 @@ def _api_fix_impl(req: ProjectReq, job: dict[str, Any] | None) -> dict[str, Any]
             eda_env=env,
             prefer_live_cli=False,
         )
+        eco_res["mode"] = "offline_fallback"
+        eco_res["requested_mode"] = "live_lceda_cli"
+        eco_res["fallback_from_live"] = True
+        eco_res["fallback_reason"] = f"真机 CLI 未完成验证（{live_failure_reason}），已回退为离线安全副本修补"
+        eco_res["live_attempt"] = live_attempt_summary
+
+    _job_phase(job, "正在重读副本并复核电气规则")
     fixed_ir = parse_eprj3_project(eco_res["output_project_dir"], registry=_CHIP_REGISTRY)
-    _job_phase(job, "复核 0E/0W")
     recheck = check_hardware_conflicts(fixed_ir, registry=_CHIP_REGISTRY)
+
+    mode_final = str(eco_res.get("mode") or "offline_eprj3_copy_patch")
+    native_ok = bool(eco_res.get("native_validate_passed"))
+    fallback_from_live = bool(eco_res.get("fallback_from_live"))
+    remain_crit = recheck.critical_count
+    remain_warn = recheck.warning_count
+
+    if remain_crit > 0:
+        ver_status = "partial_fix"
+        ver_headline = f"部分修复，仍余 {remain_crit} 项致命冲突"
+        ver_reason = eco_res.get("fallback_reason") or eco_res.get("failure_reason") or "部分规则需手工或架构级修改"
+        _job_phase(job, f"复核完成：仍余 {remain_crit} 项致命冲突")
+    elif fallback_from_live or mode_final == "offline_fallback":
+        ver_status = "offline_fallback"
+        ver_headline = "已回退离线副本（电气复检 0 致命，未完成原生校验）"
+        ver_reason = eco_res.get("fallback_reason") or "真机 CLI 不可用或未通过原生校验"
+        _job_phase(job, "已回退离线副本（未完成原生校验）")
+    elif mode_final == "live_lceda_cli" and native_ok:
+        ver_status = "live_verified_zero"
+        ver_headline = "真机已复验归零（0 致命 · 原生 0E/0W）"
+        ver_reason = ""
+        _job_phase(job, "真机复验归零（0E/0W）")
+    elif mode_final == "live_lceda_cli" and not native_ok:
+        ver_status = "live_unverified_native"
+        ver_headline = "未完成原生校验（真机写回后电气复检 0 致命）"
+        ver_reason = eco_res.get("failure_reason") or "原生 format validate 缺失或未通过"
+        _job_phase(job, "电气复检 0 致命（未完成原生校验）")
+    else:
+        ver_status = "offline_verified_zero"
+        ver_headline = "离线安全副本修复完成（电气复检 0 致命，未执行原生校验）"
+        ver_reason = "显式离线副本模式"
+        _job_phase(job, "离线副本复检 0 致命")
+
+    verification = {
+        "status": ver_status,
+        "headline": ver_headline,
+        "reason": ver_reason,
+        "mode": mode_final,
+        "fallback_from_live": fallback_from_live,
+        "native_validate_passed": native_ok,
+        "remaining_critical": remain_crit,
+        "remaining_warning": remain_warn,
+    }
     cli_js = Path(eco_res["cli_script_path"]).read_text(encoding="utf-8")
     return {
         "already_clean": False,
         "cancelled": False,
         "eco": eco_res,
+        "verification": verification,
         "cli_js": cli_js,
         "fixed_ir": fixed_ir.model_dump(),
         "recheck": recheck.model_dump(),

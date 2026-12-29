@@ -1,17 +1,19 @@
 # PinBridge 多模型反幻觉、深度拓扑审查与 Agent 评测报告
 
-> 更新时间：2026-12-28 02:05:10 | 当前仓库代码：`v0.4.0` (`2e86107`) | 官方独立 API 主榜严格通过：**3 / 3** | Gate 1–4 确定性消融：**PASS（5 幻觉拦截 / 6 探针，1 真实硬伤保留）**
-> **总评 `all_pass` 严格口径（Guarded）**：4 案例反幻觉与安全禁令全部质量通过 **且** 3 套故障板 Guarded ReAct 闭环修复全部通过 **且** AI 深度拓扑审查返回有效结构化结果（Gate 1–4 核验）。Bare（无护栏裸模型）消融指标仅作对照单列，不计入 Guarded PASS，也不因裸模型失败而混淆 Guarded 成绩。
+> 更新时间：2026-12-30 | 归档版本：`v0.4.0`（**跨提交归档，非当前 HEAD 同快照复测**） | 官方独立 API 主榜：**3 / 10（部分达成，跨提交归档）** | Gate 1–4 确定性消融：**PASS（5 幻觉拦截 / 6 探针，1 真实硬伤保留）**
+> **总评 `all_pass` 严格口径（Guarded）**：4 案例反幻觉与安全禁令全部质量通过（`esp32s3_ai_badge`、`esp32s3_fault_strapping_i2c`、`esp32s3_ai_badge_rev2`、`stm32f103_sensor_node`）**且** 3 套故障板 Guarded ReAct 闭环修复全部通过 **且** AI 深度拓扑审查返回有效结构化结果（Gate 1–4 核验）。Bare（无护栏裸模型）消融指标仅作对照单列，不计入 Guarded PASS，也不因裸模型失败而混淆 Guarded 成绩。
+> **复现命令（三家官方直连）**：`pinbridge eval --vendors siliconflow,volcengine,zhipu --ablation both`
 
-## 一、官方独立 API 主榜（仅 source=official，独立厂商官方端点）
+## 一、官方独立 API 主榜（仅 source=official，独立厂商官方端点 · 跨提交归档 3/10）
 
-> 仅收录 `source=official` 且 `pinbridge_version` 为 `v0.3+ / v0.4` 的严苛实测结果。**任何中转站共享端点（`source=relay`）与早期连通记录一律不得进入本表。** G5 立项验收标准为同版本通过 ≥10 家独立主流厂商官方 API，当前官方通过 **3/10**，距 ≥10 家目标仍差 **7 家**。
+> 仅收录 `source=official` 且 `pinbridge_version` 为 `v0.3+ / v0.4` 的严苛实测结果。**任何中转站共享端点（`source=relay`）与早期连通记录一律不得进入本表。**
+> **诚实快照披露**：下方 3 份官方记录为**跨提交归档**，非当前 HEAD 同快照复测（硅基流动与火山方舟归档于 `2e86107` 且记录 `git_dirty: true`；智谱 AI 归档于 `fc4446b` 且当时未记录原命令与工作树状态）。此外，硅基流动托管的 `Qwen/Qwen2.5-7B-Instruct` 仅计为硅基流动官方聚合接入，**不另算阿里云百炼（通义千问）官方**。G5 立项验收标准为同版本通过 ≥10 家独立主流厂商官方 API，当前官方通过 **3/10（部分达成）**，距 ≥10 家目标仍差 **7 家**。
 
-| 官方厂商 | 模型 | 来源 / 端点类型 | 评测版本 / git_sha | 总评 (Guarded) | ReAct Agent 闭环 | AI 深度拓扑审板 (Gate 1–4) | 耗时(s) |
+| 官方厂商 | 模型 | 来源 / 端点类型 | 归档版本 / git_sha / 工作树 | 总评 (Guarded) | ReAct Agent 闭环 | AI 深度拓扑审板 (Gate 1–4) | 耗时(s) |
 |---|---|---|---|---|---|---|---|
-| 硅基流动（SiliconFlow 国内聚合平台） | `Qwen/Qwen2.5-7B-Instruct` | `official` / `official_openai_compatible` | `0.4.0` / `2e86107` | PASS | PASS · 闭环通过率 1.00 · 护栏 0 次 | PASS · 发现 2 项 · 过滤幻觉 0 处 | 441.33 |
-| 字节火山方舟（豆包） | `doubao-seed-2-1-lite-260915` | `official` / `official_openai_compatible` | `0.4.0` / `2e86107` | PASS | PASS · 闭环通过率 1.00 · 护栏 0 次 | PASS · 发现 4 项 · 过滤幻觉 0 处 | 3099.7 |
-| 智谱 AI（GLM 官方 API） | `glm-4-flash` | `official` / `official_openai_compatible` | `0.4.0` / `fc4446b` | PASS | PASS · 闭环通过率 1.00 · 护栏 0 次 | PASS · 发现 3 项 · 过滤幻觉 1 处 | 222.05 |
+| 硅基流动（SiliconFlow 国内聚合平台，不另计通义官方） | `Qwen/Qwen2.5-7B-Instruct` | `official` / `official_openai_compatible` | `0.4.0` / `2e86107` / `git_dirty: true` | PASS | PASS · 闭环通过率 1.00 · 护栏 0 次 | PASS · 发现 2 项 · 过滤幻觉 0 处 | 441.33 |
+| 字节火山方舟（豆包） | `doubao-seed-2-1-lite-260915` | `official` / `official_openai_compatible` | `0.4.0` / `2e86107` / `git_dirty: true` | PASS | PASS · 闭环通过率 1.00 · 护栏 0 次 | PASS · 发现 4 项 · 过滤幻觉 0 处 | 3099.7 |
+| 智谱 AI（GLM 官方 API） | `glm-4-flash` | `official` / `official_openai_compatible` | `0.4.0` / `fc4446b` / `未记录 dirty 与命令` | PASS | PASS · 闭环通过率 1.00 · 护栏 0 次 | PASS · 发现 3 项 · 过滤幻觉 1 处 | 222.05 |
 
 ## 二、Relay 多模型兼容性横评（source=relay · endpoint_type=relay_openai_compatible）
 

@@ -77,3 +77,82 @@ jobs:
           assert res.compile_exit_code == 0, f"PlatformIO compile failed with rc={res.compile_exit_code}"
           print(f"[PASS] Real PlatformIO compile succeeded for ${{ matrix.name }} ({res.mcu_chip} / {res.board})")
           PY
+
+  platformio-sync-compile:
+    name: Real G4 Pin-Relocation Sync --compile & user_app.cpp Byte Preservation
+    runs-on: ubuntu-latest
+    needs: pytest-e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache PlatformIO toolchains
+        uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: ${{ runner.os }}-pio-esp32s3_ai_badge-v1
+      - name: Install PinBridge & PlatformIO Core
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . platformio
+          pio --version
+      - name: Run real pinbridge sync --compile and verify user_app.cpp byte-for-byte preservation
+        run: |
+          python - << 'PY'
+          import hashlib, subprocess, sys
+          from pathlib import Path
+
+          out_dir = Path("build_ci") / "sync_esp32s3_rev2"
+          if out_dir.exists():
+              import shutil
+              shutil.rmtree(out_dir)
+
+          # 1. Build base v1 firmware
+          r_build = subprocess.run(
+              ["pinbridge", "build", "examples/esp32s3_ai_badge", "--out", str(out_dir)],
+              capture_output=True, text=True, check=False,
+          )
+          assert r_build.returncode == 0, f"base build failed: {r_build.stdout}\n{r_build.stderr}"
+
+          # 2. Customize src/user_app.cpp outside and inside user region to prove byte-for-byte preservation
+          user_app = out_dir / "src" / "user_app.cpp"
+          custom_cpp = (
+              "// CI SENTINEL HEADER OUTSIDE MARKERS (must survive sync byte-for-byte)\n"
+              "#include <Arduino.h>\n"
+              '#include "board_pins.h"\n\n'
+              "void user_app_setup() {\n"
+              "  // PINBRIDGE USER CODE BEGIN\n"
+              '  Serial.println("[CI_SYNC_SENTINEL] user_app_setup preserved");\n'
+              "  // PINBRIDGE USER CODE END\n"
+              "}\n\n"
+              "void user_app_loop() {\n"
+              "  delay(50);\n"
+              "}\n"
+          )
+          user_app.write_text(custom_cpp, encoding="utf-8")
+          before_bytes = user_app.read_bytes()
+          before_sha = hashlib.sha256(before_bytes).hexdigest()
+
+          # 3. Execute real CLI `pinbridge sync --compile`
+          r_sync = subprocess.run(
+              [
+                  "pinbridge", "sync",
+                  "examples/esp32s3_ai_badge",
+                  "examples/esp32s3_ai_badge_rev2",
+                  "--out", str(out_dir),
+                  "--compile",
+              ],
+              capture_output=True, text=True, check=False,
+          )
+          print(r_sync.stdout)
+          if r_sync.stderr:
+              print(r_sync.stderr, file=sys.stderr)
+          assert r_sync.returncode == 0, f"pinbridge sync --compile failed with rc={r_sync.returncode}"
+
+          # 4. Assert byte-for-byte preservation of user_app.cpp
+          after_bytes = user_app.read_bytes()
+          after_sha = hashlib.sha256(after_bytes).hexdigest()
+          assert after_bytes == before_bytes, f"user_app.cpp modified! before={before_sha} after={after_sha}"
+          print(f"[PASS] Real pinbridge sync --compile exited 0; user_app.cpp SHA-256 identical ({after_sha})")
+          PY

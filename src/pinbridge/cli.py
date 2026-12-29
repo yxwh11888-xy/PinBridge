@@ -72,12 +72,47 @@ def check(
         env = detect_environment(check_doctor=True)
         eco_res = apply_eco_to_project_copy(project, rep.eco_plan, eda_env=env, prefer_live_cli=live)
         mode_tag = eco_res.get("mode", "offline")
-        console.print(f"[bold green]受控 ECO 已执行（模式：{mode_tag}）：[/bold green]")
-        console.print_json(json.dumps(eco_res, ensure_ascii=False, indent=2))
         fixed_ir = parse_eprj3_project(eco_res["output_project_dir"])
         recheck = check_hardware_conflicts(fixed_ir)
-        console.print(f"[bold]二次复验结果：[/bold]{recheck.summary}")
-        if not recheck.passed:
+        lv = eco_res.get("live_verification") or {}
+        native_ok = bool(eco_res.get("native_validate_passed"))
+        is_live_mode = mode_tag == "live_lceda_cli"
+        verification_report = {
+            "requested_live": bool(live),
+            "executed_mode": mode_tag,
+            "fallback_from_live": bool(eco_res.get("fallback_from_live")),
+            "invoke_ok": bool(eco_res.get("invoke_ok", eco_res.get("ok"))) if is_live_mode else None,
+            "expected_actions": len(rep.eco_plan),
+            "applied_count": lv.get("applied_count", len(eco_res.get("applied_actions") or [])),
+            "disk_reread_passed": bool(recheck.passed),
+            "disk_reread_critical": recheck.critical_count,
+            "disk_reread_warning": recheck.warning_count,
+            "native_validate_files": lv.get("native_validate_files", len(eco_res.get("post_eco_format_validate") or [])),
+            "native_validate_passed": native_ok,
+            "failure_reason": eco_res.get("failure_reason") or eco_res.get("fallback_reason"),
+        }
+        eco_res_out = {**eco_res, "verification": verification_report}
+        color = "green" if (recheck.passed and (not live or (is_live_mode and eco_res.get("ok") and native_ok))) else "yellow"
+        console.print(f"[bold {color}]受控 ECO 执行结果（模式：{mode_tag}）：[/bold {color}]")
+        console.print_json(json.dumps(eco_res_out, ensure_ascii=False, indent=2))
+        console.print(
+            f"[bold]落盘重读复验：[/bold]{recheck.summary} "
+            f"| 原生 format validate：{'通过 (0E/0W)' if native_ok else '未通过或未执行'}"
+        )
+        if live:
+            live_failures: list[str] = []
+            if not is_live_mode or eco_res.get("fallback_from_live"):
+                live_failures.append(eco_res.get("fallback_reason") or f"已降级至 {mode_tag}，未完成真机 CLI 写回")
+            if is_live_mode and not eco_res.get("ok"):
+                live_failures.append(eco_res.get("failure_reason") or "真机 CLI 调用或动作数量未达预期")
+            if is_live_mode and not native_ok:
+                live_failures.append("原生 format validate 缺失或未达到 0 Error / 0 Warning")
+            if not recheck.passed:
+                live_failures.append(f"落盘重读后仍有 {recheck.critical_count} 项致命冲突")
+            if live_failures:
+                console.print(f"[bold red]真机 --live 验收未通过：{'；'.join(live_failures)}[/bold red]")
+                raise typer.Exit(code=2)
+        elif not recheck.passed:
             raise typer.Exit(code=2)
     elif not rep.passed:
         raise typer.Exit(code=1)
@@ -225,6 +260,17 @@ def eval_models(
     vlist = [v.strip() for v in vendors.split(",") if v.strip()] or None
     res = run_vendor_benchmark(provider_ids=vlist, run_compile=compile_fw, ablation_mode=ablation)
     console.print_json(json.dumps(res, ensure_ascii=False, indent=2))
+    if compile_fw:
+        bad_compile_rows = [
+            r for r in (res.get("rows") or [])
+            if not r.get("compile_checked") or r.get("compile_exit_code") != 0
+        ]
+        if bad_compile_rows:
+            reasons = sorted({str(r.get("compile_reason") or r.get("compile_status") or "compile_failed") for r in bad_compile_rows})
+            console.print(
+                f"[bold red]--compile 编译门禁未通过（{len(bad_compile_rows)} 家厂商未完成 0 退出码实编，原因：{', '.join(reasons)}）。[/bold red]"
+            )
+            raise typer.Exit(code=1)
 
 
 @app.command()
