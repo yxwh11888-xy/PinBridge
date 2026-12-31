@@ -60,8 +60,15 @@ def build_check_report_junit_xml(
     report: CheckReport,
     ir: SemanticNetlistIR | None = None,
     elapsed_seconds: float = 0.0,
+    strict: bool = False,
 ) -> str:
-    """Serialize a PinBridge CheckReport into a standard JUnit XML string."""
+    """Serialize a PinBridge CheckReport into a standard JUnit XML string.
+
+    Policy: Only CRITICAL conflicts emit `<failure>` elements by default so JUnit
+    failure counts strictly match `pinbridge check` exit code (0 vs 1). Non-critical
+    WARNING/INFO findings are preserved inside `<system-out>` and suite `<properties>`.
+    Set `strict=True` to escalate warnings into `<failure>` elements as well.
+    """
     by_code: dict[str, list[ConflictItem]] = {}
     for conflict in report.conflicts:
         by_code.setdefault(conflict.code, []).append(conflict)
@@ -101,6 +108,7 @@ def build_check_report_junit_xml(
     SubElement(props, "property", {"name": "passed", "value": str(report.passed).lower()})
     SubElement(props, "property", {"name": "critical_count", "value": str(report.critical_count)})
     SubElement(props, "property", {"name": "warning_count", "value": str(report.warning_count)})
+    SubElement(props, "property", {"name": "strict_warnings", "value": str(strict).lower()})
     if ir is not None:
         SubElement(props, "property", {"name": "format_version", "value": ir.format_version})
         SubElement(props, "property", {"name": "component_count", "value": str(len(ir.components))})
@@ -132,16 +140,24 @@ def build_check_report_junit_xml(
                         "time": "0.000",
                     },
                 )
-                total_failures += 1
-                fail = SubElement(
-                    tc,
-                    "failure",
-                    {
-                        "type": item.severity,
-                        "message": f"[{item.severity}] {item.code} ({item.designator}/{item.mcu_pin or '-'}): {item.title}",
-                    },
-                )
-                fail.text = _format_failure_body(item)
+                is_blocking = item.severity.upper() == "CRITICAL" or strict
+                if is_blocking:
+                    total_failures += 1
+                    fail = SubElement(
+                        tc,
+                        "failure",
+                        {
+                            "type": item.severity,
+                            "message": f"[{item.severity}] {item.code} ({item.designator}/{item.mcu_pin or '-'}): {item.title}",
+                        },
+                    )
+                    fail.text = _format_failure_body(item)
+                else:
+                    sys_out = SubElement(tc, "system-out")
+                    sys_out.text = (
+                        f"[{item.severity}] {item.code} ({item.designator}/{item.mcu_pin or '-'}): {item.title}\n"
+                        + _format_failure_body(item)
+                    )
 
     suite.set("tests", str(total_tests))
     suite.set("failures", str(total_failures))
@@ -159,10 +175,11 @@ def export_check_report_junit(
     output_path: str | Path,
     ir: SemanticNetlistIR | None = None,
     elapsed_seconds: float = 0.0,
+    strict: bool = False,
 ) -> Path:
     """Write JUnit XML report to `output_path`, creating parent directories as needed."""
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)
-    xml_str = build_check_report_junit_xml(report, ir=ir, elapsed_seconds=elapsed_seconds)
+    xml_str = build_check_report_junit_xml(report, ir=ir, elapsed_seconds=elapsed_seconds, strict=strict)
     out.write_text(xml_str, encoding="utf-8")
     return out

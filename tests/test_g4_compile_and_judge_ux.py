@@ -346,8 +346,16 @@ const ext = require({json.dumps(str(ext_js).replace(chr(92), "/"))});
   global.fetch = async () => ({{ ok: false, status: 404 }});
   if ((await ext._checkStudioAlive()) !== false) throw new Error('alive must be false on 404');
 
-  // 3. Alive Studio via fetch (eda probe fails) -> true and opens URL
+  // 2b. Unrelated service returning bare HTTP 200 without PinBridge identity -> false
   global.fetch = async () => ({{ ok: true, status: 200 }});
+  if ((await ext._checkStudioAlive()) !== false) throw new Error('alive must be false on bare 200 without pinbridge-studio identity');
+
+  // 3. Alive Studio via fetch (eda probe fails) -> true and opens URL
+  global.fetch = async () => ({{
+    ok: true,
+    status: 200,
+    json: async () => ({{ ok: true, service: 'pinbridge-studio', version: '0.5.0' }}),
+  }});
   if ((await ext._checkStudioAlive()) !== true) throw new Error('alive must be true when fetch ok');
   await ext.openStudioHome();
   if (opened.length !== 1 || opened[0] !== 'http://127.0.0.1:8765/') throw new Error('expected Studio home URL opened when alive');

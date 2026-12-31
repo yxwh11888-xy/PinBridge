@@ -66,7 +66,7 @@
     return out;
   }
 
-  function _parseHealthPayload(raw) {
+  function _parseHealthPayload(raw, kind) {
     if (!raw) return null;
     var obj = raw;
     if (typeof raw === 'string') {
@@ -76,25 +76,38 @@
         return null;
       }
     }
-    if (obj && typeof obj === 'object') {
-      if (obj.ok === true && (obj.service === 'pinbridge-studio' || typeof obj.version === 'string')) {
-        return { ok: true, version: obj.version || '' };
-      }
-      if (typeof obj.version === 'string' && obj.version.trim()) {
+    if (!obj || typeof obj !== 'object') return null;
+    // Unwrap common HTTP client envelopes without trusting HTTP 200 alone
+    if (typeof obj.body === 'string' || (obj.body && typeof obj.body === 'object')) {
+      return _parseHealthPayload(obj.body, kind);
+    }
+    if (typeof obj.data === 'string' || (obj.data && typeof obj.data === 'object')) {
+      return _parseHealthPayload(obj.data, kind);
+    }
+    if (kind === 'overview') {
+      var hasVer = typeof obj.version === 'string' && obj.version.trim().length > 0;
+      var hasPinBridgeOverview =
+        Array.isArray(obj.boards) || (Array.isArray(obj.examples) && Array.isArray(obj.chips));
+      if (hasVer && hasPinBridgeOverview) {
         return { ok: true, version: obj.version.trim() };
       }
-      if (obj.status === 200) {
-        return { ok: true, version: '' };
-      }
+      return null;
+    }
+    // Strict /api/health verification: require explicit pinbridge-studio service identity
+    if (obj.ok === true && obj.service === 'pinbridge-studio') {
+      return {
+        ok: true,
+        version: typeof obj.version === 'string' ? obj.version.trim() : '',
+      };
     }
     return null;
   }
 
-  async function _probeEndpoint(url) {
+  async function _probeEndpoint(url, kind) {
     try {
       if (typeof eda !== 'undefined' && eda.sys_ClientUrl && typeof eda.sys_ClientUrl.request === 'function') {
         var r = await eda.sys_ClientUrl.request(url, 'GET');
-        var parsed = _parseHealthPayload(r);
+        var parsed = _parseHealthPayload(r, kind);
         if (parsed) return parsed;
       }
     } catch (_) {}
@@ -102,15 +115,18 @@
       if (typeof fetch === 'function') {
         var res = await fetch(url, { method: 'GET' });
         if (res && res.ok) {
-          var version = '';
+          var data = null;
           try {
             if (typeof res.json === 'function') {
-              var data = await res.json();
-              var p2 = _parseHealthPayload(data);
-              if (p2) return p2;
+              data = await res.json();
+            } else if (typeof res.text === 'function') {
+              data = await res.text();
             }
-          } catch (_) {}
-          return { ok: true, version: version };
+          } catch (_) {
+            return null;
+          }
+          var p2 = _parseHealthPayload(data, kind);
+          if (p2) return p2;
         }
       }
     } catch (_) {}
@@ -119,11 +135,11 @@
 
   async function _probePort(port) {
     var base = STUDIO_HOST + ':' + port;
-    var health = await _probeEndpoint(base + '/api/health');
+    var health = await _probeEndpoint(base + '/api/health', 'health');
     if (health && health.ok) {
       return { base: base, port: port, version: health.version || '' };
     }
-    var overview = await _probeEndpoint(base + '/api/overview');
+    var overview = await _probeEndpoint(base + '/api/overview', 'overview');
     if (overview && overview.ok) {
       return { base: base, port: port, version: overview.version || '' };
     }

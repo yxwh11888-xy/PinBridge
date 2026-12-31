@@ -20,6 +20,8 @@ from typer.testing import CliRunner
 from pinbridge import __version__
 from pinbridge.agents.firmware_gen import generate_firmware_project
 from pinbridge.cli import app as cli_app
+from pinbridge.core.junit_report import build_check_report_junit_xml
+from pinbridge.core.models import CheckReport, ConflictItem
 from pinbridge.core.solver import check_hardware_conflicts
 from pinbridge.eda.eprj3_parser import parse_eprj3_project
 from pinbridge.studio.app import app as studio_app
@@ -158,6 +160,13 @@ const ext = require({json.dumps(str(ext_js))});
     sys_ClientUrl: {{
       request: async (url) => {{
         probedUrls.push(url);
+        if (url === 'http://127.0.0.1:8765/api/health') {{
+          // Unrelated service on 8765 returning HTTP 200 / generic version MUST be rejected
+          return JSON.stringify({{ status: 200, ok: true, service: 'other-app', version: '9.9.9' }});
+        }}
+        if (url === 'http://127.0.0.1:8765/api/overview') {{
+          return JSON.stringify({{ version: '9.9.9', hello: 'world' }});
+        }}
         if (url === 'http://127.0.0.1:8767/api/health') {{
           return JSON.stringify({{ ok: true, service: 'pinbridge-studio', version: '{__version__}' }});
         }}
@@ -170,6 +179,13 @@ const ext = require({json.dumps(str(ext_js))});
     sys_Window: {{ open: (u) => opened.push(u) }},
     sys_Dialog: {{ showInformationMessage: (m, t) => dialogs.push({{ m, t }}) }},
     sys_Message: {{ showToastMessage: (m) => toasts.push(m) }},
+  }};
+  global.fetch = async (url) => {{
+    if (url.startsWith('http://127.0.0.1:8766/')) {{
+      // Another unrelated service returning fetch res.ok=true with non-PinBridge JSON MUST be rejected
+      return {{ ok: true, json: async () => ({{ status: 200, ok: true, service: 'unrelated-vite' }}) }};
+    }}
+    throw new Error('ECONNREFUSED');
   }};
 
   const found = await ext._discoverStudioBase();
@@ -205,3 +221,44 @@ const ext = require({json.dumps(str(ext_js))});
         manifest_in_zip = json.loads(zf.read("extension.json").decode("utf-8"))
         assert manifest_in_zip["version"] == __version__
         assert zf.read("dist/index.js").replace(b"\r\n", b"\n") == ext_js.read_bytes().replace(b"\r\n", b"\n")
+
+
+def test_junit_warning_vs_critical_policy() -> None:
+    warn_item = ConflictItem(
+        code="PB-PWR-DECAP-008",
+        severity="WARNING",
+        title="Missing local 100nF decoupling cap near U2",
+        designator="U2",
+        mcu_pin="VDD",
+        net_name="3V3",
+        detail="Add 100nF X7R decoupling capacitor close to U2 VDD pin.",
+    )
+    rep = CheckReport(
+        project_name="warn_only_board",
+        mcu_chip="ESP32-S3",
+        passed=True,
+        critical_count=0,
+        warning_count=1,
+        conflicts=[warn_item],
+        eco_plan=[],
+        summary="PASS with 1 warning",
+    )
+    xml_default = build_check_report_junit_xml(rep, elapsed_seconds=0.12)
+    root_default = ET.fromstring(xml_default)
+    assert int(root_default.attrib["failures"]) == 0
+    assert len(root_default.findall(".//failure")) == 0
+    sys_outs = root_default.findall(".//system-out")
+    assert len(sys_outs) == 1
+    assert "PB-PWR-DECAP-008" in (sys_outs[0].text or "")
+    assert "[WARNING]" in (sys_outs[0].text or "")
+
+    xml_strict = build_check_report_junit_xml(rep, elapsed_seconds=0.12, strict=True)
+    root_strict = ET.fromstring(xml_strict)
+    assert int(root_strict.attrib["failures"]) == 1
+    assert len(root_strict.findall(".//failure")) == 1
+
+
+def test_release_workflow_wires_workflow_dispatch_tag_name() -> None:
+    wf = (ROOT / ".github" / "workflows" / "release-bundles.yml").read_text(encoding="utf-8")
+    assert "github.event_name == 'workflow_dispatch' && inputs.tag_name != ''" in wf
+    assert "tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }}" in wf

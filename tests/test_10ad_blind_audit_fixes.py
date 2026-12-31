@@ -152,7 +152,11 @@ const ext = require({json.dumps(str(ext_js).replace(chr(92), "/"))});
 (async () => {{
   let opened = [];
   let toasts = [];
-  global.fetch = async () => ({{ ok: true, status: 200 }});
+  global.fetch = async () => ({{
+    ok: true,
+    status: 200,
+    json: async () => ({{ ok: true, service: 'pinbridge-studio', version: '0.5.0' }}),
+  }});
   global.eda = {{
     dmt_Project: {{ getCurrentProjectInfo: async () => null }},
     sys_Window: {{ open: (u) => {{ opened.push(u); }} }},
