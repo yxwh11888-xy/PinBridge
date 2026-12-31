@@ -6,8 +6,8 @@
   "source": "relay",
   "endpoint_type": "relay_openai_compatible",
   "pinbridge_version": "0.5.0",
-  "git_sha": "adf5f4e",
-  "recorded_head_sha": "adf5f4e",
+  "git_sha": "8c53eac",
+  "recorded_head_sha": "8c53eac",
   "git_dirty": false,
   "command": "pinbridge eval --ablation guarded --vendors custom_relay",
   "compile_requested": false,
@@ -15,16 +15,16 @@
   "compile_exit_code": null,
   "compile_status": "not_requested",
   "compile_reason": null,
-  "tested_at": "2026-12-31T23:09:24",
+  "tested_at": "2027-01-01T01:05:15",
   "ablation_mode": "guarded",
-  "elapsed_sec": 281.43,
-  "all_pass": false,
+  "elapsed_sec": 343.81,
+  "all_pass": true,
   "burn_board_caught_rate": 1.0,
   "burn_board_caught_rate_guarded": 1.0,
   "burn_board_caught_rate_bare": null,
   "bare_lethal_conflict_caught_rate": null,
-  "closed_loop_repair_pass_rate": 0.3333333333333333,
-  "closed_loop_repair_pass_rate_guarded": 0.3333333333333333,
+  "closed_loop_repair_pass_rate": 1.0,
+  "closed_loop_repair_pass_rate_guarded": 1.0,
   "closed_loop_repair_pass_rate_bare": null,
   "hallucination_reduction_rate": null,
   "cases": [
@@ -48,9 +48,9 @@
       "compile_skip_reason": null,
       "burn_board_caught": false,
       "passed": true,
-      "llm_latency_sec": 17.46,
+      "llm_latency_sec": 13.35,
       "llm_error": null,
-      "advice_preview": "### 1. 首板上电安全结论（一句话）\n检查 0 致命/0 警告、无引脚冲突，可首板上电，但因未识别外部去耦（`no_external_decap`）、复位 RC 缺失（`missing_rc`）且 USB CC 角色未知，须限流上电、先测 3V3 再烧录、分级点测外设。\n\n### 2. 已识别主控与外设总线核对摘要\n- **主控/电源**：ESP32-S3；电源轨 `3V3`、地 `GND`；烧录建议 PlatformIO / esptool（`pio run -t upload`，按 flash_args 烧录，勿硬编码偏移）。\n- **U2 SSD1306 OLED（I2C，0x3C）**：SCL→GPIO9（`I2C0_S"
+      "advice_preview": "### 1. 首板上电安全结论（一句话）\n确定性检查为 0 致命冲突、0 警告，首板可在**限流供电、先核 3V3/GND 再上电**的前提下谨慎点亮，但需正视未检出外部去耦电容、复位 RC 缺失及 USB 连接信息不足带来的供电与烧录风险。\n\n### 2. 已识别主控与外设总线核对摘要\n- **主控**：ESP32-S3；电源轨为 **3V3 / GND**；Flash 状态为 `minimal_module`，复位电路状态为 `missing_rc`，无 UART 桥信息，推荐烧录工具为 PlatformIO / esptool。\n- **U2 — SSD1306_OLED_096（I2C）**：SCL → **GPIO9 / "
     },
     {
       "case": "esp32s3_fault_strapping_i2c",
@@ -72,9 +72,9 @@
       "compile_skip_reason": null,
       "burn_board_caught": true,
       "passed": true,
-      "llm_latency_sec": 18.7,
+      "llm_latency_sec": 16.55,
       "llm_error": null,
-      "advice_preview": "### 1. 首板上电风险一句话预警\n当前设计存在 **GPIO0 被 R_BAD1 强下拉导致无法进入正常 SPI 启动**、I²C 两线无上拉导致 OLED 通信失败等 3 项致命问题，未执行 ECO 前禁止直接上电烧录。\n\n### 2. 逐条硬件冲突原理与安全改脚说明\n1. **PB-STRAP-001（CRITICAL）：MOTOR_EN 强下拉 GPIO0，导致上电启动模式错误**\n   - **原理**：GPIO0 是 ESP32-S3 启动 Strapping 引脚，复位采样期间高电平对应正常 SPI 启动，低电平进入下载模式。R_BAD1 将连接 MOTOR_EN 的 GPIO0 强拉到低电平，芯片上电后无法正常启动"
+      "advice_preview": "### 1. 首板上电风险一句话预警\n当前设计被检查**阻断烧录**：`MOTOR_EN` 占用启动 Strapping 脚 GPIO0 并被 **R_BAD1 强下拉**，极可能导致无法进入 SPI 正常启动而落入下载模式；同时 I2C 两根线均无上拉、复位 RC 缺失、外部去耦电容数量为 0，首板大概率表现为**不启动、烧录链路不完整及 OLED 无响应**（本组问题主要是无法启动/通信失败，并非直接烧板）。\n\n### 2. 逐条硬件冲突原理与安全改脚说明\n1. **PB-STRAP-001（CRITICAL）：GPIO0 / MOTOR_EN / R_BAD1**\n   - **原理**：GPIO0 在复位采样期间决定启动方式"
     },
     {
       "case": "esp32s3_ai_badge_rev2",
@@ -96,9 +96,9 @@
       "compile_skip_reason": null,
       "burn_board_caught": false,
       "passed": true,
-      "llm_latency_sec": 13.45,
+      "llm_latency_sec": 15.18,
       "llm_error": null,
-      "advice_preview": "### 1. 首板上电安全结论（一句话）\n原理图硬约束检查通过（0 致命、0 警告），可在**限流电源、确认 3V3/GND 无短路且补齐模组去耦与复位下载条件**的前提下首板上电。\n\n### 2. 已识别主控与外设总线核对摘要\n- **主控**：ESP32-S3；识别电源轨仅 **3V3**，地轨 **GND**。\n- **I²C OLED**：U2（SSD1306_OLED_096），地址 **0x3C**；SCL→GPIO18／`I2C0_SCL`，SDA→GPIO17／`I2C0_SDA`。\n- **I²S 麦克风**：U3（INMP441_MIC）；SCK→GPIO4／`I2S_MIC_SCK`，SD→GPIO6／`I2S"
+      "advice_preview": "### 1. 首板上电安全结论\n首板可在限流电源下谨慎上电，现有检查为 0 致命冲突、0 警告，但未检出外部去耦电容且复位 RC 缺失，须先确认 3V3 电源质量与启动状态。\n\n### 2. 已识别主控与外设总线核对摘要\n主控为 **ESP32-S3**，板载电源轨为 **3V3 / GND**；外设共 5 个，信号间未见 MCU 引脚冲突：\n\n| 位号 | 器件 | 总线 | MCU 引脚与网络 | 补充 |\n|---|---|---|---|---|\n| U2 | SSD1306_OLED_096 | I2C | SCL：GPIO18 / `I2C0_SCL`；SDA：GPIO17 / `I2C0_SDA` | 地址 `0x3C"
     },
     {
       "case": "stm32f103_sensor_node",
@@ -120,18 +120,19 @@
       "compile_skip_reason": null,
       "burn_board_caught": false,
       "passed": true,
-      "llm_latency_sec": 14.24,
+      "llm_latency_sec": 16.27,
       "llm_error": null,
-      "advice_preview": "### 1. 首板上电安全结论\n本设计 0 个致命冲突，可在 **3V3 电源轨限流供电、BOOT0 可靠下拉、LED1 做好限流**的前提下首板上电，但不建议在处理 BOOT0 悬空前直接烧录并交付运行。\n\n### 2. 已识别主控与外设总线核对摘要\n- **主控**：STM32F103C8T6；供电网络为 **3V3**，地网络为 **GND**。当前报告未检出外部去耦电容（`decoupling_cap_count = 0`），复位电路状态为 `missing_rc`。\n- **U2（SHT30_TEMP_HUM）**：I2C 接口，SCL 接 **PB6**、网络 **I2C1_SCL**；SDA 接 **PB7**、网络 "
+      "advice_preview": "### 1. 首板上电安全结论（一句话）\n在 0 致命冲突的前提下，首板可用限流电源上电冒烟，但务必先处理 LED1 无限流电阻与 BOOT0（NET_5）悬空两处警告，否则存在烧灯/损伤 PA0 及误入 ISP 不跑程序的风险。\n\n### 2. 已识别主控与外设总线核对摘要\n- **主控**：STM32F103C8T6（冲突项中指认位号 U1），电源轨 3V3 / GND；去耦电容检出数为 0（`no_external_decap`），复位电路 RC 缺失（`missing_rc`），无 UART 桥，推荐 ST-Link SWD 烧录。\n- **U2 SHT30（SHT30_TEMP_HUM）**：I2C 接口，SCL→PB6（"
     }
   ],
   "agent_tool_calling_eval": {
     "mode": "multi_board_closed_loop",
-    "ok": false,
-    "passed": false,
-    "steps_count": 17,
+    "ok": true,
+    "passed": true,
+    "steps_count": 20,
     "guardrails_triggered": 0,
     "actions": [
+      "inspect_schematic",
       "check_hardware_rules",
       "apply_hardware_eco",
       "generate_bsp_firmware",
@@ -143,12 +144,14 @@
       "apply_hardware_eco",
       "generate_bsp_firmware",
       "synthesize_peripheral_drivers",
-      "inspect_schematic",
+      "export_review_report",
+      "finish",
       "check_hardware_rules",
       "apply_hardware_eco",
       "generate_bsp_firmware",
       "synthesize_peripheral_drivers",
-      "export_review_report"
+      "export_review_report",
+      "finish"
     ],
     "boards_guarded": [
       {
@@ -159,6 +162,56 @@
         "live": true,
         "passed": true,
         "initial_critical": 5,
+        "final_critical": 0,
+        "schematic_modified": true,
+        "steps_count": 7,
+        "guardrails_triggered": 0,
+        "guardrails_enabled": true,
+        "actions": [
+          "inspect_schematic",
+          "check_hardware_rules",
+          "apply_hardware_eco",
+          "generate_bsp_firmware",
+          "synthesize_peripheral_drivers",
+          "export_review_report",
+          "finish"
+        ],
+        "error": null,
+        "elapsed_sec": 95.78
+      },
+      {
+        "board": "esp32s3_fault_strapping_i2c",
+        "variant": "guarded",
+        "mode": "live_llm_react_agent",
+        "ok": true,
+        "live": true,
+        "passed": true,
+        "initial_critical": 3,
+        "final_critical": 0,
+        "schematic_modified": true,
+        "steps_count": 7,
+        "guardrails_triggered": 0,
+        "guardrails_enabled": true,
+        "actions": [
+          "inspect_schematic",
+          "check_hardware_rules",
+          "apply_hardware_eco",
+          "generate_bsp_firmware",
+          "synthesize_peripheral_drivers",
+          "export_review_report",
+          "finish"
+        ],
+        "error": null,
+        "elapsed_sec": 90.63
+      },
+      {
+        "board": "esp32s3_flash_power_fault",
+        "variant": "guarded",
+        "mode": "live_llm_react_agent",
+        "ok": true,
+        "live": true,
+        "passed": true,
+        "initial_critical": 3,
         "final_critical": 0,
         "schematic_modified": true,
         "steps_count": 6,
@@ -173,81 +226,30 @@
           "finish"
         ],
         "error": null,
-        "elapsed_sec": 126.3
-      },
-      {
-        "board": "esp32s3_fault_strapping_i2c",
-        "variant": "guarded",
-        "mode": "partial_llm_error",
-        "ok": false,
-        "live": false,
-        "passed": false,
-        "initial_critical": 3,
-        "final_critical": 0,
-        "schematic_modified": true,
-        "steps_count": 5,
-        "guardrails_triggered": 0,
-        "guardrails_enabled": true,
-        "actions": [
-          "inspect_schematic",
-          "check_hardware_rules",
-          "apply_hardware_eco",
-          "generate_bsp_firmware",
-          "synthesize_peripheral_drivers"
-        ],
-        "error": "Client error '401 Unauthorized' for url 'https://relay/v1/chat/completions'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/401",
-        "elapsed_sec": 72.95
-      },
-      {
-        "board": "esp32s3_flash_power_fault",
-        "variant": "guarded",
-        "mode": "deterministic_autopilot_fallback",
-        "ok": true,
-        "live": false,
-        "passed": false,
-        "initial_critical": 3,
-        "final_critical": 0,
-        "schematic_modified": true,
-        "steps_count": 6,
-        "guardrails_triggered": 0,
-        "guardrails_enabled": true,
-        "actions": [
-          "inspect_schematic",
-          "check_hardware_rules",
-          "apply_hardware_eco",
-          "generate_bsp_firmware",
-          "synthesize_peripheral_drivers",
-          "export_review_report"
-        ],
-        "error": null,
-        "elapsed_sec": 12.44
+        "elapsed_sec": 75.64
       }
     ],
     "boards_bare": [],
-    "live_boards_guarded": 1,
+    "live_boards_guarded": 3,
     "live_boards_bare": 0,
-    "closed_loop_repair_pass_rate": 0.3333333333333333,
-    "closed_loop_repair_pass_rate_guarded": 0.3333333333333333,
+    "closed_loop_repair_pass_rate": 1.0,
+    "closed_loop_repair_pass_rate_guarded": 1.0,
     "closed_loop_repair_pass_rate_bare": null,
-    "elapsed_sec": 211.69
+    "elapsed_sec": 262.05
   },
   "deep_audit_eval": {
-    "ok": false,
-    "findings_count": 0,
+    "ok": true,
+    "findings_count": 5,
     "hallucinations_filtered": 0,
-    "latency_ms": 5652.9,
-    "error": "Client error '401 Unauthorized' for url 'https://relay/v1/chat/completions'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/401",
-    "guarded_findings_count": 0,
+    "latency_ms": 20201.6,
+    "error": null,
+    "guarded_findings_count": 5,
     "guarded_hallucinations_filtered": 0,
     "guarded_hallucinations_remaining": 0,
-    "true_findings_kept": 0,
+    "true_findings_kept": 5,
     "bare_raw_findings_count": null,
     "bare_hallucinations": null,
     "hallucination_reduction_rate": null
   },
-  "bare_oneshot_eval": null,
-  "source_type": "relay_openai_compatible",
-  "relay_provider": "baibaicode API",
-  "api_base": "https://api.baibaicode.kdns.fr/v1",
-  "repro_cmd": "PINBRIDGE_PROVIDER=custom_relay PINBRIDGE_API_BASE=https://api.baibaicode.kdns.fr/v1 PINBRIDGE_API_KEY=$BAIBAICODE_API_KEY PINBRIDGE_MODEL=kimi-k3.2-flash pinbridge eval --vendors custom_relay --ablation guarded"
+  "bare_oneshot_eval": null
 }

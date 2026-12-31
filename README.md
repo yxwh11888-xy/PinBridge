@@ -255,16 +255,17 @@ pytest -q
 4. **迁移与 `--compile` 范围**。跨主控迁移覆盖总线角色配对、CS 安全 GPIO、弱驱动脚规避与 F103 I2C1 原子重映射，**不含完整时钟树（PLL）、DMA、NVIC/向量表重配**，不保证复杂业务跨架构自动等价。`--compile` 只验证 PlatformIO 当前 `board` 下可编译链接（未装 `pio` 明确报未安装而非编译失败）；**编译通过 ≠ 外设功能已实物验证**。除 ESP32-S3 / C3 / STM32F103 有 CI 编译证据外，CH32V307/RP2040/ESP8266/STM32F411/nRF52840 未做硬件编译验证，ESP32-S31 为 `parse_only`（仅审板）。
 5. **CI 与插件端口口径**。主分支 `main` 同步至 `origin/main`，每次推送自动触发 GitHub Actions 工作流（[CI 状态见工作流页](https://github.com/yxwh11888-xy/PinBridge/actions/workflows/ci.yml)），覆盖 `ruff check`、`pytest` 全量回归、ESP32-S3 / ESP32-C3 / STM32F103 三板 PlatformIO 真实交叉编译，以及 G4 `pinbridge sync --compile`（含 `src/user_app.cpp` 逐字节保留检验）；另有 [`release-bundles.yml`](./.github/workflows/release-bundles.yml) 跨 Windows/macOS 自动构建并冒烟验证便携包与 `.eext`。扩展 `.eext` v0.5.0 已升级支持 `127.0.0.1:8765..8772` 自动多端口探测（优先 `/api/health`），端口回退时也可自动无感直连。`.bat` 为 CRLF（`chcp 65001`），`.gitattributes` 已固定换行并排除二进制转换。
 
-**附表 A：干净快照 `adf5f4e`（`git_dirty: false`）`baibaicode API` 中转站实测（`OpenAI-Compatible Relay` / `source_type=relay_openai_compatible`，非官方直连，严格排除在上方官方 3/10 主榜之外）**
+**附表 A：干净快照 `adf5f4e` / `8c53eac`（`git_dirty: false`）`baibaicode API` 中转站实测（`OpenAI-Compatible Relay` / `source_type=relay_openai_compatible`，非官方直连，严格排除在上方官方 3/10 主榜之外）**
 - 端点：`https://api.baibaicode.kdns.fr/v1`；复现命令（使用环境变量占位符）：`PINBRIDGE_PROVIDER=custom_relay PINBRIDGE_API_BASE=https://api.baibaicode.kdns.fr/v1 PINBRIDGE_API_KEY=$BAIBAICODE_API_KEY PINBRIDGE_MODEL=<model> pinbridge eval --vendors custom_relay --ablation guarded`
-- 说明：7 个 Free/Std 模型预探测 `7/7` HTTP 200；在单枚 `$0.50` 上限临时令牌下并发跑完 `deepseek-v4.1-flash`（**`all_pass: true`**），其余 3 个模型在完成全部 4 案例探测（`4/4 PASS`）后于深审/ReAct 阶段遇到 `401 Unauthorized`（令牌额度/会话中途中断），完整如实归档于 `eval_reports/baibaicode_*/result.json`。
+- 说明：7 个 Free/Std 模型预探测 `7/7` HTTP 200。在业主授权的 `$2.00`（`1,000,000` units）临时令牌（`tmp_10al_eval`，实耗 `530,891` units ≈ `$1.06`，测毕已立即删除并校验 `TOKENS_LEFT: []`）下，跨 **3 家不同厂商模型**（DeepSeek / Moonshot Kimi / Zhipu GLM）在干净快照（`git_dirty: false`）上取得 **`all_pass: true`（3/3 闭环 `1.00` + 深审 5 项 / 滤 0）**；其余模型在 `600s` 单模型超时预算下未在时限内完成（`qwen4-max` / `minimax-m3.1-flash` 保留 `adf5f4e` 下 4/4 探测通过但中途 401 的归档），完整如实归档于 `eval_reports/baibaicode_*/result.json`。
 
 | 模型系列（baibaicode API relay） | 模型 ID | `git_sha` / `git_dirty` | 4 案例 / 烧板拦截 | ReAct 闭环 | AI 深审 (Gate 1–4) | `all_pass` | 耗时(s) |
 |---|---|---|---|---|---|---|---|
 | DeepSeek（`baibaicode API` 中转） | `deepseek-v4.1-flash` | `adf5f4e` / `false` | 4/4 / `1.00` | PASS (`1.00`) | PASS（5 项 / 滤 0） | **true** | 604.3 |
-| Alibaba Qwen（`baibaicode API` 中转） | `qwen4-max` | `adf5f4e` / `false` | 4/4 / `1.00` | `0.33`（中途 401） | FAIL（`401` 中断） | false | 683.64 |
-| Moonshot Kimi（`baibaicode API` 中转） | `kimi-k3.2-flash` | `adf5f4e` / `false` | 4/4 / `1.00` | `0.33`（中途 401） | FAIL（`401` 中断） | false | 281.43 |
-| MiniMax（`baibaicode API` 中转） | `minimax-m3.1-flash` | `adf5f4e` / `false` | 4/4 / `1.00` | `—`（中途 401） | FAIL（`401` 中断） | false | 329.16 |
+| Moonshot Kimi（`baibaicode API` 中转） | `kimi-k3.2-flash` | `8c53eac` / `false` | 4/4 / `1.00` | PASS (`1.00`) | PASS（5 项 / 滤 0） | **true** | 343.81 |
+| Zhipu GLM（`baibaicode API` 中转） | `glm-5.4` | `8c53eac` / `false` | 4/4 / `1.00` | PASS (`1.00`) | PASS（5 项 / 滤 0） | **true** | 548.55 |
+| Alibaba Qwen（`baibaicode API` 中转） | `qwen4-max` | `adf5f4e` / `false` | 4/4 / `1.00` | `0.33`（旧 $0.50 中断） | FAIL（`401` / 复测 600s 超时） | false | 683.64 |
+| MiniMax（`baibaicode API` 中转） | `minimax-m3.1-flash` | `adf5f4e` / `false` | 4/4 / `1.00` | `—`（旧 $0.50 中断） | FAIL（`401` / 复测 600s 超时） | false | 329.16 |
 
 **附表 B：同 SHA `1af9e8e` 批次 Relay 抽样明细（全部 `source=relay` / `relay_openai_compatible`，非官方 API，不入主榜；完整 14 项 `9/14 PASS` 见 [`eval_reports/summary.md`](./eval_reports/summary.md) §二）**
 耗时列格式为 `result.json` 评测耗时（串行驱动墙钟，见 `eval_reports/driver_status.json`）。
