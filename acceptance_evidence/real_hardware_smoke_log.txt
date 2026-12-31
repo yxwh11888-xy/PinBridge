@@ -1,0 +1,19 @@
+ESP-ROM:esp32s3-20210327
+Build:Mar 27 2021
+rst:0x1 (POWERON),boot:0x8 (SPI_FAST_FLASH_BOOT)
+SPIWP:0xee
+mode:DIO, clock div:1
+load:0x3fce3808,len:0x4bc
+load:0x403c9700,len:0xbd8
+load:0x403cc700,len:0x2a0c
+entry 0x403c98d0
+
+=== PinBridge BSP Init: esp32s3_ai_badge (ESP32-S3) ===
+[BSP] I2C initialized (ESP32/ESP8266 explicit SDA/SCL)
+[BSP] All safe GPIO outputs initialized LOW and inputs INPUT_PULLUP
+=== PinBridge Power-On Smoke Self-Test ===
+[SMOKE] Scanning I2C bus 0 (expected: U2@0x3C)...
+  [WARN] No I2C device responded on bus 0. Check 3V3 rail & pull-ups!
+[SMOKE] Safe output pulse check -> LED1.DIN (GPIO48)
+=== Smoke Self-Test Finished ===
+[USER_APP] Ready for your product logic!

@@ -1,0 +1,41 @@
+{
+  "captured_at": "2026-12-31T22:43:35+08:00",
+  "hardware_platform": "ESP32-S3-DevKitC-1 (N16R8, 16MB Flash / 8MB Octal PSRAM, CH343 USB-UART COM5, 115200 baud)",
+  "chip_detected_by_esptool": "ESP32-S3 (revision v0.2), Crystal 40MHz",
+  "firmware_source": "pinbridge build examples/esp32s3_ai_badge (unmodified generated smoke_test.cpp & bsp_init.cpp)",
+  "pio_compile_exit_code": 0,
+  "pio_compile_duration_sec": 13.12,
+  "pio_upload_exit_code": 0,
+  "pio_upload_duration_sec": 8.65,
+  "serial_log_file": "acceptance_evidence/real_hardware_smoke_log.txt",
+  "serial_log_bytes": 691,
+  "verify_log_command": "pinbridge verify-log examples/esp32s3_ai_badge acceptance_evidence/real_hardware_smoke_log.txt",
+  "verify_log_exit_code": 1,
+  "honest_interpretation": "Bare ESP32-S3-DevKitC-1 booted cleanly with 0 power/boot/flash/crash faults (critical_count=0, ROM POWERON + SPI_FAST_FLASH_BOOT + BSP Init + I2C scan + GPIO48 pulse + USER_APP Ready). Because no external SSD1306 OLED (U2@0x3C) is soldered on the bare DevKitC-1, PinBridge's strict verify-log gate honestly returned exit code 1 (passed=false, U2 MISSING) rather than rubber-stamping a missing schematic peripheral.",
+  "verify_log_result": {
+    "project_name": "esp32s3_ai_badge",
+    "mcu_chip": "ESP32-S3",
+    "passed": false,
+    "critical_count": 0,
+    "pass_lines_count": 0,
+    "fail_lines_count": 0,
+    "peripheral_checks": [
+      {
+        "designator": "U2",
+        "device": "SSD1306_OLED_096",
+        "expected": "0X3C",
+        "status": "MISSING",
+        "note": "日志中未检出地址 0X3C 的明确 ACK/FOUND 应答（不得放行）。"
+      }
+    ],
+    "diagnostics": [],
+    "summary": "串口验收未通过：仍有 1/1 个原理图预期 I2C 外设未收到实测 ACK 应答，请核对接线、供电与地址脚！"
+  },
+  "post_test_restoration": {
+    "restored_firmware": "nuoyu_soul_link (1.3.0-soullink)",
+    "restored_port": "COM5",
+    "nuoyu_health_endpoint": "HTTP 200 ok=true hardwareStage=online",
+    "nuoyu_psram_rw": "PASS",
+    "nuoyu_repo_git_dirty": false
+  }
+}
