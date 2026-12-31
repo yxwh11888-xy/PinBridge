@@ -18,6 +18,7 @@
 ## 二、Relay 多模型兼容性横评（source=relay · endpoint_type=relay_openai_compatible）
 
 > **诚实标签声明**：本节共 14 个模型，全部来自共享中转站端点（`source=relay` / `endpoint_type=relay_openai_compatible`），**不是独立厂商官方 API，严格排除在上方官方主榜与 G5 官方达成计数之外**。表中「槽位/标签」仅标识模型系列来源，不代表连接了 DeepSeek / 月之暗面 / 智谱 / 阿里云 / 腾讯官方域名。
+> **新增 clean-SHA 中转实测批次（5 份，非官方 API）**：另在 `eval_reports/baibaicode_*/result.json` 归档了 5 份干净工作树（`git_dirty: false`）`baibaicode API` 中转站实测（3 份 PASS：`deepseek-v4.1-flash` @ `adf5f4e`、`kimi-k3.2-flash` / `glm-5.4` @ `8c53eac`；2 份 FAIL），历史三组 23 份 + 新增中转实测 5 份，全仓共 28 份 `result.json`（均与上方官方 3/10 主榜严格分列）。
 
 | 槽位标签（relay） | 模型 ID | 来源 / 端点类型 | 评测 git_sha | 烧板拦截 (G/B) | 闭环修复 (G/B) | 幻觉降低率 | AI 深审 (Gate 1–4) | 总评 | 耗时(s) |
 |---|---|---|---|---|---|---|---|---|---|
