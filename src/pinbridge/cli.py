@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import sys
 import time
+from contextlib import suppress
 from pathlib import Path
 
 import typer
@@ -18,6 +20,12 @@ from pinbridge.eda.cli_eco import apply_eco_to_project_copy, generate_cli_eco_js
 from pinbridge.eda.detector import detect_environment
 from pinbridge.eda.eprj3_parser import parse_eprj3_project
 from pinbridge.eval.benchmark import run_vendor_benchmark
+
+# Ensure UTF-8 console I/O on non-UTF-8 Windows terminals (e.g. cp1252 GitHub runners)
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        with suppress(OSError, ValueError):
+            _stream.reconfigure(encoding="utf-8", errors="replace")
 
 app = typer.Typer(help="PinBridge — 面向嘉立创EDA专业版的软硬双向闭环嵌入式开发 AI 助手")
 console = Console()

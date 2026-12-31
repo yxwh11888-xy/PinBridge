@@ -30,6 +30,9 @@ jobs:
         run: python scripts/build_release_bundle.py --only windows
       - name: Smoke-test unpacked Windows Portable Bundle (zero system Python)
         shell: pwsh
+        env:
+          PYTHONUTF8: "1"
+          PYTHONIOENCODING: "utf-8"
         run: |
           $zip = Get-ChildItem dist/PinBridge-v*-Windows-Portable.zip | Select-Object -First 1
           $tmp = Join-Path $env:RUNNER_TEMP "pb_win_smoke"
