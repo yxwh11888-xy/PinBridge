@@ -1,0 +1,224 @@
+{
+  "lceda_version": "4.1.126.e878aa07",
+  "g1_status": "achieved",
+  "complex_eprj3_boards_count": 4,
+  "clean_boards_zero_false_positive": true,
+  "all_boards_have_crystals": true,
+  "ai_drawn_broken_live_cli_eco": {
+    "mode": "live_lceda_cli",
+    "initial_critical": 3,
+    "initial_codes": [
+      "PB-STRAP-001",
+      "PB-USBC-CC-009",
+      "PB-UART-SWAP-011"
+    ],
+    "applied_actions": 4,
+    "post_eco_critical": 0,
+    "post_eco_warning": 0,
+    "post_eco_format_validate_ok": true,
+    "cli_duration_ms": 9482
+  },
+  "boards": [
+    {
+      "project": "stm32f103_industrial_node",
+      "format_version": "eprj3",
+      "mcu_chip": "STM32F103C8T6",
+      "component_count": 27,
+      "net_count": 27,
+      "peripheral_count": 4,
+      "crystals": [
+        {
+          "designator": "Y1",
+          "device_name": "SMD3225_8MHz_CRYSTAL",
+          "value": "SMD3225_8MHz_CRYSTAL",
+          "kind": "crystal",
+          "frequency_hz": 8000000.0,
+          "frequency_label": "8MHz",
+          "oscillator_domain": "hse",
+          "pin_nets": {
+            "1": "OSC_IN",
+            "2": "OSC_OUT"
+          },
+          "mcu_pin_map": {
+            "1": "PD0",
+            "2": "PD1"
+          },
+          "load_capacitors": [
+            "C1",
+            "C2"
+          ],
+          "load_capacitance_values": [
+            "C0603_18pF_50V",
+            "C0603_18pF_50V"
+          ],
+          "series_resistors": [],
+          "notes": "无源晶体"
+        },
+        {
+          "designator": "Y2",
+          "device_name": "MC146_32.768kHz_CRYSTAL",
+          "value": "MC146_32.768kHz_CRYSTAL",
+          "kind": "crystal",
+          "frequency_hz": 32768.0,
+          "frequency_label": "32.768kHz",
+          "oscillator_domain": "lse",
+          "pin_nets": {
+            "1": "LSE_IN",
+            "2": "LSE_OUT"
+          },
+          "mcu_pin_map": {
+            "1": "PC14",
+            "2": "PC15"
+          },
+          "load_capacitors": [
+            "C3",
+            "C4"
+          ],
+          "load_capacitance_values": [
+            "C0603_12pF_50V",
+            "C0603_12pF_50V"
+          ],
+          "series_resistors": [],
+          "notes": "无源晶体"
+        }
+      ],
+      "check_passed": true,
+      "critical_count": 0,
+      "warning_count": 0,
+      "conflict_codes": [],
+      "firmware_files_generated": 9
+    },
+    {
+      "project": "esp32s3_ai_voice_devkit",
+      "format_version": "eprj3",
+      "mcu_chip": "ESP32-S3",
+      "component_count": 27,
+      "net_count": 29,
+      "peripheral_count": 6,
+      "crystals": [
+        {
+          "designator": "Y1",
+          "device_name": "MC146_32.768kHz_CRYSTAL",
+          "value": "MC146_32.768kHz_CRYSTAL",
+          "kind": "crystal",
+          "frequency_hz": 32768.0,
+          "frequency_label": "32.768kHz",
+          "oscillator_domain": "lse",
+          "pin_nets": {
+            "1": "RTC_32K_P",
+            "2": "RTC_32K_N"
+          },
+          "mcu_pin_map": {
+            "1": "XTAL_32K_P",
+            "2": "XTAL_32K_N"
+          },
+          "load_capacitors": [
+            "C1",
+            "C2"
+          ],
+          "load_capacitance_values": [
+            "C0603_12pF_50V",
+            "C0603_12pF_50V"
+          ],
+          "series_resistors": [],
+          "notes": "无源晶体"
+        }
+      ],
+      "check_passed": true,
+      "critical_count": 0,
+      "warning_count": 0,
+      "conflict_codes": [],
+      "firmware_files_generated": 9
+    },
+    {
+      "project": "rp2040_usb_bridge",
+      "format_version": "eprj3",
+      "mcu_chip": "RP2040",
+      "component_count": 27,
+      "net_count": 30,
+      "peripheral_count": 5,
+      "crystals": [
+        {
+          "designator": "Y1",
+          "device_name": "SMD3225_12MHz_CRYSTAL",
+          "value": "SMD3225_12MHz_CRYSTAL",
+          "kind": "crystal",
+          "frequency_hz": 12000000.0,
+          "frequency_label": "12MHz",
+          "oscillator_domain": "xtal",
+          "pin_nets": {
+            "1": "XTAL_IN",
+            "2": "XTAL_OUT_NODE"
+          },
+          "mcu_pin_map": {
+            "1": "XIN",
+            "2": "XOUT"
+          },
+          "load_capacitors": [
+            "C1",
+            "C2"
+          ],
+          "load_capacitance_values": [
+            "C0603_22pF_50V",
+            "C0603_22pF_50V"
+          ],
+          "series_resistors": [
+            "R9"
+          ],
+          "notes": "无源晶体"
+        }
+      ],
+      "check_passed": true,
+      "critical_count": 0,
+      "warning_count": 0,
+      "conflict_codes": [],
+      "firmware_files_generated": 9
+    },
+    {
+      "project": "ai_drawn_broken_complex_board",
+      "format_version": "eprj3",
+      "mcu_chip": "ESP32-S3",
+      "component_count": 20,
+      "net_count": 21,
+      "peripheral_count": 4,
+      "crystals": [
+        {
+          "designator": "Y1",
+          "device_name": "MC146_32.768kHz_CRYSTAL",
+          "value": "MC146_32.768kHz_CRYSTAL",
+          "kind": "crystal",
+          "frequency_hz": 32768.0,
+          "frequency_label": "32.768kHz",
+          "oscillator_domain": "lse",
+          "pin_nets": {
+            "1": "RTC_32K_P",
+            "2": "RTC_32K_N"
+          },
+          "mcu_pin_map": {
+            "1": "XTAL_32K_P",
+            "2": "XTAL_32K_N"
+          },
+          "load_capacitors": [
+            "C1",
+            "C2"
+          ],
+          "load_capacitance_values": [
+            "C0603_12pF_50V",
+            "C0603_12pF_50V"
+          ],
+          "series_resistors": [],
+          "notes": "无源晶体"
+        }
+      ],
+      "check_passed": false,
+      "critical_count": 3,
+      "warning_count": 0,
+      "conflict_codes": [
+        "PB-STRAP-001",
+        "PB-USBC-CC-009",
+        "PB-UART-SWAP-011"
+      ],
+      "firmware_files_generated": null
+    }
+  ]
+}

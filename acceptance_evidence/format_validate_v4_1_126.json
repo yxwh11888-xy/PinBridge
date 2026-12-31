@@ -1,9 +1,25 @@
 {
   "lceda_version": "4.1.126.e878aa07",
-  "projects_count": 9,
-  "files_validated": 18,
+  "projects_count": 13,
+  "files_validated": 26,
   "all_zero_error_zero_warning": true,
   "files": [
+    {
+      "project": "ai_drawn_broken_complex_board",
+      "file": "ai_drawn_broken_complex_board/pcb/PCB1.epcb2",
+      "ok": true,
+      "error": 0,
+      "warning": 0,
+      "records": 1117
+    },
+    {
+      "project": "ai_drawn_broken_complex_board",
+      "file": "ai_drawn_broken_complex_board/sch/Schematic1/P1.esch2",
+      "ok": true,
+      "error": 0,
+      "warning": 0,
+      "records": 1422
+    },
     {
       "project": "ch32v307_industrial_gateway",
       "file": "ch32v307_industrial_gateway/pcb/PCB1.epcb2",
@@ -85,6 +101,22 @@
       "records": 1138
     },
     {
+      "project": "esp32s3_ai_voice_devkit",
+      "file": "esp32s3_ai_voice_devkit/pcb/PCB1.epcb2",
+      "ok": true,
+      "error": 0,
+      "warning": 0,
+      "records": 1246
+    },
+    {
+      "project": "esp32s3_ai_voice_devkit",
+      "file": "esp32s3_ai_voice_devkit/sch/Schematic1/P1.esch2",
+      "ok": true,
+      "error": 0,
+      "warning": 0,
+      "records": 1676
+    },
+    {
       "project": "esp32s3_fault_strapping_i2c",
       "file": "esp32s3_fault_strapping_i2c/pcb/PCB1.epcb2",
       "ok": true,
@@ -131,6 +163,38 @@
       "error": 0,
       "warning": 0,
       "records": 998
+    },
+    {
+      "project": "rp2040_usb_bridge",
+      "file": "rp2040_usb_bridge/pcb/PCB1.epcb2",
+      "ok": true,
+      "error": 0,
+      "warning": 0,
+      "records": 1246
+    },
+    {
+      "project": "rp2040_usb_bridge",
+      "file": "rp2040_usb_bridge/sch/Schematic1/P1.esch2",
+      "ok": true,
+      "error": 0,
+      "warning": 0,
+      "records": 1683
+    },
+    {
+      "project": "stm32f103_industrial_node",
+      "file": "stm32f103_industrial_node/pcb/PCB1.epcb2",
+      "ok": true,
+      "error": 0,
+      "warning": 0,
+      "records": 1215
+    },
+    {
+      "project": "stm32f103_industrial_node",
+      "file": "stm32f103_industrial_node/sch/Schematic1/P1.esch2",
+      "ok": true,
+      "error": 0,
+      "warning": 0,
+      "records": 1615
     },
     {
       "project": "stm32f103_sensor_node",

@@ -371,7 +371,7 @@ const ext = require({json.dumps(str(ext_js).replace(chr(92), "/"))});
     assert "EXT_NODE_OK" in run.stdout
 
     # Rebuilt .eext must embed the exact fixed index.js
-    eext_path = ROOT / "extensions" / "pinbridge-lceda-extension-v0.4.0.eext"
+    eext_path = ROOT / "extensions" / "pinbridge-lceda-extension-v0.5.0.eext"
     assert eext_path.is_file()
     with zipfile.ZipFile(eext_path) as zf:
         assert zf.read("dist/index.js").replace(b"\r\n", b"\n") == ext_js.read_bytes().replace(b"\r\n", b"\n")

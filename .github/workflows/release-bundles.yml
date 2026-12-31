@@ -1,0 +1,110 @@
+name: Release Portable Bundles
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "Optional tag name when uploading to an existing release (leave blank for artifact-only dry run)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-portable:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PinBridge
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+      - name: Build .eext and Windows Portable Bundle
+        run: python scripts/build_release_bundle.py --only windows
+      - name: Smoke-test unpacked Windows Portable Bundle (zero system Python)
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem dist/PinBridge-v*-Windows-Portable.zip | Select-Object -First 1
+          $tmp = Join-Path $env:RUNNER_TEMP "pb_win_smoke"
+          Expand-Archive -Path $zip.FullName -DestinationPath $tmp -Force
+          $root = Get-ChildItem $tmp -Directory | Select-Object -First 1
+          $py = Join-Path $root.FullName "runtime\python.exe"
+          & $py -m pinbridge.cli --version
+          if ($LASTEXITCODE -ne 0) { throw "pinbridge --version failed" }
+          & $py -m pinbridge.cli check (Join-Path $root.FullName "examples\stm32f103_industrial_node") --junit (Join-Path $tmp "junit.xml")
+          if ($LASTEXITCODE -ne 0) { throw "pinbridge check failed on clean board" }
+          $proc = Start-Process -FilePath $py -ArgumentList @((Join-Path $root.FullName "scripts\pinbridge_launcher.py"), "--port", "8771", "--no-browser") -PassThru -NoNewWindow
+          try {
+            $ok = $false
+            for ($i = 0; $i -lt 30; $i++) {
+              Start-Sleep -Milliseconds 500
+              try {
+                $resp = Invoke-RestMethod -Uri "http://127.0.0.1:8771/api/health" -TimeoutSec 2
+                if ($resp.ok -eq $true) { $ok = $true; break }
+              } catch {}
+            }
+            if (-not $ok) { throw "Studio /api/health did not return ok=true" }
+          } finally {
+            if ($proc -and -not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-portable-and-eext
+          path: |
+            dist/PinBridge-v*-Windows-Portable.zip
+            dist/pinbridge-lceda-extension-v*.eext
+
+  build-macos-portable:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PinBridge
+        run: |
+          python3 -m pip install --upgrade pip
+          pip install -e .
+      - name: Build macOS Portable Bundle
+        run: python3 scripts/build_release_bundle.py --only macos
+      - name: Smoke-test unpacked macOS Portable Bundle
+        run: |
+          ZIP=$(ls dist/PinBridge-v*-macOS-Portable.zip | head -n 1)
+          TMPDIR=$(mktemp -d)
+          unzip -q "$ZIP" -d "$TMPDIR"
+          ROOT=$(find "$TMPDIR" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+          test -x "$ROOT/Launch_PinBridge_Studio.command"
+          bash -n "$ROOT/Launch_PinBridge_Studio.command"
+          python3 -m venv "$ROOT/.venv"
+          "$ROOT/.venv/bin/pip" install -e "$ROOT"
+          "$ROOT/.venv/bin/pinbridge" --version
+          "$ROOT/.venv/bin/pinbridge" check "$ROOT/examples/stm32f103_industrial_node" --junit "$TMPDIR/junit.xml"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-portable
+          path: dist/PinBridge-v*-macOS-Portable.zip
+
+  publish-release:
+    needs: [build-windows-portable, build-macos-portable]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release-assets/PinBridge-v*-Windows-Portable.zip
+            release-assets/PinBridge-v*-macOS-Portable.zip
+            release-assets/pinbridge-lceda-extension-v*.eext

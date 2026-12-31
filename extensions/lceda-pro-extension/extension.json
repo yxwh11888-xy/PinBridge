@@ -2,8 +2,8 @@
   "name": "pinbridge-lceda-extension",
   "uuid": "7a4b9c2e8f1d4a309e6b5c1d2e3f4a88",
   "displayName": "PinBridge 软硬协同防炸板助手",
-  "description": "一键直连 PinBridge Studio v0.4.0：神经符号 AI 深度拓扑审查 + ReAct 软硬闭环、20 项原理图防炸板/通电与烧录体检、自然语言受控 ECO、AI 外设驱动自愈合成、14 工具 MCP 与可打印 A4 评审报告。",
-  "version": "0.4.0",
+  "description": "一键直连 PinBridge Studio v0.5.0（自动多端口探测 8765–8772）：后 AI 画图防炸板守门员、20+ 硬规则与 Gate 1–4 深度拓扑审查、真机 SCH_Source* 受控 ECO、JUnit 硬件 CI 门禁与 14 工具 MCP。",
+  "version": "0.5.0",
   "publisher": "PinBridge Team",
   "engines": {
     "eda": "^2.2.0"
@@ -44,8 +44,13 @@
             "registerFn": "openStudioHome"
           },
           {
+            "id": "pb_status_home",
+            "title": "查看 Studio 连接状态（自动探测 8765-8772）",
+            "registerFn": "showConnectionStatus"
+          },
+          {
             "id": "pb_about_home",
-            "title": "关于 PinBridge (v0.4.0)",
+            "title": "关于 PinBridge (v0.5.0)",
             "registerFn": "showAbout"
           }
         ]
@@ -82,8 +87,13 @@
             "registerFn": "openStudioHome"
           },
           {
+            "id": "pb_status_sch",
+            "title": "查看 Studio 连接状态（自动探测 8765-8772）",
+            "registerFn": "showConnectionStatus"
+          },
+          {
             "id": "pb_about_sch",
-            "title": "关于 PinBridge (v0.4.0)",
+            "title": "关于 PinBridge (v0.5.0)",
             "registerFn": "showAbout"
           }
         ]

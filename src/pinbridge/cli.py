@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import typer
 from rich.console import Console
 from rich.table import Table
 
+from pinbridge import __version__
 from pinbridge.agents.firmware_gen import generate_firmware_project
 from pinbridge.core.diff_engine import diff_projects, plan_cross_mcu_migration
+from pinbridge.core.junit_report import export_check_report_junit
 from pinbridge.core.models import FirmwareBuildResult
 from pinbridge.core.solver import check_hardware_conflicts
 from pinbridge.eda.cli_eco import apply_eco_to_project_copy, generate_cli_eco_js
@@ -18,6 +21,26 @@ from pinbridge.eval.benchmark import run_vendor_benchmark
 
 app = typer.Typer(help="PinBridge — 面向嘉立创EDA专业版的软硬双向闭环嵌入式开发 AI 助手")
 console = Console()
+
+
+def _version_callback(value: bool) -> None:
+    if value:
+        typer.echo(f"pinbridge {__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def _main_callback(
+    version: bool = typer.Option(
+        False,
+        "--version",
+        "-V",
+        callback=_version_callback,
+        is_eager=True,
+        help="显示 PinBridge 版本号并退出",
+    ),
+) -> None:
+    """PinBridge CLI root callback."""
 
 
 @app.command()
@@ -39,10 +62,13 @@ def check(
     project: str = typer.Argument(..., help=".eprj3 / .epro2 工程路径"),
     fix: bool = typer.Option(False, "--fix", help="若发现冲突，在工程安全副本上执行受控 ECO 修复"),
     live: bool = typer.Option(False, "--live", help="优先调用真机嘉立创EDA专业版 CLI SCH_Source* 写回（默认离线安全副本）"),
+    junit: str | None = typer.Option(None, "--junit", help="导出标准 JUnit XML 硬件 CI 门禁报告路径"),
 ) -> None:
-    """执行软硬引脚约束与防炸板冲突检测；可选在安全副本上执行受控 ECO。"""
+    """执行软硬引脚约束与防炸板冲突检测；可选在安全副本上执行受控 ECO 或导出 JUnit CI 报告。"""
+    t0 = time.perf_counter()
     ir = parse_eprj3_project(project)
     rep = check_hardware_conflicts(ir)
+    elapsed = time.perf_counter() - t0
     table = Table(title=f"PinBridge 硬件冲突体检 — {ir.project_name} ({ir.mcu_chip or 'BOARD_MODE'})")
     table.add_column("规则码")
     table.add_column("级别")
@@ -52,6 +78,10 @@ def check(
         table.add_row(c.code, c.severity, f"{c.designator} / {c.mcu_pin or '-'}", c.title)
     console.print(table)
     console.print(rep.summary)
+
+    if junit and not (fix and rep.eco_plan):
+        out_xml = export_check_report_junit(rep, junit, ir=ir, elapsed_seconds=elapsed)
+        console.print(f"[cyan]已导出 JUnit XML 硬件 CI 报告 → {out_xml}[/cyan]")
 
     if fix and rep.eco_plan:
         proj_path = Path(project).resolve()
@@ -68,12 +98,18 @@ def check(
             }
             console.print("[bold yellow]受控 ECO 只读降级（eco_script_only）：未修改源工程，已输出 SCH_Source* 脚本。[/bold yellow]")
             console.print_json(json.dumps(payload, ensure_ascii=False, indent=2))
+            if junit:
+                out_xml = export_check_report_junit(rep, junit, ir=ir, elapsed_seconds=time.perf_counter() - t0)
+                console.print(f"[cyan]已导出 JUnit XML 硬件 CI 报告 → {out_xml}[/cyan]")
             return
         env = detect_environment(check_doctor=True)
         eco_res = apply_eco_to_project_copy(project, rep.eco_plan, eda_env=env, prefer_live_cli=live)
         mode_tag = eco_res.get("mode", "offline")
         fixed_ir = parse_eprj3_project(eco_res["output_project_dir"])
         recheck = check_hardware_conflicts(fixed_ir)
+        if junit:
+            out_xml = export_check_report_junit(recheck, junit, ir=fixed_ir, elapsed_seconds=time.perf_counter() - t0)
+            console.print(f"[cyan]已导出 JUnit XML 硬件 CI 报告（ECO 复验结果） → {out_xml}[/cyan]")
         lv = eco_res.get("live_verification") or {}
         native_ok = bool(eco_res.get("native_validate_passed"))
         is_live_mode = mode_tag == "live_lceda_cli"

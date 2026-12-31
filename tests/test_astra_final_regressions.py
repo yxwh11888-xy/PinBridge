@@ -876,7 +876,7 @@ def test_d2_public_wording_toned_down_and_tracked_eext_rebuilt() -> None:
     assert "严格 I2C ACK" not in ext_js
     assert "显式 ACK 校验" in ext_js
 
-    eext = ROOT / "extensions" / "pinbridge-lceda-extension-v0.4.0.eext"
+    eext = ROOT / "extensions" / "pinbridge-lceda-extension-v0.5.0.eext"
     with zipfile.ZipFile(eext) as zf:
         packaged_js = zf.read("dist/index.js").decode("utf-8")
     assert "显式 ACK 校验" in packaged_js

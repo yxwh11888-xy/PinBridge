@@ -5,7 +5,7 @@ title PinBridge Studio — 软硬协同硬件开发工作台
 cd /d "%~dp0"
 
 echo ============================================================
-echo   PinBridge Studio v0.4.0  (JLCEDA Pro 神经符号软硬协同 AI Agent)
+echo   PinBridge Studio v0.5.0  (JLCEDA Pro 后 AI 画图守门员与软硬协同引擎)
 echo ============================================================
 echo.
 

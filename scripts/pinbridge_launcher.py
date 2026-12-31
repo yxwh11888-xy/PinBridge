@@ -37,17 +37,20 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def _is_alive(port: int = PORT, host: str = HOST) -> bool:
-    """Return True only when a real PinBridge Studio /api/overview responds (HTTP 200 + JSON with version)."""
-    health_url = f"http://{host}:{port}/api/overview"
-    try:
-        with urllib.request.urlopen(health_url, timeout=1.5) as resp:
-            if getattr(resp, "status", 200) != 200:
-                return False
-            raw = resp.read(65536)
-        data = json.loads(raw.decode("utf-8", errors="replace"))
-        return isinstance(data, dict) and "version" in data
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
-        return False
+    """Return True only when a real PinBridge Studio /api/health or /api/overview responds (HTTP 200 + JSON)."""
+    for ep in ("/api/health", "/api/overview"):
+        health_url = f"http://{host}:{port}{ep}"
+        try:
+            with urllib.request.urlopen(health_url, timeout=1.5) as resp:
+                if getattr(resp, "status", 200) != 200:
+                    continue
+                raw = resp.read(65536)
+            data = json.loads(raw.decode("utf-8", errors="replace"))
+            if isinstance(data, dict) and (data.get("ok") is True or "version" in data):
+                return True
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+            continue
+    return False
 
 
 def _is_port_free(port: int, host: str = HOST) -> bool:
@@ -142,8 +145,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  提示：若希望固定使用 {port}，可稍后关闭占用程序并重新运行本启动器；也可手动指定端口：")
         print(f"    PinBridge-一键启动.bat --port {fallback}")
         if port == 8765:
-            print("  特别说明：嘉立创EDA 扩展插件（.eext）默认直连 127.0.0.1:8765。备用端口运行期间，")
-            print("            请直接通过浏览器使用工作台；释放 8765 后重启即可恢复扩展菜单一键直连。")
+            print("  特别说明：嘉立创EDA 扩展插件（.eext v0.5.0+）已支持 8765–8772 自动多端口探测，")
+            print("            在备用端口运行期间也可自动无感直连 PinBridge Studio。")
         print("=" * 64)
         port = fallback
         url = f"http://{host}:{port}/"

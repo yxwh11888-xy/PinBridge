@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>PinBridge v0.4.0 · 面向嘉立创EDA的神经符号软硬协同 AI Agent</title>
-  <meta name="description" content="PinBridge v0.4.0 — 神经符号软硬协同 AI Agent：20 条确定性电气/通电/烧录/降额硬护栏、超越规则库的 AI 深度电路拓扑审查（4 道防幻觉门禁 Gate 1–4）、双面 PCB 分层、真机 SCH_Source* 改线与 14 工具 MCP Server。" />
+  <title>PinBridge v0.5.0 · 面向嘉立创EDA的后 AI 画图防炸板守门员与软硬协同引擎</title>
+  <meta name="description" content="PinBridge v0.5.0 — 后 AI 画图防炸板守门员与软硬协同引擎：20+ 条确定性电气/通电/烧录/降额硬护栏、Gate 1–4 深度拓扑审查、4 套独立晶振复杂 .eprj3 参考板、真机 SCH_Source* 改线、JUnit 硬件 CI 门禁与 14 工具 MCP Server。" />
   <link rel="icon" type="image/svg+xml" href="./images/pinbridge-logo.svg" />
   <style>
     :root {
@@ -891,7 +891,7 @@
         <a href="#" class="brand">
           <span class="brand-mark"><img src="./images/pinbridge-logo.svg" alt="PinBridge" /></span>
           <span>PinBridge</span>
-          <span class="ver-pill mono">v0.4.0</span>
+          <span class="ver-pill mono">v0.5.0</span>
         </a>
         <nav class="nav-links">
           <a href="#showcase">实机界面</a>
@@ -984,8 +984,8 @@
             <div class="bento-head"><span class="bento-num mono">2</span><h3>真机 ECO 与固件 Diff</h3></div>
             <p>直连嘉立创专业版自动放置立创库电阻（<code>C23162</code>/<code>C23186</code>/<code>C25804</code>）并改线；改版同步整文件保留 <code>user_app.cpp</code>（含标记区内外代码，已纳入 GitHub Actions <code>G4 sync --compile</code> 逐字节 SHA-256 校验）。</p>
             <div class="bento-mini mono">
-              <div style="background:var(--teal-soft);color:var(--teal);padding:3px 7px;border-radius:5px;font-weight:700;">3 套真机写回：5→0 / 3 crit→0(+1 warn kept) / 3→0</div>
-              <div style="margin-top:6px;color:var(--ink-2);">9 套/18 文件 format validate: <strong>0 Error / 0 Warning</strong></div>
+              <div style="background:var(--teal-soft);color:var(--teal);padding:3px 7px;border-radius:5px;font-weight:700;">4 套真机写回：5→0 / 3 crit→0(+1 warn kept) / 3→0 / AI 复杂板 3→0</div>
+              <div style="margin-top:6px;color:var(--ink-2);">13 套/26 文件 format validate: <strong>0 Error / 0 Warning</strong>（G1 100% 达成，含 4 套独立晶振复杂 .eprj3）</div>
             </div>
           </div>
           <div class="bento-card">
@@ -994,7 +994,7 @@
             <div class="bento-mini">
               <div class="chk-row"><span class="chk-box">✓</span>AI 深度拓扑审查 + Gate 1–4 网表反幻觉核验（消融 PASS）</div>
               <div class="chk-row"><span class="chk-box">✓</span>PlatformIO CI 5/5 全绿（含真实 G4 pinbridge sync --compile + user_app.cpp 字节保护校验，run 52579567495）</div>
-              <div class="chk-row"><span class="chk-box">✓</span>本地 pytest 203 passed（0 failed，干净解压 QuickStart ZIP 同跑 203 passed）· 9/9 IR Schema · 14 工具零 API MCP</div>
+              <div class="chk-row"><span class="chk-box">✓</span>13/13 IR Schema（含 4 套独立晶振复杂板）· JUnit 硬件 CI 门禁 · Windows/macOS 便携包 · 14 工具零 API MCP</div>
             </div>
           </div>
         </div>
@@ -1324,6 +1324,7 @@
             </div>
           </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <a class="btn-outline" href="https://github.com/yxwh11888-xy/PinBridge/issues/new/choose" target="_blank" rel="noopener">免费提交原理图体验反馈</a>
             <a class="btn-outline" href="https://github.com/yxwh11888-xy/PinBridge/blob/main/docs/MCP_INTEGRATION_GUIDE.md" target="_blank" rel="noopener">MCP 接入指南</a>
             <a class="btn-ink btn-hero" href="https://github.com/yxwh11888-xy/PinBridge" target="_blank" rel="noopener">访问 GitHub 仓库 →</a>
           </div>

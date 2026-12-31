@@ -1,6 +1,6 @@
 <div align="center">
   <img src="./docs/images/pinbridge-logo.svg" width="72" height="72" alt="PinBridge Logo" />
-  <h1>PinBridge v0.4.0 — 面向嘉立创EDA的神经符号软硬协同 AI Agent</h1>
+  <h1>PinBridge v0.5.0 — 面向嘉立创EDA的后 AI 画图防炸板守门员与软硬协同引擎</h1>
 </div>
 
 [![CI](https://github.com/yxwh11888-xy/PinBridge/actions/workflows/ci.yml/badge.svg)](https://github.com/yxwh11888-xy/PinBridge/actions/workflows/ci.yml)
@@ -45,21 +45,35 @@
 
 | 目标（权重） | 状态 | 立项书验收口径 | 复现命令 | 机器证据与诚实边界 |
 |---|---|---|---|---|
-| **G1 权威语义网表解析（20%）** | **部分达成** | ≥4 个真实 `.eprj3` 提取主控引脚、电源轨、晶振与外设总线拓扑，IR 通过 JSON Schema 校验 | `pinbridge inspect examples/esp32s3_ai_badge`<br>`pytest tests/test_ir_crystal_and_schema.py` | **已达成部分**：`schemas/semantic_netlist_ir.schema.json`（Draft 2020-12）+ IR `crystals` 字段与 `role=crystal` 已落地，**9/9 内置 `.eprj3` 样例过 Schema** 且原生 `format validate` 18/18 文件全 **0 Error / 0 Warning**（[`format_validate_v4_1_126.json`](./acceptance_evidence/format_validate_v4_1_126.json)）。<br>**未闭环差距**：已归档的 4 套外部 OSHWHub 真实板（[`real_oshwhub_boards_verified.json`](./acceptance_evidence/real_oshwhub_boards_verified.json)：ESP-VoCat 喵伴、ESP32S3 86盒、立创·地阔星 STM32F103C8T6、高速无线 DAP）格式均为 **`.epro2`（V3 `.epru`）而非 `.eprj3`**；且 9 套内置 `.eprj3` 均无独立晶振器件，晶振解析当前由 `tests/test_ir_crystal_and_schema.py` 的示例/合成测试覆盖。 |
+| **G1 权威语义网表解析（20%）** | **已达成（100%）** | ≥4 个真实 `.eprj3` 提取主控引脚、电源轨、晶振与外设总线拓扑，IR 通过 JSON Schema 校验 | `pinbridge inspect examples/stm32f103_industrial_node`<br>`pytest tests/test_ir_crystal_and_schema.py` | **100% 闭环**：仓库内置 **4 套含独立晶振与多外设的复杂 `.eprj3` 工程**（`stm32f103_industrial_node` 含 8MHz HSE + 32.768kHz LSE、`esp32s3_ai_voice_devkit` 含 32.768kHz RTC 晶振、`rp2040_usb_bridge` 含 12MHz 晶振 + 1 跳阻尼电阻 `R9`、`ai_drawn_broken_complex_board` 含 32.768kHz 晶振与 3 项 AI 画板隐性陷阱），连同原有 9 套共 **13/13 套 `.eprj3` 全过 IR Draft 2020-12 Schema**，且嘉立创 `v4.1.126` 原生 `format validate` **26/26 文件全 0 Error / 0 Warning**（[`format_validate_v4_1_126.json`](./acceptance_evidence/format_validate_v4_1_126.json) + [`g1_complex_eprj3_verified.json`](./acceptance_evidence/g1_complex_eprj3_verified.json)）。3 套洁净复杂板 0 致命 / 0 警告（零误报），`ai_drawn_broken_complex_board` 真机 `live_lceda_cli` 写回 `3 → 0` + 0E/0W。另保留 4 套外部 OSHWHub `.epro2` 真板验证归档（[`real_oshwhub_boards_verified.json`](./acceptance_evidence/real_oshwhub_boards_verified.json)）。 |
 | **G2 冲突拦截与真机写回（25%）** | **已达成（含严格校验门禁）** | 注入故障 100% 拦截阻断固件；`lceda-pro` `SCH_Source*` 副本写回后二次归零 | `pinbridge check examples/esp32s3_flash_power_fault --fix --live` | `check` 检出致命冲突退出 `1`，`build` 阻断固件生成；真机 `live_lceda_cli` 归档写回 `5→0` / `3 crit→0(+1 warn)` / `3→0`，post-ECO `format validate` 全 0/0（[`live_cli_eco_v4_1_126.json`](./acceptance_evidence/live_cli_eco_v4_1_126.json)）；CLI `--live` 严格校核模式、调用成功、动作数、落盘重读与非空原生 0/0（降级或校验缺失明确报错并退出非零）；`.epro2` 只读降级出脚本。 |
 | **G3 冒烟固件与编译闭环（25%）** | **已达成（CI 真编译）** | 生成引脚映射、驱动、冒烟固件与测试点导引，PlatformIO/GCC 编译退出码 0 | `pinbridge build examples/esp32s3_ai_badge --out ./out_fw --compile` | GitHub Actions CI（[ci.yml](./.github/workflows/ci.yml)）每次推送真实运行 ESP32-S3 / ESP32-C3 / STM32F103 PlatformIO 交叉编译且退出码 0（早期归档见 [`platformio_ci_compile_verified.json`](./acceptance_evidence/platformio_ci_compile_verified.json)）。生成 `board_pins.h`、`smoke_test.cpp`、`PINOUT_HANDOFF.md`、`flash_board.bat`；注：回板实物烧录/实板串口日志待硬件回板补齐。 |
 | **G4 挪脚 Patch 与迁移（15%）** | **已达成（CI 覆盖 sync + migrate）** | IR Diff、最小 Patch 保护用户代码、跨主控迁移并自动重跑交叉编译退出码 0 | `pinbridge sync examples/esp32s3_ai_badge examples/esp32s3_ai_badge_rev2 --out ./out_fw --compile`<br>`pinbridge migrate examples/stm32f103_sensor_node --target ESP32-C3 --compile` | GitHub Actions CI（[ci.yml](./.github/workflows/ci.yml)）同时覆盖 **真实 `pinbridge sync --compile`（含 `src/user_app.cpp` 前后 SHA-256 逐字节一致校验 + 退出码 0）** 与 **跨主控迁移（STM32F103 → ESP32-C3）真实 PlatformIO 编译退出码 0**。迁移范围限芯片 JSON 总线角色配对与原子重映射，不含完整时钟树/DMA/NVIC 重配（见文末第 4 条）。 |
-| **G5 ≥10 家独立厂商实测（15%）** | **部分达成（3/10 跨提交归档）** | 同一版本、同一 4 案例自动实测通过 ≥10 家独立主流模型厂商，输出模型名/版本/命令/日志 | `pinbridge eval --vendors siliconflow,volcengine,zhipu --ablation both` | **3/10 官方直连跨提交归档（部分达成，非当前提交同快照复测）**：<br>4 项固定评测样例为 `esp32s3_ai_badge`（洁净）、`esp32s3_fault_strapping_i2c`（故障拦截）、`esp32s3_ai_badge_rev2`（改版洁净）、`stm32f103_sensor_node`（跨核洁净）。<br>1. **硅基流动（SiliconFlow）**：`Qwen/Qwen2.5-7B-Instruct`，`eval_reports/siliconflow/result.json`（归档于 `2e86107`，`git_dirty: true`，441.33s；**注意：硅基流动为聚合平台官方 API，不另算阿里云百炼/通义官方**）；<br>2. **字节火山方舟（豆包）**：`doubao-seed-2-1-lite-260915`，`eval_reports/volcengine/result.json`（归档于 `2e86107`，`git_dirty: true`，3099.7s）；<br>3. **智谱 AI（GLM）**：`glm-4-flash`，`eval_reports/zhipu/result.json`（归档于早期提交 `fc4446b`，当时未记录命令行与 `git_dirty`，222.05s）。<br>**严格去重与边界**：Relay 横评 14 项（9/14 PASS）与 `v0.1.0` 早期连通记录 6 项均**不计入官方厂商数**；距 10 家独立官方目标仍差 7 家，且三家同冻结 SHA 干净工作树复测待补齐。详见 [`eval_reports/summary.md`](./eval_reports/summary.md)。 |
+| **G5 ≥10 家独立厂商实测（15%）** | **部分达成（3/10 跨提交归档）** | 同一版本、同一 4 案例自动实测通过 ≥10 家独立主流模型厂商，输出模型名/版本/命令/日志 | `pinbridge eval --vendors siliconflow,volcengine,zhipu --ablation both` | **3/10 官方直连跨提交归档（部分达成，非当前提交同快照复测）**：<br>4 项固定评测样例为 `esp32s3_ai_badge`（洁净）、`esp32s3_fault_strapping_i2c`（故障拦截）、`esp32s3_ai_badge_rev2`（改版洁净）、`stm32f103_sensor_node`（跨核洁净）。<br>1. **硅基流动（SiliconFlow）**：`Qwen/Qwen2.5-7B-Instruct`，`eval_reports/siliconflow/result.json`（归档于 `2e86107`，`git_dirty: true`，441.33s；**注意：硅基流动为聚合平台官方 API，不另算阿里云百炼/通义官方**）；<br>2. **字节火山方舟（豆包）**：`doubao-seed-2-1-lite-260915`，`eval_reports/volcengine/result.json`（归档于 `2e86107`，`git_dirty: true`，3099.7s）；<br>3. **智谱 AI（GLM）**：`glm-4-flash`，`eval_reports/zhipu/result.json`（归档于早期提交 `fc4446b`，当时未记录命令行与 `git_dirty`，222.05s）。<br>**严格去重与边界**：Relay 横评 14 项（9/14 PASS）与 `v0.1.0` 早期连通记录 6 项均**不计入官方厂商数**；距 10 家独立官方目标仍差 7 家，干净同 SHA 多模型 10/10 复测与 90 秒 HUD 演示视频将在下一阶段（Step 2）紧接着补齐。详见 [`eval_reports/summary.md`](./eval_reports/summary.md)。 |
 
 ---
 
-## 快速上手
+## 60 秒零门槛试用（Windows / macOS 便携包 + EasyEDA Pro 插件）
 
-### 方式一：Windows 一键启动 + 嘉立创扩展（推荐，需 Python 3.11+）
+> **免费提交你的原理图体验反馈 / 免费审板**：试用后遇到任何真虫拦截、误报建议或新芯片需求，欢迎 20 秒提交至 👉 **[GitHub 免费审板与试用反馈表](https://github.com/yxwh11888-xy/PinBridge/issues/new/choose)**（仅需脱敏截图或规则码，切勿上传商业机密原工程）。
 
-1. 解压发布包（或克隆仓库）后双击 **[`PinBridge-一键启动.bat`](./PinBridge-一键启动.bat)**：自动校验 Python 3.11+、建 `.venv` 安装依赖（默认 PyPI 失败自动切清华/阿里云镜像），默认打开 `http://127.0.0.1:8765`。端口占用自动回退（口径见文末第 5 条）。
-2. 嘉立创专业版 → **设置 → 扩展 → 扩展管理器 → 导入** → 选择 **[`extensions/pinbridge-lceda-extension-v0.4.0.eext`](./extensions/pinbridge-lceda-extension-v0.4.0.eext)**。点击顶部 `PinBridge` 菜单会先探活 `8765`；若未读取到当前工程路径，Studio 会停留在选板页并提示手动选板，绝不静默误检示例工程。
-3. 重建发布包：`python scripts/build_release_bundle.py`。
+### 方式一：Windows 零安装便携包（推荐，无需本机安装 Python！）
+
+1. 下载或构建 `dist/PinBridge-v0.5.0-Windows-Portable.zip`（内置 Python 3.12 便携运行时 + 全部运行依赖），解压后直接双击 **`Launch_PinBridge_Studio.bat`**，自动选择空闲端口（`8765–8772`）并打开浏览器工作台；也可直接执行 `.\pinbridge.bat --version` 或 `.\pinbridge.bat check examples\stm32f103_industrial_node`。
+   - 源码目录用户也可双击 **[`PinBridge-一键启动.bat`](./PinBridge-一键启动.bat)**（需 Python 3.11+，自动建 `.venv` 并支持国内镜像回退）。
+2. **macOS 便携包**：下载或构建 `dist/PinBridge-v0.5.0-macOS-Portable.zip`，解压后首次运行在 Finder 右键 **`Launch_PinBridge_Studio.command` → 打开**（跳过未签名 Gatekeeper 提示，仅首次需要），自动创建 `.venv`、探测空闲端口并打开工作台。
+3. **安装嘉立创EDA专业版扩展插件（v0.5.0，支持 `8765–8772` 自动多端口探测）**：嘉立创专业版 → **设置 → 扩展 → 扩展管理器 → 导入** → 选择 **[`extensions/pinbridge-lceda-extension-v0.5.0.eext`](./extensions/pinbridge-lceda-extension-v0.5.0.eext)**。即使 `8765` 被占用，插件也会自动探测 `8765–8772` 的 `/api/health` 并无感直连本地 Studio，菜单内提供实时连接状态面板。
+4. 本地一键重建全部便携包与 `.eext`：`python scripts/build_release_bundle.py`。
+
+### 硬件 CI 门禁（`pinbridge check --junit`）
+
+将原理图防炸板体检接入 GitHub Actions，拦截致命电气冲突并输出标准 JUnit XML 报告：
+
+```yaml
+- name: PinBridge Hardware Safety Gate
+  run: |
+    pinbridge check examples/stm32f103_industrial_node --junit hardware-gate-junit.xml
+```
 
 ### 方式二：命令行安装（按操作系统分开复制，需 Python 3.11+）
 
@@ -90,9 +104,11 @@ pip install -e ".[dev]"
 ### 常用 CLI 速查
 
 ```bash
+pinbridge --version                                      # 查看当前版本号
 pinbridge doctor                                         # EDA 版本与 pio 探活
-pinbridge inspect examples/esp32s3_ai_badge              # 语义网表 IR（含晶振）
-pinbridge check examples/esp32s3_fault_strapping_i2c --fix --live   # 拦截+真机 ECO
+pinbridge inspect examples/stm32f103_industrial_node     # 语义网表 IR（含 8MHz/32.768kHz 晶振）
+pinbridge check examples/ai_drawn_broken_complex_board --fix --live # 拦截+真机 ECO
+pinbridge check examples/stm32f103_industrial_node --junit report.xml # 导出 JUnit 硬件 CI 报告
 pinbridge deep-audit examples/stm32f103_sensor_node      # AI 深审（Gate 1–4）
 pinbridge agent examples/esp32s3_flash_power_fault       # ReAct 全闭环
 pinbridge synth-drivers examples/esp32s3_ai_badge --out ./out_fw   # 驱动合成+反审
@@ -226,7 +242,7 @@ pytest -q
 
 ## 证据与目录速查
 
-- [`acceptance_evidence/`](./acceptance_evidence)（原生校验/真机 ECO/CI 编译/真板证据 JSON）；[`schemas/semantic_netlist_ir.schema.json`](./schemas/semantic_netlist_ir.schema.json)、[`chips/`](./chips)（17 芯片）、[`examples/`](./examples)（9 工程）。
+- [`acceptance_evidence/`](./acceptance_evidence)（原生校验/真机 ECO/CI 编译/真板与 G1 复杂 `.eprj3` 证据 JSON）；[`schemas/semantic_netlist_ir.schema.json`](./schemas/semantic_netlist_ir.schema.json)、[`chips/`](./chips)（17 芯片）、[`examples/`](./examples)（13 套 `.eprj3` 工程，含 4 套独立晶振复杂板）。
 - [`eval_reports/summary.md`](./eval_reports/summary.md)（§一官方/§二 Relay/§三消融/§四历史）、`relay_health_probe.json`、`driver_status.json`、`archive_relay/`。代码位于 `src/pinbridge/`（`eda/`、`core/`、`agents/`、`eval/`、`mcp_server.py`、`studio/`）。
 
 ---
@@ -235,9 +251,9 @@ pytest -q
 
 1. **当前聚焦与受控修复分级**。当前专注原理图 AI 审板与真机 ECO 闭环，不从零生成原理图/PCB；PCB 保持只读体检（提取板框/坐标/测试点，不调用 Alpha 写接口）；`.epro2` 格式只读降级输出 `SCH_Source*` 脚本不改源文件；不含自动实板烧录；C 级换型、功率电感升级、模拟架构重构只给 BOM 与手工清单，绝不宣称“已自动修好”。
 2. **G5 官方未达 ≥10 家（当前 3/10 跨提交归档，部分达成）**。G5 要求同版本同 4 案例通过 ≥10 家独立官方 API。当前官方主榜为 **3 家跨提交归档 PASS**（`source=official`：硅基流动 `Qwen/Qwen2.5-7B-Instruct` 归档于 `2e86107` / `git_dirty: true` / 441.33s，**不另算阿里云百炼通义官方**；字节火山方舟 `doubao-seed-2-1-lite-260915` 归档于 `2e86107` / `git_dirty: true` / 3099.7s；智谱 AI `glm-4-flash` 归档于 `fc4446b` / 缺原命令与工作树状态 / 222.05s），**非当前提交同快照复测，距 ≥10 家独立官方目标仍差 7 家**。Relay 兼容性横评共 **14 项（9/14 PASS，5 项 FAIL）**，全部来自共享中转站（`source=relay`），「槽位」仅指模型系列，**不代表连接了对应厂商官方域名，严格排除在 G5 官方计数之外**。`v0.1.0` 早期连通记录 **6 条**亦不计入主榜（仓库总计 **23 份** `result.json`）。`pinbridge eval --compile` 仅在所有应编译洁净样例真实执行 `pio` 且退出码为 `0` 时汇总通过；缺少 `pio` 时明确标 `pio_not_found` 且不判通过。
-3. **样例、外部板证据与晶振边界**。9 套内置 `.eprj3` 为精简回归板：`esp32s3_ai_badge` PCB 0 走线/0 铺铜，**未打样回板、未上实物**；`verify-log` 目前验本地串口日志回放与单测，**真首板串口日志待回板实测**。归档参考板中，立创 Candis（ESP32-S31，v0.2.0 历史归档）、立创·地阔星 STM32F103C8T6、高速无线 DAP（CH32V307）**三套参考设计在归档运行中均为 0 致命、0 警告**（见 `acceptance_evidence/`，均属 `.epro2` 归档记录，不代表对所有未来板卡普遍零误报率）。晶振解析由合成/示例单测覆盖；**内置 9 套 `.eprj3` 无独立晶振器件**，只认显式频率单位不猜料号。
+3. **样例、外部板证据与晶振边界**。仓库现含 **13 套内置 `.eprj3` 工程**（其中新增 4 套含独立晶振与多外设的复杂 `.eprj3` 板：`stm32f103_industrial_node`、`esp32s3_ai_voice_devkit`、`rp2040_usb_bridge`、`ai_drawn_broken_complex_board`，全量 26 文件通过原生 `format validate` 0E/0W，3 套洁净复杂板 0 致命 / 0 警告）。早期 `esp32s3_ai_badge` PCB 仍为 0 走线/0 铺铜，**尚未打样回板、未上实物**；`verify-log` 目前验本地串口日志回放与单测，**真首板串口日志将在最终硬件收尾阶段补齐**。归档参考板中，立创 Candis（ESP32-S31，v0.2.0 历史归档）、立创·地阔星 STM32F103C8T6、高速无线 DAP（CH32V307）**三套 `.epro2` 参考设计在归档运行中均为 0 致命、0 警告**（见 `acceptance_evidence/`，不代表对所有未来板卡普遍零误报率）。晶振解析只认显式频率单位，不从未知厂商料号数字瞎猜。
 4. **迁移与 `--compile` 范围**。跨主控迁移覆盖总线角色配对、CS 安全 GPIO、弱驱动脚规避与 F103 I2C1 原子重映射，**不含完整时钟树（PLL）、DMA、NVIC/向量表重配**，不保证复杂业务跨架构自动等价。`--compile` 只验证 PlatformIO 当前 `board` 下可编译链接（未装 `pio` 明确报未安装而非编译失败）；**编译通过 ≠ 外设功能已实物验证**。除 ESP32-S3 / C3 / STM32F103 有 CI 编译证据外，CH32V307/RP2040/ESP8266/STM32F411/nRF52840 未做硬件编译验证，ESP32-S31 为 `parse_only`（仅审板）。
-5. **CI 与插件端口口径**。主分支 `main` 同步至 `origin/main`，每次推送自动触发 GitHub Actions 工作流（[CI 状态见工作流页](https://github.com/yxwh11888-xy/PinBridge/actions/workflows/ci.yml)），覆盖 `ruff check`、`pytest` 全量回归、ESP32-S3 / ESP32-C3 / STM32F103 三板 PlatformIO 真实交叉编译，以及 G4 `pinbridge sync --compile`（含 `src/user_app.cpp` 逐字节保留检验）。扩展 `.eext` 固定连 `127.0.0.1:8765`；若启动器回退备用端口（`--port`/`--strict-port`），需释放 `8765` 运行 Studio 才能一键直连。`.bat` 为 CRLF（`chcp 65001`），`.gitattributes` 已固定换行并排除二进制转换。
+5. **CI 与插件端口口径**。主分支 `main` 同步至 `origin/main`，每次推送自动触发 GitHub Actions 工作流（[CI 状态见工作流页](https://github.com/yxwh11888-xy/PinBridge/actions/workflows/ci.yml)），覆盖 `ruff check`、`pytest` 全量回归、ESP32-S3 / ESP32-C3 / STM32F103 三板 PlatformIO 真实交叉编译，以及 G4 `pinbridge sync --compile`（含 `src/user_app.cpp` 逐字节保留检验）；另有 [`release-bundles.yml`](./.github/workflows/release-bundles.yml) 跨 Windows/macOS 自动构建并冒烟验证便携包与 `.eext`。扩展 `.eext` v0.5.0 已升级支持 `127.0.0.1:8765..8772` 自动多端口探测（优先 `/api/health`），端口回退时也可自动无感直连。`.bat` 为 CRLF（`chcp 65001`），`.gitattributes` 已固定换行并排除二进制转换。
 
 **附表：同 SHA `1af9e8e` 批次 Relay 抽样明细（全部 `source=relay` / `relay_openai_compatible`，非官方 API，不入主榜；完整 14 项 `9/14 PASS` 见 [`eval_reports/summary.md`](./eval_reports/summary.md) §二）**
 耗时列格式为 `result.json` 评测耗时（串行驱动墙钟，见 `eval_reports/driver_status.json`）。

@@ -107,7 +107,7 @@ def test_studio_api_endpoints() -> None:
     assert "PinBridge Studio" in r.text
     r2 = client.get("/api/overview")
     assert r2.status_code == 200
-    assert len(r2.json()["examples"]) == 9
+    assert len(r2.json()["examples"]) == 13
     r3 = client.post("/api/analyze", json={"project_path": "esp32s3_fault_strapping_i2c"})
     assert r3.status_code == 200
     assert r3.json()["check"]["passed"] is False
@@ -210,7 +210,7 @@ def test_studio_local_import_browse_zip_and_mcp_api(tmp_path: Path) -> None:
         assert r_browse.status_code == 200
         bdata = r_browse.json()
         eprj_dirs = [s for s in bdata["subdirs"] if s["is_eprj3"]]
-        assert len(eprj_dirs) == 9
+        assert len(eprj_dirs) == 13
 
         # 3. ZIP upload of a real .eprj3 project folder
         buf = io.BytesIO()

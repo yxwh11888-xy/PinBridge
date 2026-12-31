@@ -190,17 +190,21 @@ def test_parse_frequency_hz(raw: str, expected_hz: float | None) -> None:
         assert hz == pytest.approx(expected_hz)
 
 
-def test_all_nine_builtin_eprj3_projects_validate_against_json_schema() -> None:
+def test_all_builtin_eprj3_projects_validate_against_json_schema() -> None:
     schema = _load_schema()
     eprj3_files = sorted(ROOT.glob("examples/*/*.eprj3"))
-    assert len(eprj3_files) == 9, f"expected 9 built-in .eprj3 index files, found {len(eprj3_files)}"
+    assert len(eprj3_files) == 13, f"expected 13 built-in .eprj3 index files, found {len(eprj3_files)}"
+    crystal_boards = 0
     for eprj3 in eprj3_files:
         ir = parse_eprj3_project(eprj3)
         dumped = ir.model_dump(mode="json")
         errors = _validate_ir(dumped, schema)
         assert errors == [], f"{eprj3.parent.name} failed IR JSON Schema validation: {errors[:5]}"
         assert isinstance(dumped["crystals"], list)
+        if dumped["crystals"]:
+            crystal_boards += 1
         assert dumped["project_name"]
+    assert crystal_boards >= 4, f"expected >=4 built-in .eprj3 boards with real crystals, found {crystal_boards}"
 
 
 def _sym_block(suuid: str, title: str, pins: list[tuple[str, str, int, int]]) -> list[str]:

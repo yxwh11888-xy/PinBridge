@@ -1016,6 +1016,16 @@ def api_eval_status() -> dict[str, Any]:
     return load_eval_reports_status()
 
 
+@app.get("/api/health")
+def api_health() -> dict[str, Any]:
+    """Lightweight health check for multi-port discovery (.eext / launchers / portable smoke tests)."""
+    return {
+        "ok": True,
+        "service": "pinbridge-studio",
+        "version": __version__,
+    }
+
+
 @app.get("/api/overview")
 def api_overview() -> dict[str, Any]:
     root = get_project_root()
@@ -1031,8 +1041,16 @@ def api_overview() -> dict[str, Any]:
         "ch32v307_industrial_gateway": ("CH32V307", "国产 RISC-V", "沁恒工业通信网关", "双外设共享 SPI + SHT30 I2C + RS485 串口", "verified"),
         "rp2040_robot_controller": ("RP2040", "双核运动控", "机器人底盘控制器", "多设备共享 I2C (IMU+OLED) + 双路电机 PWM", "verified"),
         "esp32c3_iot_battery_node": ("ESP32-C3", "低功耗 IoT", "电池传感监测节点", "BME280 环境传感 + VBAT 电量 ADC + 调试口", "verified"),
+        "stm32f103_industrial_node": ("STM32F103", "复杂真板·双晶振", "STM32 工业节点（8M+32.768k 晶振）", "8MHz HSE + 32.768kHz LSE + USB-C 5.1kΩ + RS485 + I2C + SPI Flash + SWD", "verified"),
+        "esp32s3_ai_voice_devkit": ("ESP32-S3", "复杂真板·RTC晶振", "ESP32-S3 AI 语音开发板", "32.768kHz 晶振 + USB-C CC + I2S 麦/功放 + SPI LCD + I2C IMU + LDO", "verified"),
+        "rp2040_usb_bridge": ("RP2040", "复杂真板·12M晶振", "RP2040 USB 桥接板", "12MHz 晶振 + W25Q128 QSPI Flash + USB-C + 3.3V Buck + 双 I2C/SPI", "verified"),
+        "ai_drawn_broken_complex_board": ("ESP32-S3", "AI 画板排雷", "AI 辅助复杂板（3 项隐性炸板陷阱）", "原厂 ERC 全绿但缺 CC 5.1kΩ / GPIO0 强下拉 / UART 接反，一键 ECO 归零", "fault"),
     }
     ordered_names = [
+        "stm32f103_industrial_node",
+        "esp32s3_ai_voice_devkit",
+        "rp2040_usb_bridge",
+        "ai_drawn_broken_complex_board",
         "esp32s3_ai_badge",
         "esp32s3_fault_strapping_i2c",
         "esp32s3_flash_power_fault",

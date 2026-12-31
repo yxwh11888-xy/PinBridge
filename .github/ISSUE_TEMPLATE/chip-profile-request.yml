@@ -1,0 +1,24 @@
+name: "芯片约束库新增申请（Chip Profile Request）"
+description: "申请支持新的国产或主流 MCU 芯片约束 JSON（Strapping / 保留脚 / 总线映射）"
+title: "[Chip Profile] "
+labels: ["chip-profile", "enhancement"]
+body:
+  - type: input
+    id: chip_name
+    attributes:
+      label: 目标芯片型号（完整料号）
+      placeholder: "例如：ESP32-P4 / GD32F407VET6 / CW32F030C8T6 / STM32H743VIT6"
+    validations:
+      required: true
+  - type: input
+    id: datasheet_url
+    attributes:
+      label: 官方 Datasheet 链接（可选）
+      placeholder: "https://..."
+  - type: textarea
+    id: key_constraints
+    attributes:
+      label: 你最希望拦截的防炸板红线（如 Strapping 脚、ADC 限制、5V 耐压、专用烧录脚）
+      placeholder: "例如：BOOT0 悬空、特定 IO 不耐 5V、SPI Flash 内部占用脚等"
+    validations:
+      required: true

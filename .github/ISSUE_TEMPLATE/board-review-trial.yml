@@ -1,0 +1,47 @@
+name: "免费审板 / 试用反馈（30 秒表单）"
+description: "提交你的嘉立创原理图体检体验、脱敏报错或免费防炸板审板需求"
+title: "[试用反馈] "
+labels: ["trial-feedback", "community"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢试用 **PinBridge**（后 AI 画图防炸板守门员 + 软硬协同闭环引擎）！
+        请勿上传含商业机密或个人隐私的原始工程；脱敏截图、规则码或公开开源工程链接即可。
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 运行环境 / 试用方式
+      options:
+        - Windows 零安装便携包（双击 Launch_PinBridge_Studio.bat）
+        - macOS 便携包（双击 Launch_PinBridge_Studio.command）
+        - 嘉立创EDA专业版扩展插件（.eext）
+        - Python CLI / MCP Server
+    validations:
+      required: true
+  - type: input
+    id: mcu
+    attributes:
+      label: 你的板卡主控型号（如 ESP32-S3 / STM32F103 / RP2040 / CH32V307）
+      placeholder: "例如：ESP32-S3-WROOM-1"
+    validations:
+      required: true
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: 体检结果如何？
+      options:
+        - 成功抓出了原厂 ERC/DRC 没拦住的真问题！
+        - 体检通过（0 致命 / 0 警告），准备生成固件
+        - 疑似误报 / 漏报（希望改进规则）
+        - 希望帮忙免费审板（附脱敏截图或开源链接）
+        - 安装或运行遇到问题
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: 简述体验 / 命中的规则码 / 建议（20 秒写两句即可）
+      placeholder: "例如：命中了 PB-USBC-CC-009 和 PB-UART-SWAP-011，差点打样翻车！希望支持 ..."
+    validations:
+      required: true
