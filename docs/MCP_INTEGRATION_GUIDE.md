@@ -1,6 +1,6 @@
-# PinBridge MCP 全主流客户端接入指南（14 大神经符号硬件工具 + 三文档 Agent Skill）
+# PinBridge MCP 全主流客户端接入指南（14 个本地硬件工具 + 三文档 Agent Skill）
 
-**PinBridge MCP Server** 遵循标准 **MCP 协议（JSON-RPC 2.0 over `stdio`，Protocol `2024-11-05`）**，通过一条命令 `pinbridge mcp` 即可把「读懂嘉立创 `.eprj3`/`.epro2` 原理图、20 项确定性防炸板/通电/烧录硬门禁、AI 深度电路拓扑审查（4 道反幻觉门禁 Gate 1–4）、真机 `SCH_Source*` 改线写回、自然语言受控 ECO、AI 外设驱动自愈合成、多步 ReAct Agent 闭环、串口冒烟日志验收与固件代码反向审计」14 项硬件协同能力直接注入你正在使用的任意 AI 客户端。
+**PinBridge MCP Server** 遵循标准 **MCP 协议（JSON-RPC 2.0 over `stdio`，Protocol `2024-11-05`）**，通过一条命令 `pinbridge mcp` 即可把「读取嘉立创 `.eprj3`/`.epro2` 原理图、20 条电气与通电/烧录检查、大模型深度电路审查与网表真值核对、真机 `SCH_Source*` 自动改线、自然语言改线规划、外设驱动生成与代码反审、串口冒烟日志诊断」等 14 项硬件协同能力接入你正在使用的 AI 编程客户端。
 
 > 同时仓库根目录自带标准三文档 Agent Skill：[`skills/pinbridge/SKILL.md`](../skills/pinbridge/SKILL.md)（主规程）+ [`engineer_checklists.md`](../skills/pinbridge/references/engineer_checklists.md)（6 阶段资深工程师审板清单）+ [`real_board_casebook.md`](../skills/pinbridge/references/real_board_casebook.md)（真实开源板踩坑案例库），可一键复制给 Antigravity / Claude Code / Codex / Cursor，实现零额外 API 的本机强 Agent 接管审板与写驱动。
 
@@ -137,20 +137,20 @@ args = ["mcp"]
 ---
 
 ### 8. 嘉立创EDA 官方 Agent & 专业版扩展联动
-- 嘉立创EDA专业版内可直接安装 **`extensions/pinbridge-lceda-extension-v0.4.0.eext`**，顶部菜单栏一键唤起 PinBridge Studio；
-- 任何接入嘉立创官方 `easyeda-cli-skill` 的 Agent，可将 PinBridge MCP 与 `skills/pinbridge/SKILL.md` 作为「神经符号硬件体检 + 深度拓扑审查 + AI 驱动自愈闭环」执行节点串联使用。
+- 嘉立创EDA专业版内可直接安装 **`extensions/pinbridge-lceda-extension-v0.5.0.eext`**，顶部菜单栏一键唤起 PinBridge Studio；
+- 任何接入嘉立创官方 `easyeda-cli-skill` 的 Agent，可将 PinBridge MCP 与 `skills/pinbridge/SKILL.md` 作为原理图核验、深度审查与固件驱动生成的执行节点串联使用。
 
 ---
 
-## 三、暴露的 14 个神经符号硬件工具一览
+## 三、暴露的 14 个硬件协同工具一览
 
 | # | 工具名 | 核心能力 |
 |---|---|---|
 | 1 | `pinbridge_doctor` | 探测本机嘉立创EDA专业版 CLI 版本、在线会话与 PlatformIO 交叉编译环境 |
-| 2 | `pinbridge_list_projects` | 发现 9 套内置验证工程、本机 JLCEDA 打开会话与本地 `.eprj3`/`.epro2` 工程 |
+| 2 | `pinbridge_list_projects` | 发现 13 套内置示例工程、本机 JLCEDA 打开会话与本地 `.eprj3`/`.epro2` 工程 |
 | 3 | `pinbridge_inspect_eprj3` | 解析原理图权威语义网表 IR（17 款 MCU、外设总线、供电轨、PCB 双面布局与测试点） |
 | 4 | `pinbridge_check_conflicts` | 20 项数据手册级硬约束体检（引脚防炸板/电源去耦/通电烧录/器件降额/社区高频陷阱） |
-| 5 | `pinbridge_deep_audit` | **AI 深度电路拓扑审查（超越规则库）**：注入多跳网表真值事实并过 4 道确定性反幻觉门禁（Gate 1 位号 + Gate 2 控制脚状态 + Gate 3 被动元件连通性图 + Gate 4 幻影子系统护栏；Gate 1–4 已完成确定性消融 PASS：6 探针拦 5 幻觉，Gate 4 拦 2 处幻影子系统，1 真实硬伤保留） |
+| 5 | `pinbridge_deep_audit` | **AI 深度电路审查（规则之外）**：把多跳网表事实喂给模型，并用四项本地网表核对（位号存在性、控制脚真实状态、无源元件连通路径、板级子系统存在性）过滤误报 |
 | 6 | `pinbridge_apply_eco` | 在安全隔离副本执行受控 ECO 修复（支持真机 `SCH_Source*` 写回与只读 `.epro2` 脚本降级） |
 | 7 | `pinbridge_nl_eco` | **自然语言受控 ECO 改线**：AI 规划改线方案，经芯片约束与冲突护栏强校验后才落盘 |
 | 8 | `pinbridge_generate_firmware` | 生成可编译 PlatformIO BSP、自检固件、`PINOUT_HANDOFF.md` 与上电核对清单 |

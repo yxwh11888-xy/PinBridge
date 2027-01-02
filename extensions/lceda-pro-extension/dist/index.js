@@ -341,7 +341,7 @@
       'PinBridge v0.5.0 — 面向嘉立创EDA专业版的后 AI 画图防炸板守门员与软硬协同闭环引擎\n\n' +
       '• 17 款主流/国产 MCU + 20+ 确定性硬规则（防炸板 / Type-C 5.1kΩ / 复位 / CH340 V3 / USB D+/D- / LDO / LED / 电容降额）\n' +
       '• 4 套复杂晶振 .eprj3 参考板 + 硬件 CI JUnit 门禁（pinbridge check --junit report.xml）\n' +
-      '• 内置多步 ReAct 自主协同 Agent + AI 深度拓扑审查（Gate 1–4 防幻觉门禁）+ AI 外设业务驱动合成与反审自愈\n' +
+      '• 内置自主协同 Agent + AI 深度电路审查（网表真值核对）+ 外设业务驱动生成与代码反审\n' +
       '• 真机 SCH_Source* 自动改线写回 + 显式 ACK 校验冒烟日志诊断（任何 [FAIL] 即判失败）\n' +
       '• 智能多端口探测（8765–8772）：8765 被占用时自动无感切至备用端口\n' +
       '• 14 工具标准 MCP Server + 三文档 SKILL 生态包\n\n' +

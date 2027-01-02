@@ -79,7 +79,7 @@ jobs:
           PY
 
   platformio-sync-compile:
-    name: Real G4 Pin-Relocation Sync --compile & user_app.cpp Byte Preservation
+    name: Real Pin-Relocation Sync --compile & user_app.cpp Byte Preservation
     runs-on: ubuntu-latest
     needs: pytest-e2e
     steps:

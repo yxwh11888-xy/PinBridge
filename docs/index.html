@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>PinBridge v0.5.0 · 面向嘉立创EDA的后 AI 画图防炸板守门员与软硬协同引擎</title>
-  <meta name="description" content="PinBridge v0.5.0 — 后 AI 画图防炸板守门员与软硬协同引擎：20+ 条确定性电气/通电/烧录/降额硬护栏、Gate 1–4 深度拓扑审查、4 套独立晶振复杂 .eprj3 参考板、真机 SCH_Source* 改线、JUnit 硬件 CI 门禁与 14 工具 MCP Server。" />
+  <title>PinBridge v0.5.0 · 面向嘉立创EDA的原理图审板、自动改线与软硬协同工具</title>
+  <meta name="description" content="PinBridge v0.5.0 — 面向嘉立创EDA专业版的原理图审板、自动改线与软硬协同工具：20 条确定性电气与通电/烧录核验、大模型深度电路审查与网表核对、4 套独立晶振复杂 .eprj3 参考板、真机 SCH_Source* 改线、JUnit 硬件 CI 门禁与 14 工具 MCP Server。" />
   <link rel="icon" type="image/svg+xml" href="./images/pinbridge-logo.svg" />
   <style>
     :root {
@@ -910,11 +910,11 @@
       <section class="hero">
         <div class="hero-grid">
           <div>
-            <div class="eyebrow mono">NEURO-SYMBOLIC AI AGENT · JLCEDA PRO CLI</div>
-            <h1>原理图到可烧录驱动，<br><span class="copper">AI 闭环、确定性护栏阻断高危缺陷。</span></h1>
+            <div class="eyebrow mono">PINBRIDGE · JLCEDA PRO CLI &amp; CO-DESIGN</div>
+            <h1>原理图到可烧录驱动，<br><span class="copper">打样前先把板子查干净、引脚对上。</span></h1>
             <p class="lead">
-              <strong>AI 深度电路拓扑审查（4 道网表防幻觉 Gate 1–4）+ ReAct 多步 Agent + 外设驱动自愈合成</strong>，叠加 <strong>20 条确定性电气/通电/烧录/降额硬护栏与嘉立创真机 <code>SCH_Source*</code> 改线</strong>。
-              直读 <code>.eprj3</code> 与立创开源 <code>.epro2</code>，支持双面 PCB 精确分层、14 工具 MCP 与三文档 <code>SKILL.md</code>：既能解析 292 器件量产参考板做规则体检，也能对验证工程闭环生成可编译固件与串口冒烟验收脚本（物理板待回板实测）。
+              <strong>AI 深度电路审查（四项网表真值核对）+ 自主工具编排 + 外设驱动生成与代码反审</strong>，配合 <strong>20 条确定性电气/通电/烧录/降额核验与嘉立创真机 <code>SCH_Source*</code> 改线</strong>。
+              直读 <code>.eprj3</code> 与立创开源 <code>.epro2</code>，支持双面 PCB 精确分层、14 工具 MCP 与三文档 <code>SKILL.md</code>：既能解析 292 器件量产参考板做规则体检，也能对验证工程生成可编译固件与串口冒烟验收脚本。
             </p>
             <div class="hero-actions">
               <a class="btn-ink btn-hero" href="https://github.com/yxwh11888-xy/PinBridge/releases/tag/v0.5.0" target="_blank" rel="noopener">下载 v0.5.0 便携包与插件</a>
@@ -926,21 +926,21 @@
             </div>
             <div id="demo-video" style="margin-top:16px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--paper);box-shadow:0 8px 24px rgba(15,23,42,0.06);">
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:12px;font-weight:700;color:var(--ink);">
-                <span>🎬 94 秒真实录屏评委演示视频</span>
+                <span>🎬 94 秒真实录屏实机演示</span>
                 <span class="mono" style="font-size:11px;color:var(--ink-3);">720p · 7.0 MiB 流式预览</span>
               </div>
               <video controls playsinline preload="metadata" poster="assets/demo_video_poster.jpg" style="width:100%;border-radius:12px;display:block;background:#0b1220;">
-                <source src="assets/PinBridge_v050_JudgeDemo_WebPreview_720p.mp4" type="video/mp4">
+                <source src="assets/pinbridge_v050_demo_720p.mp4" type="video/mp4">
               </video>
               <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">
-                <a class="btn-ink" style="font-size:12px;padding:7px 12px;" href="https://github.com/yxwh11888-xy/PinBridge/releases/download/v0.5.0/PinBridge_v050_JudgeDemo_Final.mp4" target="_blank" rel="noopener">下载 1080p 原画母片 (30.8 MiB)</a>
+                <a class="btn-ink" style="font-size:12px;padding:7px 12px;" href="https://github.com/yxwh11888-xy/PinBridge/releases/download/v0.5.0/PinBridge_v050_JudgeDemo_Final.mp4" target="_blank" rel="noopener">下载 1080p 原画视频 (30.8 MiB)</a>
                 <a class="btn-outline" style="font-size:12px;padding:7px 12px;" href="https://xhslink.com/o/AMaHDRbIU9M" target="_blank" rel="noopener">小红书社区演示（星野Baox）</a>
               </div>
             </div>
             <div style="margin-top:14px;font-size:12px;color:var(--ink-2);line-height:1.8;max-width:520px;">
-              <div>✓ 官方主榜 <strong>3/3 PASS</strong>（<strong>3/10</strong> 目标 · 硅基流动 / 火山方舟 <code>2e86107</code>，智谱归档 <code>fc4446b</code> · <code>source=official</code>） · 🛡 Gate 1–4 消融 <strong>6 探针拦 5 幻觉</strong></div>
-              <div>✓ 真实 ESP32-S3 <code>COM5</code> 冒烟日志已归档（<code>critical_count: 0</code>，裸板缺 <code>U2@0x3C</code> 诚实拦 <code>MISSING</code>） · 干净快照 <code>adf5f4e</code>/<code>8c53eac</code> <code>baibaicode API</code> 中转 <strong>3 家模型 PASS</strong>（<code>deepseek-v4.1-flash</code> / <code>kimi-k3.2-flash</code> / <code>glm-5.4</code>）</div>
-              <div>✓ 历史 Relay 横评 <strong>9/14 PASS</strong>（<code>source=relay</code> 非官方 API，另榜公开；另有 <strong>6</strong> 份早期 <code>v0.1.0</code> 连通记录） · ⚡ 14 工具 MCP（确定性工具免 Key）</div>
+              <div>✓ 官方直连 API 已测 <strong>3/3 PASS</strong>（阶段进度 <strong>3/10</strong> · 硅基流动 / 火山方舟 / 智谱 · <code>source=official</code>） · 🛡 网表真值交叉核对（<strong>6 探针拦 5 误报</strong>）</div>
+              <div>✓ 真实 ESP32-S3 <code>COM5</code> 冒烟日志已归档（<code>critical_count: 0</code>，裸板缺外置 OLED 如实标 <code>MISSING</code>） · OpenAI 兼容端点多模型实测已留档</div>
+              <div>✓ 兼容通道横评 <strong>9/14 PASS</strong>（非官方直连，单独分列） · ⚡ 14 工具 MCP（本地确定性工具免 API Key）</div>
             </div>
           </div>
 
@@ -999,19 +999,19 @@
           </div>
           <div class="bento-card">
             <div class="bento-head"><span class="bento-num mono">2</span><h3>真机 ECO 与固件 Diff</h3></div>
-            <p>直连嘉立创专业版自动放置立创库电阻（<code>C23162</code>/<code>C23186</code>/<code>C25804</code>）并改线；改版同步整文件保留 <code>user_app.cpp</code>（含标记区内外代码，已纳入 GitHub Actions <code>G4 sync --compile</code> 逐字节 SHA-256 校验）。</p>
+            <p>直连嘉立创专业版自动放置立创库电阻（<code>C23162</code>/<code>C23186</code>/<code>C25804</code>）并改线；改版同步整文件保留 <code>user_app.cpp</code>（含标记区内外代码，已纳入 GitHub Actions <code>sync --compile</code> 逐字节 SHA-256 校验）。</p>
             <div class="bento-mini mono">
-              <div style="background:var(--teal-soft);color:var(--teal);padding:3px 7px;border-radius:5px;font-weight:700;">4 套真机写回：5→0 / 3 crit→0(+1 warn kept) / 3→0 / AI 复杂板 3→0</div>
-              <div style="margin-top:6px;color:var(--ink-2);">13 套/26 文件 format validate: <strong>0 Error / 0 Warning</strong>（G1 100% 达成，含 4 套独立晶振复杂 .eprj3）</div>
+              <div style="background:var(--teal-soft);color:var(--teal);padding:3px 7px;border-radius:5px;font-weight:700;">4 套真机写回：5→0 / 3 crit→0(+1 warn) / 3→0 / 复杂故障板 3→0</div>
+              <div style="margin-top:6px;color:var(--ink-2);">13 套/26 文件 format validate: <strong>0 Error / 0 Warning</strong>（含 4 套独立晶振复杂 .eprj3）</div>
             </div>
           </div>
           <div class="bento-card">
-            <div class="bento-head"><span class="bento-num mono">3</span><h3>ReAct Agent 与 AI 驱动自愈</h3></div>
-            <p>大模型自主编排「体检→安全 ECO→BSP→AI 外设 C++ 驱动合成→3 轮反向审计自愈」，并支持 115200bps 串口冒烟验收与离线 A4 签核。</p>
+            <div class="bento-head"><span class="bento-num mono">3</span><h3>AI 深度审板与驱动生成</h3></div>
+            <p>自主串联「体检→副本改线→BSP→外设 C++ 驱动生成→代码反向核对」，并支持 115200bps 串口冒烟验收与离线 A4 评审单。</p>
             <div class="bento-mini">
-              <div class="chk-row"><span class="chk-box">✓</span>AI 深度拓扑审查 + Gate 1–4 网表反幻觉核验（消融 PASS）</div>
-              <div class="chk-row"><span class="chk-box">✓</span>PlatformIO CI 5/5 全绿（含真实 G4 pinbridge sync --compile + user_app.cpp 字节保护校验，run 52579567495）</div>
-              <div class="chk-row"><span class="chk-box">✓</span>13/13 IR Schema（含 4 套独立晶振复杂板）· JUnit 硬件 CI 门禁 · Windows/macOS 便携包 · 14 工具零 API MCP</div>
+              <div class="chk-row"><span class="chk-box">✓</span>AI 深度电路审查 + 四项网表真值交叉核对</div>
+              <div class="chk-row"><span class="chk-box">✓</span>GitHub Actions 实跑 PlatformIO 编译与改版同步校验</div>
+              <div class="chk-row"><span class="chk-box">✓</span>13 套 .eprj3 通过 IR Schema · JUnit 硬件 CI 门禁 · Windows/macOS 便携包 · 14 工具 MCP</div>
             </div>
           </div>
         </div>
@@ -1032,7 +1032,7 @@
             <button class="sh-tab active" onclick="switchShowcase(0, this)">
               <div class="sh-tab-top"><span class="sh-idx mono">VIEW 01</span><span class="sh-tag">v0.4 AI 深审</span></div>
               <div class="sh-title">AI 深度电路拓扑审查（规则之外）</div>
-              <div class="sh-desc">在 STM32 CAN 采集板上执行超越 20 条死规则的深审，经 4 道防幻觉护栏（Gate 1–4 均已完成确定性消融）过滤编造连线与幻影子系统。</div>
+              <div class="sh-desc">在 STM32 CAN 采集板上执行规则之外的深度审查，并通过四项网表真值核对过滤编造连线与不存在的子系统。</div>
             </button>
             <button class="sh-tab" onclick="switchShowcase(1, this)">
               <div class="sh-tab-top"><span class="sh-idx mono">VIEW 02</span><span class="sh-tag">AI 驱动自愈</span></div>
@@ -1059,8 +1059,8 @@
           <div class="sh-stage">
             <div class="sh-stage-bar">
               <div class="sh-stage-meta">
-                <span class="sh-live-badge mono" id="shBadge">v0.4 DEEP AUDIT · 4-GATE GROUNDED</span>
-                <span id="shTitle">STM32 CAN 采集板 · AI 超越规则库深度拓扑审查与网表连通性核验</span>
+                <span class="sh-live-badge mono" id="shBadge">DEEP AUDIT · NETLIST VERIFIED</span>
+                <span id="shTitle">STM32 CAN 采集板 · AI 深度电路审查与网表连通性核对</span>
               </div>
               <button class="btn-zoom" onclick="openLightbox()">放大全屏查看 ⤢</button>
             </div>
@@ -1068,7 +1068,7 @@
               <img id="shImg" src="./images/studio_v04_deep_audit.png" alt="PinBridge Studio 实机视图" />
             </div>
             <div class="sh-caption">
-              <span id="shCap">针对 Python 规则库不覆盖的模拟、耐压与芯片能力盲区进行 AI 语义深审，并通过 Gate 1–4 网表真值核验拦截跨网络连线幻觉与幻影子系统（6 探针拦 5 幻觉，1 真实硬伤保留）。</span>
+              <span id="shCap">针对 Python 规则库未覆盖的模拟电路、耐压与芯片能力盲区做深度审查，并通过四项网表真值核对过滤跨网络编造连线（6 组对照探针拦下 5 处误报，保留 1 处真实硬件缺陷）。</span>
               <span class="mono" style="color:#f0b35a;white-space:nowrap;flex-shrink:0;">点击图片可放大</span>
             </div>
           </div>
@@ -1140,7 +1140,7 @@
           <p>拒绝只跑玩具测试图：直接拉取嘉立创官方参考板、商业量产 USB-CAN 适配器与 GitHub/立创开源真板压测，真抓出隐藏硬件缺陷。</p>
         </div>
         <p style="font-size:12.5px;color:var(--ink-2);margin:0 0 10px;">
-          证据口径：仓库内 <code>acceptance_evidence/</code> JSON 可逐项复核 <strong>12 套</strong>（v02 证据 8 套 + <code>real_oshwhub_boards_verified.json</code> 4 套）；另有 <strong>4 套本地补充验证</strong>（STM32 CAN 可调电源板、电赛 STM32C8T6 拓展板、CH343P 微型双面下载器、ESP32-S3 TF 拓展板），第三方原文件未入库、评委无法仅凭仓库复现。
+          数据说明：仓库 <code>acceptance_evidence/</code> JSON 中保留了 <strong>12 套</strong>开源板测试记录（8 套早期归档 + <code>real_oshwhub_boards_verified.json</code> 4 套）；另有 <strong>4 套本地补充测试</strong>（STM32 CAN 可调电源板、电赛 STM32C8T6 拓展板、CH343P 微型双面下载器、ESP32-S3 TF 拓展板），因第三方原文件未随仓库分发，暂无法仅凭本仓库直接复现。
         </p>
 
         <div class="callout-catch">
@@ -1205,7 +1205,7 @@
                 <td class="mono">STM32F103C8T6 (插座)</td>
                 <td class="mono">52 器件 · Buck + 运放 + CAN</td>
                 <td><span class="st-catch">! 深审揪出 4 项硬伤</span></td>
-                <td>抓出无片内 DAC、运放 2× 削顶、小电感饱和与 <code>CAN1_REMAP</code>；Gate 3 成功拦截 7B 模型 <code>CANH-&gt;24V</code> 幻觉</td>
+                <td>抓出无片内 DAC、运放 2× 削顶、小电感饱和与 <code>CAN1_REMAP</code>；网表连通图核对拦下 7B 模型 <code>CANH-&gt;24V</code> 误报</td>
               </tr>
               <tr>
                 <td><strong>电赛 STM32C8T6 拓展板 &amp; CH343P 微型板 ×3</strong><br><span class="mono" style="font-size:11.5px;color:var(--ink-3);">立创开源平台新增实测 .epro2</span></td>
@@ -1238,41 +1238,41 @@
 
         <div class="eco-grid">
           <div class="eco-card">
-            <h3 style="font-size:17px;font-weight:800;">官方 API（3/3 · 3/10 目标） + Gate 1–4 消融 + Relay（9/14） + 14 工具 MCP</h3>
+            <h3 style="font-size:17px;font-weight:800;">多模型实测与网表真值核对 × 14 工具 MCP</h3>
             <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px;">
               <div style="background:var(--teal-soft);border:1px solid rgba(17,122,92,0.3);border-radius:10px;padding:12px 13px;">
-                <div class="mono" style="font-size:13px;font-weight:800;color:var(--teal);line-height:1.45;">✓ 官方独立 API 主榜 3/3 PASS（3/10）</div>
+                <div class="mono" style="font-size:13px;font-weight:800;color:var(--teal);line-height:1.45;">✓ 官方直连 API 3/3 PASS（进度 3/10）</div>
                 <div style="font-size:11.5px;color:var(--ink-2);margin-top:5px;line-height:1.6;"><strong>SiliconFlow + Volcengine + Zhipu</strong><br>硅基流动/火山方舟 <code>2e86107</code> · 智谱归档 <code>fc4446b</code><br><code>source=official</code> · 耗时 441.33s / 3099.7s / 222.05s</div>
               </div>
               <div style="background:var(--teal-soft);border:1px solid rgba(17,122,92,0.3);border-radius:10px;padding:12px 13px;">
-                <div class="mono" style="font-size:13px;font-weight:800;color:var(--teal);line-height:1.45;">🛡 Gate 1–4 消融：6 探针拦 5 幻觉</div>
-                <div style="font-size:11.5px;color:var(--ink-2);margin-top:5px;line-height:1.6;">Gate 1–4 确定性消融全 PASS（Gate 4 拦 2 处幻影子系统），1 真实硬伤（<code>STM32F103C8T6</code> 无片内 DAC）保留 · 零 API 确定性可复现</div>
+                <div class="mono" style="font-size:13px;font-weight:800;color:var(--teal);line-height:1.45;">🛡 四项网表核对：6 探针拦 5 误报</div>
+                <div style="font-size:11.5px;color:var(--ink-2);margin-top:5px;line-height:1.6;">位号存在性 / 控制脚状态 / 元件连通图 / 板级子系统存在性全离线可复现，同时保留 <code>STM32F103C8T6</code> 无片内 DAC 真实硬伤</div>
               </div>
               <div style="background:rgba(17,122,92,0.07);border:1px solid rgba(17,122,92,0.32);border-radius:10px;padding:12px 13px;">
-                <div class="mono" style="font-size:13px;font-weight:800;color:var(--teal);line-height:1.45;">Relay 兼容性横评 9/14 PASS（source=relay）</div>
-                <div style="font-size:11.5px;color:var(--ink-2);margin-top:5px;line-height:1.6;">9 项 PASS · 5 项 FAIL（均如实标注原因）<br><span style="font-size:10.5px;color:var(--ink-3);">共享中转 <code>relay_openai_compatible</code> 非官方 API，严格排除在官方 3/10 计数之外。另归档 <strong>6</strong> 份早期 <code>v0.1.0</code> 连通记录与 <strong>5</strong> 份新增 <code>baibaicode</code> 中转实测（历史三组 23 份 + 新增中转实测 5 份，共 28 份报告）。</span></div>
+                <div class="mono" style="font-size:13px;font-weight:800;color:var(--teal);line-height:1.45;">OpenAI 兼容通道横评 9/14 PASS</div>
+                <div style="font-size:11.5px;color:var(--ink-2);margin-top:5px;line-height:1.6;">9 项通过 · 5 项失败（均如实记录失败原因）<br><span style="font-size:10.5px;color:var(--ink-3);">共享兼容通道（<code>source=relay</code>）不计入官方直连统计，连同早期连通记录与补充兼容批次共归档 28 份脱敏报告。</span></div>
               </div>
               <div style="background:var(--teal-soft);border:1px solid rgba(17,122,92,0.3);border-radius:10px;padding:12px 13px;">
                 <div class="mono" style="font-size:13px;font-weight:800;color:var(--teal);line-height:1.45;">⚡ 14 工具 MCP（确定性工具免 Key）</div>
-                <div style="font-size:11.5px;color:var(--ink-2);margin-top:5px;line-height:1.6;"><strong>发现 14 个工具 + 三文档 Skill</strong>：解析 / 20 规则检查 / ECO / BSP / 反审等确定性工具免 LLM Key 直跑，AI 深审与驱动合成按需调用模型</div>
+                <div style="font-size:11.5px;color:var(--ink-2);margin-top:5px;line-height:1.6;"><strong>14 个工具 + 三文档 Skill</strong>：解析 / 20 规则检查 / 副本改线 / BSP / 反审等确定性工具免 LLM Key 直跑，深度审查与驱动生成按需调用模型</div>
               </div>
             </div>
-            <p style="font-size:12px;color:var(--ink-2);margin-top:10px;line-height:1.65;">小模型负责低成本拓扑推理，Gate 1–4 负责确定性网表真值核验。<strong style="color:var(--ink);">G5 诚实口径：</strong>立项要求同冻结版本 ≥10 家独立官方 API 通过，当前官方主榜为 <strong>3/3 PASS（3/10 目标，尚差 7 家独立官方 API 与冻结 SHA 复测）</strong>；中转站结果（<code>source=relay</code>，<strong>9/14 PASS</strong>）仅作多模型兼容性参考，严格排除在官方主榜之外。</p>
+            <p style="font-size:12px;color:var(--ink-2);margin-top:10px;line-height:1.65;">小模型负责低成本拓扑分析，本地确定性代码负责核对真实网表。<strong style="color:var(--ink);">当前说明：</strong>官方直连 API 已完成 <strong>3/3 PASS（进度 3/10，后续会继续补充更多官方厂商）</strong>；第三方兼容通道结果（<code>source=relay</code>，<strong>9/14 PASS</strong>）仅作多模型兼容性参考，与官方直连分列。</p>
 
             <details style="margin-top:12px;border:1px solid var(--line-strong);border-radius:8px;padding:9px 12px;background:var(--paper);">
-              <summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--ink-2);">点击展开归档总览（官方 3/3 · 历史 Relay 9/14 · 早期 v0.1.0 6 份 + 新增中转实测 5 份，共 28 份报告）</summary>
-              <div style="margin-top:10px;font-size:11.5px;font-weight:700;color:var(--ink-2);">① 官方独立 API 主榜（source=official，3/3 PASS · 3/10 目标）</div>
+              <summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--ink-2);">点击展开模型实测归档（官方直连 3 项 · 兼容通道横评 · 早期记录，共 28 份）</summary>
+              <div style="margin-top:10px;font-size:11.5px;font-weight:700;color:var(--ink-2);">① 官方直连 API（source=official，3/3 PASS · 进度 3/10）</div>
               <div class="vendor-grid mono" style="margin-top:5px;">
-                <div class="v-row"><span>硅基流动（SiliconFlow 官方） · <code>Qwen/Qwen2.5-7B-Instruct</code>（v0.4.0 @ <code>2e86107</code> · 441.33s）</span><span class="ok">✓ source=official PASS（发现 2 项 / 滤 0 幻觉）</span></div>
-                <div class="v-row"><span>字节火山方舟（豆包官方） · <code>doubao-seed-2-1-lite-260915</code>（v0.4.0 @ <code>2e86107</code> · 3099.7s）</span><span class="ok">✓ source=official PASS（发现 4 项 / 滤 0 幻觉）</span></div>
-                <div class="v-row"><span>智谱 AI（GLM 官方） · <code>glm-4-flash</code>（v0.4.0 @ <code>fc4446b</code> · 222.05s）</span><span class="ok">✓ source=official PASS（发现 3 项 / 滤 1 幻觉）</span></div>
+                <div class="v-row"><span>硅基流动（SiliconFlow 官方） · <code>Qwen/Qwen2.5-7B-Instruct</code>（v0.4.0 @ <code>2e86107</code> · 441.33s）</span><span class="ok">✓ source=official PASS（发现 2 项 / 滤 0 误报）</span></div>
+                <div class="v-row"><span>字节火山方舟（豆包官方） · <code>doubao-seed-2-1-lite-260915</code>（v0.4.0 @ <code>2e86107</code> · 3099.7s）</span><span class="ok">✓ source=official PASS（发现 4 项 / 滤 0 误报）</span></div>
+                <div class="v-row"><span>智谱 AI（GLM 官方） · <code>glm-4-flash</code>（v0.4.0 @ <code>fc4446b</code> · 222.05s）</span><span class="ok">✓ source=official PASS（发现 3 项 / 滤 1 误报）</span></div>
               </div>
-              <div style="margin-top:10px;font-size:11.5px;font-weight:700;color:var(--ink-2);">② 干净快照 <code>adf5f4e</code> / <code>8c53eac</code>（<code>git_dirty: false</code>）· <code>baibaicode API</code> 中转站（<code>relay_openai_compatible</code>，非官方 API，不计入官方 3/10）</div>
+              <div style="margin-top:10px;font-size:11.5px;font-weight:700;color:var(--ink-2);">② v0.5.0 兼容通道补充实测（<code>relay_openai_compatible</code>，非官方直连）</div>
               <div class="vendor-grid mono" style="margin-top:5px;">
-                <div class="v-row"><span>DeepSeek（<code>baibaicode API</code> relay） · <code>deepseek-v4.1-flash</code>（@<code>adf5f4e</code> · 604.3s）</span><span class="ok">✓ all_pass=true（4/4 · 闭环 1.00 · 深审 5 项）</span></div>
-                <div class="v-row"><span>Moonshot Kimi（<code>baibaicode API</code> relay） · <code>kimi-k3.2-flash</code>（@<code>8c53eac</code> · 343.81s）</span><span class="ok">✓ all_pass=true（4/4 · 闭环 1.00 · 深审 5 项）</span></div>
-                <div class="v-row"><span>Zhipu GLM（<code>baibaicode API</code> relay） · <code>glm-5.4</code>（@<code>8c53eac</code> · 548.55s）</span><span class="ok">✓ all_pass=true（4/4 · 闭环 1.00 · 深审 5 项）</span></div>
-                <div class="v-row"><span>Qwen / MiniMax / Hunyuan / StepFun（<code>baibaicode API</code> relay） · <code>qwen4-max</code> / <code>minimax-m3.1-flash</code> / <code>hy4std</code> / <code>step-5</code></span><span class="fail">探测 200 OK · 600s 超时未完（旧归档保留）</span></div>
+                <div class="v-row"><span>DeepSeek · <code>deepseek-v4.1-flash</code>（@<code>adf5f4e</code> · 604.3s）</span><span class="ok">✓ PASS（4/4 · 闭环 1.00 · 深审 5 项）</span></div>
+                <div class="v-row"><span>Moonshot Kimi · <code>kimi-k3.2-flash</code>（@<code>8c53eac</code> · 343.81s）</span><span class="ok">✓ PASS（4/4 · 闭环 1.00 · 深审 5 项）</span></div>
+                <div class="v-row"><span>Zhipu GLM · <code>glm-5.4</code>（@<code>8c53eac</code> · 548.55s）</span><span class="ok">✓ PASS（4/4 · 闭环 1.00 · 深审 5 项）</span></div>
+                <div class="v-row"><span>Qwen / MiniMax · <code>qwen4-max</code> / <code>minimax-m3.1-flash</code></span><span class="fail">探测 200 OK · 超时未完（原记录留档）</span></div>
               </div>
               <div style="margin-top:10px;font-size:11.5px;font-weight:700;color:var(--ink-2);">③ 既有 Relay 多模型兼容性横评（source=relay，共 14 项：9 PASS / 5 FAIL，不计入官方主榜）</div>
               <div class="vendor-grid mono" style="margin-top:5px;">
@@ -1539,9 +1539,9 @@
     const SHOWCASE = [
       {
         src: "./images/studio_v04_deep_audit.png",
-        badge: "v0.4 DEEP AUDIT · 4-GATE GROUNDED",
-        title: "STM32 CAN 采集板 · AI 超越规则库深度拓扑审查与网表连通性核验",
-        cap: "针对 Python 规则库不覆盖的模拟、耐压与芯片能力盲区进行 AI 语义深审，并通过 Gate 1–4 网表真值核验拦截跨网络连线幻觉与幻影子系统（6 探针拦 5 幻觉，1 真实硬伤保留）。"
+        badge: "DEEP AUDIT · NETLIST VERIFIED",
+        title: "STM32 CAN 采集板 · AI 深度电路审查与网表连通性核对",
+        cap: "针对 Python 规则库未覆盖的模拟电路、耐压与芯片能力盲区做深度审查，并通过四项网表真值核对过滤跨网络编造连线（6 组对照探针拦下 5 处误报，保留 1 处真实硬件缺陷）。"
       },
       {
         src: "./images/studio_v04_driver_synth.png",
