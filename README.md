@@ -12,7 +12,7 @@
 > **展示主页**：https://yxwh11888-xy.github.io/PinBridge/ ｜ **仓库**：https://github.com/yxwh11888-xy/PinBridge
 > **申报赛道**：`AI Agent 赛道` ｜ **参赛话题**：`#嘉立创EDA AI生态热身赛` `#嘉立创EDA CLI API AI硬件开发工具生态热身赛`
 
-## 🎬 94 秒真实录屏演示视频（评委必看）
+## 🎬 94 秒真实录屏演示视频
 
 [![PinBridge 94 秒真实录屏演示](docs/assets/demo_video_poster.jpg)](https://yxwh11888-xy.github.io/PinBridge/#demo-video)
 
